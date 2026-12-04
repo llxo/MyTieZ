@@ -17,6 +17,11 @@ type noActivateState struct {
 }
 
 func (a *clipApp) applyNoFocusMode(on bool) {
+	if on && !supportsNoFocusMode() {
+		a.settings.NoFocusMode = false
+		a.notifyFeatureUnsupported()
+		return
+	}
 	a.settings.NoFocusMode = on
 	a.setPanelNoActivate(on)
 	if a.panel != nil && mygo.App.IsReady() {

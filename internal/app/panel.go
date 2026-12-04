@@ -34,7 +34,8 @@ func (a *clipApp) consumePendingListReset() {
 }
 
 func (a *clipApp) showPanel() {
-	a.showPanelWithFocus(!a.settings.NoFocusMode)
+	noFocus := supportsNoFocusMode() && a.settings.NoFocusMode
+	a.showPanelWithFocus(!noFocus)
 }
 
 func (a *clipApp) showPanelWithFocus(focus bool) {
@@ -118,7 +119,7 @@ func (a *clipApp) hidePanel() {
 	if a.panel != nil {
 		a.panel.Hide()
 	}
-	if a.settings.NoFocusMode {
+	if supportsNoFocusMode() && a.settings.NoFocusMode {
 		a.setPanelNoActivate(true)
 	}
 	a.settleHiddenState()
@@ -128,7 +129,8 @@ func (a *clipApp) hidePanel() {
 }
 
 func (a *clipApp) togglePanel() {
-	a.togglePanelWithFocus(!a.settings.NoFocusMode)
+	noFocus := supportsNoFocusMode() && a.settings.NoFocusMode
+	a.togglePanelWithFocus(!noFocus)
 }
 
 func (a *clipApp) togglePanelWithFocus(focus bool) {

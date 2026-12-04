@@ -12,6 +12,11 @@ import (
 
 func (a *clipApp) applyWinVOverride() {
 	if a.settings.OverrideWinV {
+		if !supportsWinVOverride() {
+			a.settings.OverrideWinV = false
+			a.notifyFeatureUnsupported()
+			return
+		}
 		if !mygo.App.IsReady() {
 			return
 		}
@@ -46,7 +51,7 @@ func (a *clipApp) applyWinVOverride() {
 }
 
 func (a *clipApp) registerFallbackHotkey() {
-	candidates := append([]string{a.settings.Hotkey}, globalShortcuts...)
+	candidates := append([]string{a.settings.Hotkey}, defaultGlobalShortcutsForOS(currentOS)...)
 	for _, s := range candidates {
 		if s == "" {
 			continue

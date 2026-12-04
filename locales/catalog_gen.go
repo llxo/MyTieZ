@@ -518,6 +518,26 @@ func (msgs Messages) StatusCopied() string {
 	return Catalog.Format(msgs.locale, "statusCopied", nil)
 }
 
+// StatusAccessibilityRequired says "需要授予「辅助功能」权限才能自动粘贴（已复制到剪贴板）"
+// in the language the app shows.
+func StatusAccessibilityRequired() string { return In(i18n.Locale()).StatusAccessibilityRequired() }
+
+// StatusAccessibilityRequired says "需要授予「辅助功能」权限才能自动粘贴（已复制到剪贴板）"
+// in the language of msgs.
+func (msgs Messages) StatusAccessibilityRequired() string {
+	return Catalog.Format(msgs.locale, "statusAccessibilityRequired", nil)
+}
+
+// StatusFeatureUnsupported says "当前平台暂不支持此功能"
+// in the language the app shows.
+func StatusFeatureUnsupported() string { return In(i18n.Locale()).StatusFeatureUnsupported() }
+
+// StatusFeatureUnsupported says "当前平台暂不支持此功能"
+// in the language of msgs.
+func (msgs Messages) StatusFeatureUnsupported() string {
+	return Catalog.Format(msgs.locale, "statusFeatureUnsupported", nil)
+}
+
 // StatusOpenUrlErr says "打开链接失败: {err}"
 // in the language the app shows.
 func StatusOpenUrlErr(err string) string { return In(i18n.Locale()).StatusOpenUrlErr(err) }

@@ -15,8 +15,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var globalShortcuts = []string{"Alt+V", "Ctrl+Shift+V", "Alt+Shift+V"}
-
 const (
 	// warmThumbCacheLimit keeps up to 4 recently viewed thumbnails (~3-4 MB at
 	// 850x250) intact on panel hide when process memory is healthy so MyGo's D3D11
@@ -134,7 +132,7 @@ func newClipApp(st *store.Store, iconPNG []byte) *clipApp {
 		atTop:             true,
 		controlsCollapsed: !cfg.PinSearchBox,
 		winPinned:         !cfg.AutoHideOnBlur,
-		noActivate:        noActivateState{active: cfg.NoFocusMode},
+		noActivate:        noActivateState{active: supportsNoFocusMode() && cfg.NoFocusMode},
 		thumbs:            newBitmapCacheWithBudget(1, maxThumbCacheBytes),
 		appIcons:        newBitmapCacheWithBudget(2, maxAppIconCacheBytes),
 	}
@@ -164,6 +162,8 @@ func Run(iconPNG []byte) {
 	defer st.Close()
 
 	app := newClipApp(st, iconPNG)
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+	mygo.App.OnWindowAllClosed(func() {})
 	mygo.Theme.SetSource(themeSourceFor(app.settings.ColorMode))
 	mygo.App.OnSecondInstance(func([]string, string) {
 		app.showPanel()
@@ -450,7 +450,7 @@ func (a *clipApp) ready() {
 	})
 
 	a.shortcut = a.settings.Hotkey
-	if a.settings.OverrideWinV {
+	if supportsWinVOverride() && a.settings.OverrideWinV {
 		a.applyWinVOverride()
 	} else {
 		a.registerFallbackHotkey()
@@ -463,7 +463,9 @@ func (a *clipApp) ready() {
 	a.syncAutoStartOnReady()
 	a.stopWatch = mygo.Clipboard.OnChanged(a.onClipboardChanged)
 	a.startForegroundTracker()
-	a.syncEdgeDocking()
+	if supportsEdgeDocking() {
+		a.syncEdgeDocking()
+	}
 	a.reload()
 	a.updater.timer = time.AfterFunc(5*time.Second, func() {
 		if a.panel != nil {
@@ -483,7 +485,9 @@ func (a *clipApp) startForegroundTracker() {
 	}
 	stop, ok := sys.StartForegroundWatcher()
 	if !ok {
-		log.Printf("start foreground watcher: SetWinEventHook failed")
+		if currentOS == "windows" {
+			log.Printf("start foreground watcher: SetWinEventHook failed")
+		}
 		return
 	}
 	a.stopTrack = stop

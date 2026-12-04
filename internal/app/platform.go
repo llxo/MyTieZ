@@ -1,0 +1,46 @@
+package app
+
+import (
+	"runtime"
+
+	"mytiez/locales"
+)
+
+// currentOS defaults to runtime.GOOS and can be overridden in tests to exercise
+// cross-platform guards without building on another OS.
+var currentOS = runtime.GOOS
+
+func isDarwin() bool {
+	return currentOS == "darwin"
+}
+
+func supportsNoFocusMode() bool {
+	return currentOS == "windows"
+}
+
+func supportsEdgeDocking() bool {
+	return currentOS == "windows"
+}
+
+func supportsRestartAdmin() bool {
+	return currentOS == "windows"
+}
+
+func supportsWinVOverride() bool {
+	return currentOS == "windows"
+}
+
+func supportsPasteMethodChoice() bool {
+	return currentOS == "windows"
+}
+
+func defaultGlobalShortcutsForOS(goos string) []string {
+	if goos == "darwin" {
+		return []string{"Cmd+Shift+V", "Alt+Shift+V", "Ctrl+Shift+V"}
+	}
+	return []string{"Alt+V", "Ctrl+Shift+V", "Alt+Shift+V"}
+}
+
+func (a *clipApp) notifyFeatureUnsupported() {
+	a.setStatus(locales.StatusFeatureUnsupported())
+}

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -66,25 +67,39 @@ type Settings struct {
 	LastUpdateCheck          int64    `json:"last_update_check"`
 }
 
+func defaultHotkeyForOS(goos string) string {
+	if goos == "darwin" {
+		return "Cmd+Shift+V"
+	}
+	return "Alt+V"
+}
+
+func defaultPasteMethodForOS(goos string) string {
+	if goos == "darwin" {
+		return "ctrl_v"
+	}
+	return "auto"
+}
+
 func DefaultSettings() Settings {
 	return Settings{
-		AutoStart:           false,
-		FollowMouse:         true,
-		FollowMouseAnchor:   "top_left",
-		NoFocusMode:         false,
-		AutoHideOnBlur:      true,
-		EdgeDocking:         false,
-		PinSearchBox:        true,
-		ScrollTopButton:     true,
-		Hotkey:              "Alt+V",
-		Deduplicate:         true,
-		MaxHistory:          500,
-		CaptureFiles:        true,
-		CaptureRichText:     true,
-		ClickCopyOnly:       false,
-		MoveToTopOnPaste:    true,
-		DeleteAfterPaste:    false,
-		PasteMethod:           "auto",
+		AutoStart:             false,
+		FollowMouse:           true,
+		FollowMouseAnchor:     "top_left",
+		NoFocusMode:           false,
+		AutoHideOnBlur:        true,
+		EdgeDocking:           false,
+		PinSearchBox:          true,
+		ScrollTopButton:       true,
+		Hotkey:                defaultHotkeyForOS(runtime.GOOS),
+		Deduplicate:           true,
+		MaxHistory:            500,
+		CaptureFiles:          true,
+		CaptureRichText:       true,
+		ClickCopyOnly:         false,
+		MoveToTopOnPaste:      true,
+		DeleteAfterPaste:      false,
+		PasteMethod:           defaultPasteMethodForOS(runtime.GOOS),
 		QuickPasteModifier:    "none",
 		SequentialPasteHotkey: "Alt+Shift+V",
 		PrivacyProtection:   true,

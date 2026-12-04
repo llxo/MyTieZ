@@ -17,5 +17,10 @@
   },
   "windows": {
     "installerInclude": "resources/installer.nsh"
+  },
+  "macos": {
+    "infoPlist": {
+      "LSUIElement": true
+    }
   }
 }

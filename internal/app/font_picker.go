@@ -213,8 +213,18 @@ func (a *clipApp) renderFontPickerSection(c *ui.Context, msgs locales.Messages) 
 	})
 }
 
+func defaultUIFontForOS(goos string) string {
+	if goos == "windows" {
+		return defaultUIFont
+	}
+	return ""
+}
+
 func fmtDefaultFontLabel(msgs locales.Messages) string {
-	return msgs.SettingsFontDefault() + " (" + defaultUIFont + ")"
+	if f := defaultUIFontForOS(currentOS); f != "" {
+		return msgs.SettingsFontDefault() + " (" + f + ")"
+	}
+	return msgs.SettingsFontDefault()
 }
 
 func (a *clipApp) renderFontOptionRow(c *ui.Context, family, label string, mono, selected bool) {

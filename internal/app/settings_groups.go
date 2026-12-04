@@ -34,6 +34,10 @@ func (a *clipApp) buildSettingsGroups(c *ui.Context, msgs locales.Messages, sear
 }
 
 func (a *clipApp) restartAsAdmin(msgs locales.Messages) {
+	if !supportsRestartAdmin() {
+		a.notifyFeatureUnsupported()
+		return
+	}
 	if a.quitting || a.restartingAdmin {
 		return
 	}
@@ -120,7 +124,12 @@ func (a *clipApp) buildWindowSettingsGroup(c *ui.Context, msgs locales.Messages)
 			{
 				keywords: []string{msgs.SettingsEdgeDocking(), msgs.SettingsEdgeDockingDesc(), "dock edge 贴边 收纳"},
 				render: func() {
-					a.renderSwitchRow(c, msgs.SettingsEdgeDocking(), msgs.SettingsEdgeDockingDesc(), &a.settings.EdgeDocking, func(bool) {
+					a.renderSwitchRow(c, msgs.SettingsEdgeDocking(), msgs.SettingsEdgeDockingDesc(), &a.settings.EdgeDocking, func(on bool) {
+						if !supportsEdgeDocking() {
+							a.settings.EdgeDocking = false
+							a.notifyFeatureUnsupported()
+							return
+						}
 						a.syncEdgeDocking()
 						a.persistSettings()
 					})
@@ -130,6 +139,11 @@ func (a *clipApp) buildWindowSettingsGroup(c *ui.Context, msgs locales.Messages)
 				keywords: []string{msgs.SettingsNoFocusMode(), msgs.SettingsNoFocusModeDesc(), "focus noactivate 焦点"},
 				render: func() {
 					a.renderSwitchRow(c, msgs.SettingsNoFocusMode(), msgs.SettingsNoFocusModeDesc(), &a.settings.NoFocusMode, func(on bool) {
+						if !supportsNoFocusMode() {
+							a.settings.NoFocusMode = false
+							a.notifyFeatureUnsupported()
+							return
+						}
 						a.applyNoFocusMode(on)
 						a.persistSettings()
 					})
@@ -152,6 +166,11 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 				keywords: []string{msgs.SettingsOverrideWinV(), msgs.SettingsOverrideWinVDesc(), "win+v winv"},
 				render: func() {
 					a.renderSwitchRow(c, msgs.SettingsOverrideWinV(), msgs.SettingsOverrideWinVDesc(), &a.settings.OverrideWinV, func(on bool) {
+						if !supportsWinVOverride() {
+							a.settings.OverrideWinV = false
+							a.notifyFeatureUnsupported()
+							return
+						}
 						if on {
 							a.cancelHotkeyRecording()
 						}
@@ -583,6 +602,10 @@ func (a *clipApp) setQuickPasteModifier(mod string) {
 }
 
 func (a *clipApp) setPasteMethod(method string) {
+	if !supportsPasteMethodChoice() && method != "ctrl_v" {
+		a.notifyFeatureUnsupported()
+		return
+	}
 	a.settings.PasteMethod = method
 	a.persistSettings()
 }

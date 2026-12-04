@@ -317,6 +317,10 @@ func formatHotkey(mods ui.Modifiers, keyName string) string {
 }
 
 func modifierParts(mods ui.Modifiers) []string {
+	return modifierPartsForOS(currentOS, mods)
+}
+
+func modifierPartsForOS(goos string, mods ui.Modifiers) []string {
 	var parts []string
 	if mods&ui.Ctrl != 0 {
 		parts = append(parts, "Ctrl")
@@ -328,7 +332,11 @@ func modifierParts(mods ui.Modifiers) []string {
 		parts = append(parts, "Shift")
 	}
 	if mods&ui.Super != 0 {
-		parts = append(parts, "Win")
+		if goos == "darwin" {
+			parts = append(parts, "Cmd")
+		} else {
+			parts = append(parts, "Win")
+		}
 	}
 	return parts
 }
