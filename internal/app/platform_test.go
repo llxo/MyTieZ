@@ -25,10 +25,7 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	if !isDarwin() {
 		t.Fatal("expected isDarwin() to be true")
 	}
-	if !supportsNoFocusMode() {
-		t.Fatal("expected NoFocusMode to be supported on darwin")
-	}
-	if supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() {
+	if supportsNoFocusMode() || supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() {
 		t.Fatal("expected Windows-only feature capabilities to be false on darwin")
 	}
 
@@ -94,11 +91,11 @@ func TestDarwinUnsupportedFeaturesIntercepted(t *testing.T) {
 		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want %q", a.settings.ElevatedAutoStart, a.pendingToast, wantToast)
 	}
 
-	// 3. No-focus mode (now supported on darwin)
+	// 3. No-focus mode
 	a.pendingToast = ""
 	a.applyNoFocusMode(true)
-	if !a.settings.NoFocusMode || a.pendingToast != "" {
-		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q", a.settings.NoFocusMode, a.pendingToast)
+	if a.settings.NoFocusMode || a.pendingToast != wantToast {
+		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want %q", a.settings.NoFocusMode, a.pendingToast, wantToast)
 	}
 
 	// 4. Win+V override

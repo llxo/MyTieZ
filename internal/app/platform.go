@@ -15,7 +15,7 @@ func isDarwin() bool {
 }
 
 func supportsNoFocusMode() bool {
-	return currentOS == "windows" || currentOS == "darwin"
+	return currentOS == "windows"
 }
 
 func supportsEdgeDocking() bool {
