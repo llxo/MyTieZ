@@ -15,7 +15,7 @@ func isDarwin() bool {
 }
 
 func supportsNoFocusMode() bool {
-	return currentOS == "windows"
+	return currentOS == "windows" || currentOS == "darwin"
 }
 
 func supportsEdgeDocking() bool {
@@ -39,6 +39,12 @@ func defaultGlobalShortcutsForOS(goos string) []string {
 		return []string{"Cmd+Shift+V", "Alt+Shift+V", "Ctrl+Shift+V"}
 	}
 	return []string{"Alt+V", "Ctrl+Shift+V", "Alt+Shift+V"}
+}
+
+func (a *clipApp) shouldPanelAlwaysOnTop(focus bool) bool {
+	// On macOS, Panel windows do not activate the app; keep them at floating
+	// level so they appear above the current foreground application.
+	return a.winPinned || !focus || isDarwin()
 }
 
 func (a *clipApp) notifyFeatureUnsupported() {

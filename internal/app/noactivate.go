@@ -25,7 +25,7 @@ func (a *clipApp) applyNoFocusMode(on bool) {
 	a.settings.NoFocusMode = on
 	a.setPanelNoActivate(on)
 	if a.panel != nil && mygo.App.IsReady() {
-		a.panel.SetAlwaysOnTop(a.winPinned || a.noActivate.active)
+		a.panel.SetAlwaysOnTop(a.shouldPanelAlwaysOnTop(!a.noActivate.active))
 	}
 	a.syncOutsideClickWatch()
 }

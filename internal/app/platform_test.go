@@ -25,7 +25,10 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	if !isDarwin() {
 		t.Fatal("expected isDarwin() to be true")
 	}
-	if supportsNoFocusMode() || supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() {
+	if !supportsNoFocusMode() {
+		t.Fatal("expected NoFocusMode to be supported on darwin")
+	}
+	if supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() {
 		t.Fatal("expected Windows-only feature capabilities to be false on darwin")
 	}
 
@@ -49,6 +52,18 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	msgs := locales.Messages{}
 	if got := fmtDefaultFontLabel(msgs); got != msgs.SettingsFontDefault() {
 		t.Fatalf("darwin default font label = %q, want %q", got, msgs.SettingsFontDefault())
+	}
+
+	app := &clipApp{}
+	if !app.shouldPanelAlwaysOnTop(true) {
+		t.Fatal("expected darwin panel to stay always-on-top even when focused and unpinned")
+	}
+	withCurrentOS(t, "windows")
+	if app.shouldPanelAlwaysOnTop(true) {
+		t.Fatal("expected windows focused unpinned panel not to force always-on-top")
+	}
+	if !app.shouldPanelAlwaysOnTop(false) {
+		t.Fatal("expected windows unfocused panel to stay always-on-top")
 	}
 }
 
@@ -79,11 +94,11 @@ func TestDarwinUnsupportedFeaturesIntercepted(t *testing.T) {
 		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want %q", a.settings.ElevatedAutoStart, a.pendingToast, wantToast)
 	}
 
-	// 3. No-focus mode
+	// 3. No-focus mode (now supported on darwin)
 	a.pendingToast = ""
 	a.applyNoFocusMode(true)
-	if a.settings.NoFocusMode || a.pendingToast != wantToast {
-		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want %q", a.settings.NoFocusMode, a.pendingToast, wantToast)
+	if !a.settings.NoFocusMode || a.pendingToast != "" {
+		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q", a.settings.NoFocusMode, a.pendingToast)
 	}
 
 	// 4. Win+V override

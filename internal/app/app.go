@@ -184,7 +184,7 @@ func (a *clipApp) applyAutoHide(autoHide bool) {
 	a.settings.AutoHideOnBlur = autoHide
 	a.winPinned = !autoHide
 	if a.panel != nil && mygo.App.IsReady() {
-		a.panel.SetAlwaysOnTop(a.winPinned || a.noActivate.active)
+		a.panel.SetAlwaysOnTop(a.shouldPanelAlwaysOnTop(!a.noActivate.active))
 	}
 	a.syncOutsideClickWatch()
 }
@@ -406,7 +406,7 @@ func (a *clipApp) ready() {
 	a.panel = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "MyTieZ",
 		Panel:           true,
-		AlwaysOnTop:     a.winPinned,
+		AlwaysOnTop:     a.shouldPanelAlwaysOnTop(!a.noActivate.active),
 		Hidden:          true,
 		Frameless:       true,
 		Transparent:     true,
