@@ -220,7 +220,7 @@ func TestStickerInteractionsZoomOpacityTransformCopySaveClose(t *testing.T) {
 	if copiedImg.Bounds().Dx() != 120 || copiedImg.Bounds().Dy() != 240 {
 		t.Fatalf("expected rotated copied PNG 120x240, got %dx%d", copiedImg.Bounds().Dx(), copiedImg.Bounds().Dy())
 	}
-	if a.ignoreHash == "" {
+	if a.clipWatch.ignoreHash == "" {
 		t.Fatalf("expected ignoreHash populated after sticker copy")
 	}
 
@@ -415,15 +415,15 @@ func TestStickerSmallImageFillsMinWindowAndCopyErrorRollsBackIgnore(t *testing.T
 
 	// Copy failure must restore previous ignoreHash/ignoreUntil and skip copied toast.
 	prevUntil := time.Now().Add(time.Minute)
-	a.ignoreHash = "prev-hash"
-	a.ignoreUntil = prevUntil
+	a.clipWatch.ignoreHash = "prev-hash"
+	a.clipWatch.ignoreUntil = prevUntil
 	origWrite := writeStickerPNGFn
 	writeStickerPNGFn = func([]byte) error { return errors.New("clipboard busy") }
 	t.Cleanup(func() { writeStickerPNGFn = origWrite })
 
 	sw.copyImage()
-	if a.ignoreHash != "prev-hash" || !a.ignoreUntil.Equal(prevUntil) {
-		t.Fatalf("expected failed copy to restore ignoreHash/ignoreUntil, got hash=%q until=%v", a.ignoreHash, a.ignoreUntil)
+	if a.clipWatch.ignoreHash != "prev-hash" || !a.clipWatch.ignoreUntil.Equal(prevUntil) {
+		t.Fatalf("expected failed copy to restore ignoreHash/ignoreUntil, got hash=%q until=%v", a.clipWatch.ignoreHash, a.clipWatch.ignoreUntil)
 	}
 	if sw.pendingToast != "" {
 		t.Fatalf("expected no copied toast on write failure, got %q", sw.pendingToast)

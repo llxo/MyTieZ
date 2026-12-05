@@ -168,7 +168,7 @@ func (a *clipApp) onCardDragDone(item store.ClipItem, res transfer.Result) {
 			a.reload()
 		}
 	}
-	if !a.winPinned && a.panel != nil && a.panel.IsVisible() && !(a.settings.EdgeDocking && a.isNearDockEdge()) {
+	if !a.panelWin.pinned && a.panel != nil && a.panel.IsVisible() && !(a.settings.EdgeDocking && a.isNearDockEdge()) {
 		a.saveWindowSize()
 		a.hidePanel()
 	}

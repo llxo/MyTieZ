@@ -19,16 +19,16 @@ func TestHiddenMemoryAndCacheRetention(t *testing.T) {
 	defer st.Close()
 
 	a := newClipApp(st, nil)
-	a.richSpans = map[int64][]ui.Span{1: {{Text: "cached span"}}}
+	a.richCache.spans = map[int64][]ui.Span{1: {{Text: "cached span"}}}
 	for i := 0; i < warmThumbCacheLimit; i++ {
 		a.thumbs.put(string(rune('a'+i)), &ui.Bitmap{})
 	}
 	a.thumbs.setActiveKeys(map[string]struct{}{"queued-key": {}})
 
-	// 隐藏保留热缓存上限 warmThumbCacheLimit 与 richSpans，同时收窄 activeKeys 取消排队解码
+	// 隐藏保留热缓存上限 warmThumbCacheLimit 与 richCache.spans，同时收窄 activeKeys 取消排队解码
 	a.hidePanel()
-	if a.thumbs.len() != warmThumbCacheLimit || len(a.richSpans) != 1 {
-		t.Fatalf("expected warm thumb cache (%d) and richSpans preserved, got %d / %d", warmThumbCacheLimit, a.thumbs.len(), len(a.richSpans))
+	if a.thumbs.len() != warmThumbCacheLimit || len(a.richCache.spans) != 1 {
+		t.Fatalf("expected warm thumb cache (%d) and richCache.spans preserved, got %d / %d", warmThumbCacheLimit, a.thumbs.len(), len(a.richCache.spans))
 	}
 	if a.thumbs.isActive("queued-key") {
 		t.Fatalf("expected pending decode keys deactivated on hide")
@@ -36,7 +36,7 @@ func TestHiddenMemoryAndCacheRetention(t *testing.T) {
 
 	a.thumbs.put("overflow", &ui.Bitmap{})
 	a.hidePanel()
-	if a.thumbs.len() != warmThumbCacheLimit || len(a.richSpans) != 1 {
+	if a.thumbs.len() != warmThumbCacheLimit || len(a.richCache.spans) != 1 {
 		t.Fatalf("expected oversized thumb cache pruned to %d, got %d", warmThumbCacheLimit, a.thumbs.len())
 	}
 }
@@ -254,7 +254,7 @@ func TestUnloadHiddenIdleStateAndReload(t *testing.T) {
 	}
 	a.thumbs.put("t1", &ui.Bitmap{})
 	a.appIcons.put("i1", &ui.Bitmap{})
-	a.richSpans = map[int64][]ui.Span{1: {{Text: "span"}}}
+	a.richCache.spans = map[int64][]ui.Span{1: {{Text: "span"}}}
 	a.searchHits = append([]store.ClipItem(nil), a.items...)
 	a.selected = 0
 
@@ -268,8 +268,8 @@ func TestUnloadHiddenIdleStateAndReload(t *testing.T) {
 
 	a.unloadHiddenIdleState()
 
-	if a.thumbs.len() != 0 || a.appIcons.len() != 0 || len(a.richSpans) != 0 {
-		t.Fatalf("expected all caches cleared on idle unload, got thumbs=%d icons=%d spans=%d", a.thumbs.len(), a.appIcons.len(), len(a.richSpans))
+	if a.thumbs.len() != 0 || a.appIcons.len() != 0 || len(a.richCache.spans) != 0 {
+		t.Fatalf("expected all caches cleared on idle unload, got thumbs=%d icons=%d spans=%d", a.thumbs.len(), a.appIcons.len(), len(a.richCache.spans))
 	}
 	if len(a.items) != 0 || len(a.searchHits) != 0 || a.selected != -1 || a.loaded.revision != 0 {
 		t.Fatalf("expected list state unloaded, got items=%d searchHits=%d selected=%d rev=%d", len(a.items), len(a.searchHits), a.selected, a.loaded.revision)
@@ -288,21 +288,21 @@ func TestReleaseHiddenMemoryPreservesWarmCaches(t *testing.T) {
 		a.thumbs.put(fmt.Sprintf("t%d", i), &ui.Bitmap{})
 	}
 	a.appIcons.put("i1", &ui.Bitmap{})
-	a.richSpans = map[int64][]ui.Span{1: {{Text: "span"}}}
+	a.richCache.spans = map[int64][]ui.Span{1: {{Text: "span"}}}
 
 	// Immediate hide release keeps warm caches intact instead of triggering an instantaneous 128 MB trim.
 	a.releaseHiddenMemory()
 	if a.thumbs.len() != warmThumbCacheLimit {
 		t.Fatalf("expected %d warm thumbnails preserved on hide, got %d", warmThumbCacheLimit, a.thumbs.len())
 	}
-	if a.appIcons.len() != 1 || len(a.richSpans) != 1 {
-		t.Fatalf("expected icons and richSpans preserved on hide, got icons=%d spans=%d", a.appIcons.len(), len(a.richSpans))
+	if a.appIcons.len() != 1 || len(a.richCache.spans) != 1 {
+		t.Fatalf("expected icons and richCache.spans preserved on hide, got icons=%d spans=%d", a.appIcons.len(), len(a.richCache.spans))
 	}
 
 	// Clearing warm caches (invoked only if total working set remains >128 MB after 5s FreeOSMemory) evicts them.
 	a.clearHiddenWarmCaches()
-	if a.thumbs.len() != 0 || a.appIcons.len() != 0 || len(a.richSpans) != 0 {
-		t.Fatalf("expected warm caches cleared, got thumbs=%d icons=%d spans=%d", a.thumbs.len(), a.appIcons.len(), len(a.richSpans))
+	if a.thumbs.len() != 0 || a.appIcons.len() != 0 || len(a.richCache.spans) != 0 {
+		t.Fatalf("expected warm caches cleared, got thumbs=%d icons=%d spans=%d", a.thumbs.len(), a.appIcons.len(), len(a.richCache.spans))
 	}
 }
 
@@ -334,8 +334,8 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 300)
 	tt.Advance(250 * time.Millisecond)
-	if !a.controlsCollapsed || a.listScroll.Y <= hideScrollOffset || a.atTop {
-		t.Fatalf("expected scrolled away with controls collapsed, collapsed=%v scrollY=%v atTop=%v", a.controlsCollapsed, a.listScroll.Y, a.atTop)
+	if !a.scrollUI.controlsCollapsed || a.listScroll.Y <= hideScrollOffset || a.scrollUI.atTop {
+		t.Fatalf("expected scrolled away with controls collapsed, collapsed=%v scrollY=%v atTop=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y, a.scrollUI.atTop)
 	}
 
 	// Switch to text tab, then paste an entry from down the list and hide the panel.
@@ -358,9 +358,9 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 	if len(a.items) == 0 || a.items[0].ID != target.ID {
 		t.Fatalf("expected pasted item %d settled at top while hidden, got %+v", target.ID, a.items[0])
 	}
-	if a.filterIdx != 0 || a.listScroll.Y != 0 || !a.atTop || !a.controlsCollapsed || a.selected != -1 {
+	if a.filterIdx != 0 || a.listScroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.selected != -1 {
 		t.Fatalf("expected hidden state reset to top/all tab with controls collapsed, filter=%d scrollY=%v atTop=%v collapsed=%v selected=%d",
-			a.filterIdx, a.listScroll.Y, a.atTop, a.controlsCollapsed, a.selected)
+			a.filterIdx, a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.selected)
 	}
 
 	// Simulate another clipboard item arriving while the panel remains hidden.
@@ -377,9 +377,9 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 
 	// First frame on reopen must already be in its final settled state with no pending animations or position jumps.
 	tt.Frame()
-	if a.listScroll.Y != 0 || !a.atTop || !a.controlsCollapsed || a.snapNextFrame || a.listResetPending {
+	if a.listScroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.scrollUI.snapNextFrame || a.scrollUI.listResetPending {
 		t.Fatalf("expected first frame settled at top with controls collapsed, scrollY=%v atTop=%v collapsed=%v snap=%v reset=%v",
-			a.listScroll.Y, a.atTop, a.controlsCollapsed, a.snapNextFrame, a.listResetPending)
+			a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.scrollUI.snapNextFrame, a.scrollUI.listResetPending)
 	}
 	if tt.FramePending() {
 		t.Fatalf("expected zero pending animations on first frame after reopen")

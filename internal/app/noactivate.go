@@ -43,7 +43,7 @@ func (a *clipApp) setPanelNoActivate(on bool) {
 
 func (a *clipApp) syncOutsideClickWatch() {
 	shouldWatch := a.panel != nil && mygo.App.IsReady() && a.panel.IsVisible() &&
-		a.settings.NoFocusMode && a.noActivate.active && !a.winPinned && !a.pickingApp && !a.draggingOut
+		a.settings.NoFocusMode && a.noActivate.active && !a.panelWin.pinned && !a.pickingApp && !a.draggingOut
 	if !shouldWatch {
 		a.stopOutsideClickWatch()
 		return
@@ -63,10 +63,10 @@ func (a *clipApp) syncOutsideClickWatch() {
 			if a.panel == nil || !a.panel.IsVisible() {
 				return
 			}
-			if !a.settings.NoFocusMode || !a.noActivate.active || a.winPinned || a.pickingApp || a.draggingOut {
+			if !a.settings.NoFocusMode || !a.noActivate.active || a.panelWin.pinned || a.pickingApp || a.draggingOut {
 				return
 			}
-			a.lastOutsideHide = time.Now()
+			a.panelWin.lastOutsideHide = time.Now()
 			a.hidePanel()
 		})
 	})
@@ -89,7 +89,7 @@ func (a *clipApp) activatePanelForInput() {
 	}
 	a.setPanelNoActivate(false)
 	if a.panel != nil && mygo.App.IsReady() {
-		a.panel.SetAlwaysOnTop(a.winPinned)
+		a.panel.SetAlwaysOnTop(a.panelWin.pinned)
 		a.panel.Show()
 		a.panel.Focus()
 	}

@@ -114,10 +114,10 @@ func (a *clipApp) undockWindow(restorePin bool) {
 	d := mygo.Screen.DisplayNearestPoint(center)
 	ux, uy := undockedWindowPosition(dock, win, d.WorkArea)
 	a.panel.SetPosition(ux, uy)
-	if restorePin && !a.winPinned && !a.settings.NoFocusMode {
+	if restorePin && !a.panelWin.pinned && !a.settings.NoFocusMode {
 		a.panel.SetAlwaysOnTop(false)
 	}
-	a.lastShowAt = time.Now()
+	a.panelWin.lastShowAt = time.Now()
 }
 
 func (a *clipApp) syncEdgeDocking() {
@@ -175,7 +175,7 @@ func (a *clipApp) checkEdgeDocking() {
 		return
 	}
 
-	if !a.lastShowAt.IsZero() && time.Since(a.lastShowAt) < edgeDockShowGrace {
+	if !a.panelWin.lastShowAt.IsZero() && time.Since(a.panelWin.lastShowAt) < edgeDockShowGrace {
 		return
 	}
 	if isCursorInRect(cursor, win) || sys.IsLeftMouseButtonDown() {
@@ -186,7 +186,7 @@ func (a *clipApp) checkEdgeDocking() {
 	if dock == dockNone {
 		return
 	}
-	if !a.winPinned {
+	if !a.panelWin.pinned {
 		a.panel.SetAlwaysOnTop(true)
 	}
 	dx, dy := dockedWindowPosition(dock, win, workArea, edgeDockHideSize)

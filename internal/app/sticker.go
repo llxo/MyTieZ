@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"mytiez/internal/store"
-	"mytiez/internal/sys"
 	"mytiez/internal/theme"
 	"mytiez/locales"
 
@@ -516,28 +515,25 @@ func (st *stickerWindow) copyImage() {
 	var prevHash string
 	var prevUntil time.Time
 	if st.app != nil {
-		prevHash = st.app.ignoreHash
-		prevUntil = st.app.ignoreUntil
+		prevHash = st.app.clipWatch.ignoreHash
+		prevUntil = st.app.clipWatch.ignoreUntil
 		if st.angle == 0 && !st.flipH && st.item.Hash != "" {
-			st.app.ignoreHash = st.item.Hash
+			st.app.clipWatch.markSelfCopyHash(st.item.Hash)
 		} else {
 			sum := sha256.Sum256(data)
-			st.app.ignoreHash = hex.EncodeToString(sum[:])
+			st.app.clipWatch.markSelfCopyHash(hex.EncodeToString(sum[:]))
 		}
-		st.app.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
 	}
 	if err := writeStickerPNGFn(data); err != nil {
 		if st.app != nil {
-			st.app.ignoreHash = prevHash
-			st.app.ignoreUntil = prevUntil
+			st.app.clipWatch.ignoreHash = prevHash
+			st.app.clipWatch.ignoreUntil = prevUntil
 		}
 		log.Printf("copy sticker image: %v", err)
 		return
 	}
 	if st.app != nil {
-		if seq := sys.ClipboardSequenceNumber(); seq != 0 {
-			st.app.ignoreClipSeq = seq
-		}
+		st.app.clipWatch.captureIgnoreSeq()
 	}
 	st.pendingToast = locales.StatusCopied()
 }

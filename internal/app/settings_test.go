@@ -51,8 +51,8 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 	if err := tt.Click("切换失焦自动隐藏"); err != nil {
 		t.Fatal(err)
 	}
-	if a.settings.AutoHideOnBlur || !a.winPinned {
-		t.Fatalf("expected AutoHideOnBlur=false and winPinned=true, got autoHide=%v winPinned=%v", a.settings.AutoHideOnBlur, a.winPinned)
+	if a.settings.AutoHideOnBlur || !a.panelWin.pinned {
+		t.Fatalf("expected AutoHideOnBlur=false and panelWin.pinned=true, got autoHide=%v pinned=%v", a.settings.AutoHideOnBlur, a.panelWin.pinned)
 	}
 	if err := tt.Click("窗口行为"); err != nil {
 		t.Fatal(err)
@@ -72,14 +72,14 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 	if err := tt.Click("切换显示搜索栏"); err != nil {
 		t.Fatal(err)
 	}
-	if a.settings.PinSearchBox || !a.controlsCollapsed {
-		t.Fatalf("expected PinSearchBox toggled off and controls collapsed, pin=%v collapsed=%v", a.settings.PinSearchBox, a.controlsCollapsed)
+	if a.settings.PinSearchBox || !a.scrollUI.controlsCollapsed {
+		t.Fatalf("expected PinSearchBox toggled off and controls collapsed, pin=%v collapsed=%v", a.settings.PinSearchBox, a.scrollUI.controlsCollapsed)
 	}
 	if err := tt.Click("切换显示搜索栏"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.settings.PinSearchBox || a.controlsCollapsed {
-		t.Fatalf("expected PinSearchBox toggled back on and controls expanded, pin=%v collapsed=%v", a.settings.PinSearchBox, a.controlsCollapsed)
+	if !a.settings.PinSearchBox || a.scrollUI.controlsCollapsed {
+		t.Fatalf("expected PinSearchBox toggled back on and controls expanded, pin=%v collapsed=%v", a.settings.PinSearchBox, a.scrollUI.controlsCollapsed)
 	}
 	if err := tt.Click("列表与卡片"); err != nil {
 		t.Fatal(err)
@@ -196,12 +196,12 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
-	if a.controlsCollapsed {
+	if a.scrollUI.controlsCollapsed {
 		t.Fatalf("expected controls visible by default when PinSearchBox=true")
 	}
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if !a.controlsCollapsed {
+	if !a.scrollUI.controlsCollapsed {
 		t.Fatalf("expected controls auto-collapsed on downward scroll even when PinSearchBox=true")
 	}
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 260)
@@ -213,8 +213,8 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.listScroll.Y != 0 || !a.atTop || a.controlsCollapsed {
-		t.Fatalf("expected scrolled back to top with controls expanded, scrollY=%v atTop=%v collapsed=%v", a.listScroll.Y, a.atTop, a.controlsCollapsed)
+	if a.listScroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed {
+		t.Fatalf("expected scrolled back to top with controls expanded, scrollY=%v atTop=%v collapsed=%v", a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 
 	secondText := a.items[1].Text
@@ -267,8 +267,8 @@ func TestHotkeyRecorder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyK)
-	if a.hotkeyRec.recording || a.settings.Hotkey != "Ctrl+Shift+K" || a.shortcut != "Ctrl+Shift+K" {
-		t.Fatalf("expected recorded Ctrl+Shift+K, hotkey=%q shortcut=%q", a.settings.Hotkey, a.shortcut)
+	if a.hotkeyRec.recording || a.settings.Hotkey != "Ctrl+Shift+K" || a.hotkeys.toggle != "Ctrl+Shift+K" {
+		t.Fatalf("expected recorded Ctrl+Shift+K, hotkey=%q shortcut=%q", a.settings.Hotkey, a.hotkeys.toggle)
 	}
 	if err := tt.Click("录制呼出快捷键"); err != nil {
 		t.Fatal(err)
@@ -280,8 +280,8 @@ func TestHotkeyRecorder(t *testing.T) {
 	if err := tt.Click("恢复默认快捷键"); err != nil {
 		t.Fatal(err)
 	}
-	if a.settings.Hotkey != "Alt+V" || a.shortcut != "Alt+V" {
-		t.Fatalf("expected hotkey reset to Alt+V, hotkey=%q shortcut=%q", a.settings.Hotkey, a.shortcut)
+	if a.settings.Hotkey != "Alt+V" || a.hotkeys.toggle != "Alt+V" {
+		t.Fatalf("expected hotkey reset to Alt+V, hotkey=%q shortcut=%q", a.settings.Hotkey, a.hotkeys.toggle)
 	}
 }
 

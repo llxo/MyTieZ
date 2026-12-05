@@ -20,6 +20,21 @@ const (
 	maxRichSpanCacheEntries = 128
 )
 
+type richSpanCacheState struct {
+	spans map[int64][]ui.Span
+	theme richSpanThemeKey
+}
+
+func (s *richSpanCacheState) clear() {
+	s.spans = nil
+}
+
+func (s *richSpanCacheState) invalidate(id int64) {
+	if s.spans != nil {
+		delete(s.spans, id)
+	}
+}
+
 type spanStyle struct {
 	weight        int
 	size          float32

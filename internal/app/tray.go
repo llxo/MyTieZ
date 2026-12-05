@@ -19,8 +19,8 @@ func (a *clipApp) applyWinVOverride() {
 		if !mygo.App.IsReady() {
 			return
 		}
-		if a.shortcut != "" {
-			mygo.GlobalShortcut.Unregister(a.shortcut)
+		if a.hotkeys.toggle != "" {
+			mygo.GlobalShortcut.Unregister(a.hotkeys.toggle)
 		}
 		_, ok := sys.StartGlobalHotkeyHook(0x56, true, false, false, false, func() {
 			if a.panel != nil {
@@ -61,7 +61,7 @@ func (a *clipApp) registerFallbackHotkey() {
 				continue
 			}
 		}
-		a.shortcut = s
+		a.hotkeys.toggle = s
 		a.settings.Hotkey = s
 		if a.tray.openItem != nil {
 			a.tray.openItem.SetAccelerator(s)
@@ -75,13 +75,13 @@ func (a *clipApp) switchHotkey(newKey string) error {
 		return nil
 	}
 	if !mygo.App.IsReady() || (supportsWinVOverride() && a.settings.OverrideWinV) {
-		a.shortcut = newKey
+		a.hotkeys.toggle = newKey
 		return nil
 	}
-	if newKey == a.shortcut && mygo.GlobalShortcut.IsRegistered(newKey) {
+	if newKey == a.hotkeys.toggle && mygo.GlobalShortcut.IsRegistered(newKey) {
 		return nil
 	}
-	oldKey := a.shortcut
+	oldKey := a.hotkeys.toggle
 	if oldKey != "" {
 		mygo.GlobalShortcut.Unregister(oldKey)
 	}
@@ -91,7 +91,7 @@ func (a *clipApp) switchHotkey(newKey string) error {
 		}
 		return err
 	}
-	a.shortcut = newKey
+	a.hotkeys.toggle = newKey
 	if a.tray.openItem != nil {
 		a.tray.openItem.SetAccelerator(newKey)
 	}
@@ -148,19 +148,19 @@ func (a *clipApp) setupAppLifecycle() {
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		sys.CancelGameModePaste()
 		sys.StopGlobalHotkeyHook()
-		if a.globalPlainShortcut != "" && mygo.App.IsReady() {
-			mygo.GlobalShortcut.Unregister(a.globalPlainShortcut)
-			a.globalPlainShortcut = ""
+		if a.hotkeys.plainPaste != "" && mygo.App.IsReady() {
+			mygo.GlobalShortcut.Unregister(a.hotkeys.plainPaste)
+			a.hotkeys.plainPaste = ""
 		}
-		if a.seqPasteShortcut != "" && mygo.App.IsReady() {
-			mygo.GlobalShortcut.Unregister(a.seqPasteShortcut)
-			a.seqPasteShortcut = ""
+		if a.hotkeys.seqPaste != "" && mygo.App.IsReady() {
+			mygo.GlobalShortcut.Unregister(a.hotkeys.seqPaste)
+			a.hotkeys.seqPaste = ""
 		}
 		a.stopOutsideClickWatch()
 		a.stopKeyRouting()
 		a.stopEdgeDocking()
-		if a.resizeTimer != nil {
-			a.resizeTimer.Stop()
+		if a.panelWin.resizeTimer != nil {
+			a.panelWin.resizeTimer.Stop()
 		}
 		a.stopSearchTimer()
 		a.stopHeapReleaseTimer()
@@ -170,16 +170,16 @@ func (a *clipApp) setupAppLifecycle() {
 			a.updater.timer.Stop()
 		}
 		a.saveWindowSize()
-		if a.stopWatch != nil {
-			a.stopWatch()
+		if a.clipWatch.stop != nil {
+			a.clipWatch.stop()
 		}
 		if a.uiScale.stopDisplays != nil {
 			a.uiScale.stopDisplays()
 			a.uiScale.stopDisplays = nil
 		}
-		if a.stopTrack != nil {
-			a.stopTrack()
-			a.stopTrack = nil
+		if a.panelWin.stopTrack != nil {
+			a.panelWin.stopTrack()
+			a.panelWin.stopTrack = nil
 		}
 		a.closeAllStickers()
 		a.cleanupTempFiles()
@@ -212,7 +212,7 @@ func (a *clipApp) ensureTray() {
 	a.tray.handle = tray
 	a.updateTrayMenu()
 	a.tray.handle.OnClick(func() {
-		if time.Since(a.lastOutsideHide) < 300*time.Millisecond {
+		if time.Since(a.panelWin.lastOutsideHide) < 300*time.Millisecond {
 			return
 		}
 		a.togglePanel()
@@ -250,7 +250,7 @@ func (a *clipApp) destroyTray() {
 }
 
 func (a *clipApp) toggleClipboardWatch() {
-	a.watchPaused = !a.watchPaused
+	a.clipWatch.paused = !a.clipWatch.paused
 	a.updateTrayMenu()
 }
 
@@ -258,7 +258,7 @@ func (a *clipApp) updateTrayMenu() {
 	if a.tray.handle == nil {
 		return
 	}
-	accel := a.shortcut
+	accel := a.hotkeys.toggle
 	if supportsWinVOverride() && a.settings.OverrideWinV {
 		accel = "Win+V"
 	}
@@ -270,7 +270,7 @@ func (a *clipApp) updateTrayMenu() {
 	a.tray.pauseItem = &mygo.MenuItem{
 		Label:   locales.TrayPauseWatch(),
 		Type:    mygo.MenuItemCheckbox,
-		Checked: a.watchPaused,
+		Checked: a.clipWatch.paused,
 		Click:   func(*mygo.MenuItem, *mygo.Window) { a.toggleClipboardWatch() },
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{

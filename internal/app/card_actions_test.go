@@ -113,7 +113,7 @@ func TestCopyFilePathsContextMenuAction(t *testing.T) {
 	if len(*writes) != 1 || !(*writes)[0].plainText || (*writes)[0].item.Kind != store.KindText || (*writes)[0].item.Text != wantText {
 		t.Fatalf("expected plain text file paths write %q, got %+v", wantText, *writes)
 	}
-	if a.ignoreHash != store.TextContentHash(wantText, "") {
+	if a.clipWatch.ignoreHash != store.TextContentHash(wantText, "") {
 		t.Fatalf("expected ignoreHash set to prevent self-capture")
 	}
 }

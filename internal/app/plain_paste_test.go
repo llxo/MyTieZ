@@ -36,8 +36,8 @@ func TestRichTextContextMenuPlainPasteAndCopyOnly(t *testing.T) {
 		t.Fatalf("expected single plain-text write of %q, got %+v", richText, *writes)
 	}
 	wantPlainHash := store.TextContentHash(richText, "")
-	if a.ignoreHash != wantPlainHash {
-		t.Fatalf("expected plain-text ignoreHash %q to prevent loop, got %q", wantPlainHash, a.ignoreHash)
+	if a.clipWatch.ignoreHash != wantPlainHash {
+		t.Fatalf("expected plain-text ignoreHash %q to prevent loop, got %q", wantPlainHash, a.clipWatch.ignoreHash)
 	}
 
 	// ClickCopyOnly switches menu label to "Copy as Plain Text".
@@ -88,7 +88,7 @@ func TestGlobalPlainPasteHotkeyAndLatestItem(t *testing.T) {
 
 	// Recording global plain paste hotkey: reject conflict with main hotkey.
 	a.settings.Hotkey = "Alt+V"
-	a.shortcut = "Alt+V"
+	a.hotkeys.toggle = "Alt+V"
 	a.startGlobalPlainHotkeyRecording()
 	a.handleHotkeyInput(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyV, Mods: ui.Alt})
 	if a.settings.GlobalPlainPasteHotkey != "" {

@@ -160,7 +160,7 @@ func TestSeqPasteHotkeyValidationAndSettingsRender(t *testing.T) {
 
 	a := newClipApp(st, nil)
 	a.settings.Hotkey = "Alt+V"
-	a.shortcut = "Alt+V"
+	a.hotkeys.toggle = "Alt+V"
 
 	// Conflict with main hotkey must be rejected.
 	a.startSeqPasteHotkeyRecording()

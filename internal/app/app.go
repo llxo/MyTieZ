@@ -30,85 +30,67 @@ const (
 )
 
 type clipApp struct {
-	iconPNG           []byte
-	store             *store.Store
-	settings          store.Settings
-	panel             *mygo.Window
-	watchPaused       bool
-	shortcut            string
-	globalPlainShortcut string
-	seqPasteShortcut    string
-	stopWatch           func()
-	stopTrack         func()
-	items             []store.ClipItem
-	searchHits        []store.ClipItem
-	query             string
-	filterIdx         int // 0: 全部, 1: 文本, 2: 图片, 3: 文件, 4: 链接, 5: 代码, 6: 富文本
-	selected          int
-	list              ui.ListState
-	listHandle        ui.Handle
-	listScroll        ui.ScrollState
-	settingsScroll    ui.ScrollState
-	searchHandle      ui.Handle
-	tags              tagState
-	loaded            loadedHistoryState
-	sortMenu          sortMenuState
-	tray              trayState
+	iconPNG        []byte
+	store          *store.Store
+	settings       store.Settings
+	panel          *mygo.Window
+	clipWatch      clipWatchState
+	hotkeys        globalHotkeysState
+	items          []store.ClipItem
+	searchHits     []store.ClipItem
+	query          string
+	filterIdx      int // 0: 全部, 1: 文本, 2: 图片, 3: 文件, 4: 链接, 5: 代码, 6: 富文本
+	selected       int
+	list           ui.ListState
+	listHandle     ui.Handle
+	listScroll     ui.ScrollState
+	settingsScroll ui.ScrollState
+	searchHandle   ui.Handle
+	tags           tagState
+	loaded         loadedHistoryState
+	sortMenu       sortMenuState
+	tray           trayState
 
-	thumbs               *bitmapCache
-	appIcons             *bitmapCache
-	richSpans            map[int64][]ui.Span
-	richSpansTheme       richSpanThemeKey
-	revealedSensitive    map[int64]bool
-	extEdit              externalEditState
-	cardMenu             cardMenuState
+	thumbs            *bitmapCache
+	appIcons          *bitmapCache
+	richCache         richSpanCacheState
+	revealedSensitive map[int64]bool
+	extEdit           externalEditState
+	cardMenu          cardMenuState
 
-	ignoreHash            string
-	ignoreUntil           time.Time
-	ignoreClipSeq         uint32
-	winPinned             bool
+	panelWin              panelWindowState
 	noActivate            noActivateState
 	edgeDock              edgeDockState
 	panelSize             panelSizeState
-	lastShowAt            time.Time
-	lastOutsideHide       time.Time
 	pickingApp            bool
 	draggingOut           bool
 	elevatedAutoStartBusy bool
 	restartingAdmin       bool
 	quitting              bool
-	resizeTimer           *time.Timer
 	searchTimer           *time.Timer
-	persistTimer          *time.Timer
-	persistPending        bool
+	persist               settingsPersistState
 	memTrim               memTrimState
 	updater               updaterState
 
-	showSettings      bool
-	confirm           confirmDialogState
-	controlsCollapsed bool
-	atTop             bool
-	topReachedAt      time.Time
-	upScrollAccum     float32
-	listResetPending  bool
-	snapNextFrame     bool
-	hasShownOnce      bool
-	expanded          settingsGroupExpanded
-	settingsSearch    settingsSearchState
-	settingsWide      settingsWideState
-	accentPicker      *accentPickerState
-	fontPicker        fontPickerState
-	uiScale           uiScaleSliderState
-	copyRulesUI       copyRulesUIState
-	hotkeyRec         hotkeyRecorderState
-	queue             pasteQueueState
-	multiSelect       multiSelectState
-	pendingToast      string
-	saveQueue         saveQueueState
-	backup            backupDialogState
-	textEditor        textEditorState
-	widePreview       widePreviewState
-	stickers          stickerManagerState
+	showSettings   bool
+	confirm        confirmDialogState
+	scrollUI       scrollRevealState
+	expanded       settingsGroupExpanded
+	settingsSearch settingsSearchState
+	settingsWide   settingsWideState
+	accentPicker   *accentPickerState
+	fontPicker     fontPickerState
+	uiScale        uiScaleSliderState
+	copyRulesUI    copyRulesUIState
+	hotkeyRec      hotkeyRecorderState
+	queue          pasteQueueState
+	multiSelect    multiSelectState
+	pendingToast   string
+	saveQueue      saveQueueState
+	backup         backupDialogState
+	textEditor     textEditorState
+	widePreview    widePreviewState
+	stickers       stickerManagerState
 }
 
 type memTrimState struct {
@@ -127,16 +109,15 @@ func newClipApp(st *store.Store, iconPNG []byte) *clipApp {
 		}
 	}
 	a := &clipApp{
-		iconPNG:         iconPNG,
-		store:           st,
-		settings:        cfg,
-		selected:          -1,
-		atTop:             true,
-		controlsCollapsed: !cfg.PinSearchBox,
-		winPinned:         !cfg.AutoHideOnBlur,
-		noActivate:        noActivateState{active: supportsNoFocusMode() && cfg.NoFocusMode},
-		thumbs:            newBitmapCacheWithBudget(1, maxThumbCacheBytes),
-		appIcons:        newBitmapCacheWithBudget(2, maxAppIconCacheBytes),
+		iconPNG:    iconPNG,
+		store:      st,
+		settings:   cfg,
+		selected:   -1,
+		scrollUI:   scrollRevealState{atTop: true, controlsCollapsed: !cfg.PinSearchBox},
+		panelWin:   panelWindowState{pinned: !cfg.AutoHideOnBlur},
+		noActivate: noActivateState{active: supportsNoFocusMode() && cfg.NoFocusMode},
+		thumbs:     newBitmapCacheWithBudget(1, maxThumbCacheBytes),
+		appIcons:   newBitmapCacheWithBudget(2, maxAppIconCacheBytes),
 	}
 	return a
 }
@@ -178,13 +159,13 @@ func Run(iconPNG []byte) {
 }
 
 func (a *clipApp) toggleWindowPin() {
-	a.applyAutoHide(a.winPinned)
+	a.applyAutoHide(a.panelWin.pinned)
 	a.persistSettings()
 }
 
 func (a *clipApp) applyAutoHide(autoHide bool) {
 	a.settings.AutoHideOnBlur = autoHide
-	a.winPinned = !autoHide
+	a.panelWin.pinned = !autoHide
 	if a.panel != nil && mygo.App.IsReady() {
 		a.panel.SetAlwaysOnTop(a.shouldPanelAlwaysOnTop(!a.noActivate.active))
 	}
@@ -265,9 +246,7 @@ func (a *clipApp) clearHiddenWarmCaches() {
 	if a.appIcons != nil {
 		a.appIcons.clear()
 	}
-	if len(a.richSpans) > 0 {
-		a.richSpans = nil
-	}
+	a.richCache.clear()
 }
 
 // releaseImagePasteMemory returns transient full-resolution image decode
@@ -331,7 +310,7 @@ func (a *clipApp) unloadHiddenIdleState() {
 	if a.appIcons != nil {
 		a.appIcons.clear()
 	}
-	a.richSpans = nil
+	a.richCache.clear()
 	a.searchHits = nil
 	a.items = nil
 	a.selected = -1
@@ -435,11 +414,11 @@ func (a *clipApp) ready() {
 	})
 
 	a.panel.OnResize(func() {
-		if a.resizeTimer != nil {
-			a.resizeTimer.Reset(300 * time.Millisecond)
+		if a.panelWin.resizeTimer != nil {
+			a.panelWin.resizeTimer.Reset(300 * time.Millisecond)
 			return
 		}
-		a.resizeTimer = time.AfterFunc(300*time.Millisecond, func() {
+		a.panelWin.resizeTimer = time.AfterFunc(300*time.Millisecond, func() {
 			if a.panel != nil {
 				a.panel.Update(a.saveWindowSize)
 			}
@@ -462,16 +441,16 @@ func (a *clipApp) ready() {
 	})
 	a.panel.OnBlur(func() {
 		a.cancelHotkeyRecording()
-		if !a.winPinned && !a.pickingApp && !a.draggingOut && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
+		if !a.panelWin.pinned && !a.pickingApp && !a.draggingOut && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
 			if a.panel != nil && a.panel.IsVisible() {
-				a.lastOutsideHide = time.Now()
+				a.panelWin.lastOutsideHide = time.Now()
 			}
 			a.saveWindowSize()
 			a.hidePanel()
 		}
 	})
 
-	a.shortcut = a.settings.Hotkey
+	a.hotkeys.toggle = a.settings.Hotkey
 	if supportsWinVOverride() && a.settings.OverrideWinV {
 		a.applyWinVOverride()
 	} else {
@@ -483,7 +462,7 @@ func (a *clipApp) ready() {
 	a.setupAppLifecycle()
 	a.syncTray()
 	a.syncAutoStartOnReady()
-	a.stopWatch = mygo.Clipboard.OnChanged(a.onClipboardChanged)
+	a.clipWatch.stop = mygo.Clipboard.OnChanged(a.onClipboardChanged)
 	a.startForegroundTracker()
 	if supportsEdgeDocking() {
 		a.syncEdgeDocking()
@@ -503,9 +482,9 @@ func (a *clipApp) ready() {
 }
 
 func (a *clipApp) startForegroundTracker() {
-	if a.stopTrack != nil {
-		a.stopTrack()
-		a.stopTrack = nil
+	if a.panelWin.stopTrack != nil {
+		a.panelWin.stopTrack()
+		a.panelWin.stopTrack = nil
 	}
 	stop, ok := sys.StartForegroundWatcher()
 	if !ok {
@@ -514,5 +493,5 @@ func (a *clipApp) startForegroundTracker() {
 		}
 		return
 	}
-	a.stopTrack = stop
+	a.panelWin.stopTrack = stop
 }

@@ -68,12 +68,21 @@ func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string,
 
 func (a *clipApp) renderWindowActionButtons(c *ui.Context) {
 	msgs := locales.In(c.Locale())
-	a.renderHeaderIconBtn(c, iconPin, msgs.HeaderPin(), a.winPinned, false, func() {
+	a.renderHeaderIconBtn(c, iconPin, msgs.HeaderPin(), a.panelWin.pinned, false, func() {
 		a.toggleWindowPin()
 	})
 	a.renderHeaderIconBtn(c, iconClear, msgs.HeaderHide(), false, true, func() {
 		a.hidePanel()
 	})
+}
+
+type scrollRevealState struct {
+	controlsCollapsed bool
+	atTop             bool
+	topReachedAt      time.Time
+	upScrollAccum     float32
+	listResetPending  bool
+	snapNextFrame     bool
 }
 
 type confirmDialogState struct {
@@ -101,9 +110,9 @@ func (a *clipApp) view(c *ui.Context) {
 		a.cardMenu.contextOpenID = a.cardMenu.contextSeenID
 		a.cardMenu.closeContext = false
 	}()
-	if a.snapNextFrame {
+	if a.scrollUI.snapNextFrame {
 		c.DisableAnimations()
-		a.snapNextFrame = false
+		a.scrollUI.snapNextFrame = false
 	}
 	preset := a.activePreset()
 	c.SetTheme(a.resolveTheme(c))
@@ -187,8 +196,8 @@ func (a *clipApp) mainView(c *ui.Context) {
 			a.hidePanel()
 		}
 		if c.Shortcut(ui.Ctrl, ui.KeyF) {
-			a.controlsCollapsed = false
-			a.upScrollAccum = 0
+			a.scrollUI.controlsCollapsed = false
+			a.scrollUI.upScrollAccum = 0
 			if a.noActivate.active {
 				a.onSearchBoxPointerDown()
 			} else {
@@ -209,7 +218,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 	page := ui.Column(c.Key("main-page")).Fill()
 	a.updateControlsCollapse(c)
 	targetCtrl := float32(1)
-	if a.controlsCollapsed {
+	if a.scrollUI.controlsCollapsed {
 		targetCtrl = 0
 	}
 	p := page.Animate("controls-open", targetCtrl, 180*time.Millisecond)
@@ -220,7 +229,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 				ui.Text(c, "MyTieZ").FontSize(18).Bold().TextColor(t.Text)
 				ui.Box(c).Grow(1)
 
-				a.renderHeaderIconBtn(c, iconPin, msgs.HeaderPin(), a.winPinned, false, func() {
+				a.renderHeaderIconBtn(c, iconPin, msgs.HeaderPin(), a.panelWin.pinned, false, func() {
 					a.toggleWindowPin()
 				})
 				a.renderHeaderIconBtn(c, iconListChecks, msgs.HeaderMultiSelect(), a.multiSelect.active, false, func() {
@@ -859,9 +868,9 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 		Transition(a.themeMotion().Color).
 		OnClick(func() {
 			a.listScroll.Y = 0
-			a.atTop = true
-			a.controlsCollapsed = a.defaultControlsCollapsed()
-			a.upScrollAccum = 0
+			a.scrollUI.atTop = true
+			a.scrollUI.controlsCollapsed = a.defaultControlsCollapsed()
+			a.scrollUI.upScrollAccum = 0
 			if len(a.items) > 0 {
 				a.list.ScrollTo(0, ui.Start)
 			}
@@ -873,23 +882,23 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 
 func (a *clipApp) updateControlsCollapse(c *ui.Context) {
 	if !a.canAutoCollapseControls() {
-		a.controlsCollapsed = false
-		a.atTop = true
-		a.upScrollAccum = 0
+		a.scrollUI.controlsCollapsed = false
+		a.scrollUI.atTop = true
+		a.scrollUI.upScrollAccum = 0
 		return
 	}
 	offset := a.listScroll.Y
 	nowAtTop := offset <= atTopEpsilon
-	if !a.atTop && nowAtTop {
+	if !a.scrollUI.atTop && nowAtTop {
 		// 刚滑回顶部：记下到达时间进入短暂冷却，避免惯性余波立刻弹出搜索栏
-		a.topReachedAt = c.Now()
-		a.upScrollAccum = 0
+		a.scrollUI.topReachedAt = c.Now()
+		a.scrollUI.upScrollAccum = 0
 	}
-	a.atTop = nowAtTop
+	a.scrollUI.atTop = nowAtTop
 	if offset > hideScrollOffset {
-		a.controlsCollapsed = true
+		a.scrollUI.controlsCollapsed = true
 		a.closeSortMenu()
-		a.upScrollAccum = 0
+		a.scrollUI.upScrollAccum = 0
 	}
 }
 
@@ -907,11 +916,11 @@ func (a *clipApp) handleListWheel(ev ui.InputEvent) bool {
 	scrollingUp := ev.DY < 0
 
 	// 向下滚动且搜索栏当前展开：立即收起；若还在顶部，拦截本次滚动以免列表同时下跳
-	if scrollingDown && !a.controlsCollapsed {
+	if scrollingDown && !a.scrollUI.controlsCollapsed {
 		if !atTop || a.listScroll.MaxY > 0 {
-			a.controlsCollapsed = true
+			a.scrollUI.controlsCollapsed = true
 			a.closeSortMenu()
-			a.upScrollAccum = 0
+			a.scrollUI.upScrollAccum = 0
 			if atTop {
 				return true
 			}
@@ -928,24 +937,24 @@ func (a *clipApp) handleListWheel(ev ui.InputEvent) bool {
 	}
 
 	// 已经在最顶部且冷却期过后，再主动向上滚一下才展开搜索栏
-	if scrollingUp && atTop && a.controlsCollapsed {
-		if a.topReachedAt.IsZero() || ev.Time.Sub(a.topReachedAt) > topSettleDuration {
-			a.upScrollAccum += absDY
-			if a.upScrollAccum >= searchRevealThreshold {
-				a.controlsCollapsed = false
-				a.upScrollAccum = 0
+	if scrollingUp && atTop && a.scrollUI.controlsCollapsed {
+		if a.scrollUI.topReachedAt.IsZero() || ev.Time.Sub(a.scrollUI.topReachedAt) > topSettleDuration {
+			a.scrollUI.upScrollAccum += absDY
+			if a.scrollUI.upScrollAccum >= searchRevealThreshold {
+				a.scrollUI.controlsCollapsed = false
+				a.scrollUI.upScrollAccum = 0
 				if offset > 0 {
 					a.listScroll.Y = 0
 				}
 			}
 			return true
 		}
-		a.upScrollAccum = 0
+		a.scrollUI.upScrollAccum = 0
 		return false
 	}
 
 	if !scrollingUp || !atTop {
-		a.upScrollAccum = 0
+		a.scrollUI.upScrollAccum = 0
 	}
 	return false
 }
@@ -1090,15 +1099,15 @@ func (a *clipApp) getRichPreviewSpans(item store.ClipItem, t *ui.Theme) []ui.Spa
 		textMuted: t.TextMuted,
 		accent:    t.Accent,
 	}
-	if a.richSpans == nil || a.richSpansTheme != key || len(a.richSpans) >= maxRichSpanCacheEntries {
-		a.richSpans = make(map[int64][]ui.Span)
-		a.richSpansTheme = key
+	if a.richCache.spans == nil || a.richCache.theme != key || len(a.richCache.spans) >= maxRichSpanCacheEntries {
+		a.richCache.spans = make(map[int64][]ui.Span)
+		a.richCache.theme = key
 	}
-	if spans, ok := a.richSpans[item.ID]; ok {
+	if spans, ok := a.richCache.spans[item.ID]; ok {
 		return spans
 	}
 	spans := parseHTMLPreviewSpans(item.HTML, t)
-	a.richSpans[item.ID] = spans
+	a.richCache.spans[item.ID] = spans
 	return spans
 }
 

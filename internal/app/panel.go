@@ -10,15 +10,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type panelWindowState struct {
+	pinned          bool
+	lastShowAt      time.Time
+	lastOutsideHide time.Time
+	hasShownOnce    bool
+	resizeTimer     *time.Timer
+	stopTrack       func()
+}
+
 func (a *clipApp) resetHiddenListPresentation() {
 	a.stopSearchTimer()
 	a.selected = -1
 	a.filterIdx = 0
 	a.resetScrollToTop()
-	a.topReachedAt = time.Time{}
+	a.scrollUI.topReachedAt = time.Time{}
 	a.listScroll = ui.ScrollState{}
-	a.listResetPending = true
-	a.snapNextFrame = true
+	a.scrollUI.listResetPending = true
+	a.scrollUI.snapNextFrame = true
 }
 
 func (a *clipApp) settleHiddenState() {
@@ -27,11 +36,11 @@ func (a *clipApp) settleHiddenState() {
 }
 
 func (a *clipApp) consumePendingListReset() {
-	if !a.listResetPending {
+	if !a.scrollUI.listResetPending {
 		return
 	}
 	a.list = ui.ListState{}
-	a.listResetPending = false
+	a.scrollUI.listResetPending = false
 }
 
 func (a *clipApp) showPanel() {
@@ -87,9 +96,9 @@ func (a *clipApp) showPanelWithFocus(focus bool) {
 	// 不抢焦点呼出时必须置顶，否则非置顶窗口执行 ShowInactive 会被压在当前前台窗口后面；
 	// macOS 的 Panel 也不激活应用，同样需要保持在浮层级别之上。
 	a.panel.SetAlwaysOnTop(a.shouldPanelAlwaysOnTop(focus))
-	a.lastShowAt = time.Now()
+	a.panelWin.lastShowAt = time.Now()
 	hwnd := a.panel.NativeHandle()
-	cloaked := !wasVisible && a.hasShownOnce && hwnd != 0 && sys.SetWindowCloaked(hwnd, true)
+	cloaked := !wasVisible && a.panelWin.hasShownOnce && hwnd != 0 && sys.SetWindowCloaked(hwnd, true)
 	if cloaked {
 		defer sys.SetWindowCloaked(hwnd, false)
 	}
@@ -104,7 +113,7 @@ func (a *clipApp) showPanelWithFocus(focus bool) {
 	if cloaked {
 		sys.SyncWindowPaint(hwnd)
 	}
-	a.hasShownOnce = true
+	a.panelWin.hasShownOnce = true
 }
 
 func (a *clipApp) hidePanel() {

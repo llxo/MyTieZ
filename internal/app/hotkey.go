@@ -16,6 +16,12 @@ const (
 	recordTargetSeqPaste    = "seq_paste"
 )
 
+type globalHotkeysState struct {
+	toggle     string
+	plainPaste string
+	seqPaste   string
+}
+
 type hotkeyRecorderState struct {
 	recording         bool
 	target            string // "" | "global" | "global_plain_paste" | "seq_paste"
@@ -27,15 +33,15 @@ type hotkeyRecorderState struct {
 }
 
 func (a *clipApp) startHotkeyRecording() {
-	a.startHotkeyRecordingFor(recordTargetGlobal, a.shortcut)
+	a.startHotkeyRecordingFor(recordTargetGlobal, a.hotkeys.toggle)
 }
 
 func (a *clipApp) startGlobalPlainHotkeyRecording() {
-	a.startHotkeyRecordingFor(recordTargetGlobalPlain, a.globalPlainShortcut)
+	a.startHotkeyRecordingFor(recordTargetGlobalPlain, a.hotkeys.plainPaste)
 }
 
 func (a *clipApp) startSeqPasteHotkeyRecording() {
-	a.startHotkeyRecordingFor(recordTargetSeqPaste, a.seqPasteShortcut)
+	a.startHotkeyRecordingFor(recordTargetSeqPaste, a.hotkeys.seqPaste)
 }
 
 func (a *clipApp) startHotkeyRecordingFor(target, registered string) {
@@ -63,14 +69,14 @@ func (a *clipApp) cancelHotkeyRecording() {
 	a.hotkeyRec.target = ""
 	a.hotkeyRec.focusPending = false
 	a.hotkeyRec.mods = 0
-	if target == recordTargetGlobal && !(supportsWinVOverride() && a.settings.OverrideWinV) && mygo.App.IsReady() && a.shortcut != "" && !mygo.GlobalShortcut.IsRegistered(a.shortcut) {
-		_ = mygo.GlobalShortcut.Register(a.shortcut, a.togglePanel)
+	if target == recordTargetGlobal && !(supportsWinVOverride() && a.settings.OverrideWinV) && mygo.App.IsReady() && a.hotkeys.toggle != "" && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.toggle) {
+		_ = mygo.GlobalShortcut.Register(a.hotkeys.toggle, a.togglePanel)
 	}
-	if target == recordTargetGlobalPlain && mygo.App.IsReady() && a.globalPlainShortcut != "" && !mygo.GlobalShortcut.IsRegistered(a.globalPlainShortcut) {
-		_ = mygo.GlobalShortcut.Register(a.globalPlainShortcut, a.pasteLatestPlainTextGlobal)
+	if target == recordTargetGlobalPlain && mygo.App.IsReady() && a.hotkeys.plainPaste != "" && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.plainPaste) {
+		_ = mygo.GlobalShortcut.Register(a.hotkeys.plainPaste, a.pasteLatestPlainTextGlobal)
 	}
-	if target == recordTargetSeqPaste && a.shouldRegisterSequentialHotkey() && mygo.App.IsReady() && a.seqPasteShortcut != "" && !mygo.GlobalShortcut.IsRegistered(a.seqPasteShortcut) {
-		_ = mygo.GlobalShortcut.Register(a.seqPasteShortcut, a.pasteNextInQueue)
+	if target == recordTargetSeqPaste && a.shouldRegisterSequentialHotkey() && mygo.App.IsReady() && a.hotkeys.seqPaste != "" && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.seqPaste) {
+		_ = mygo.GlobalShortcut.Register(a.hotkeys.seqPaste, a.pasteNextInQueue)
 	}
 }
 
@@ -94,8 +100,8 @@ func (a *clipApp) activeMainHotkey() string {
 	if supportsWinVOverride() && a.settings.OverrideWinV {
 		return "Win+V"
 	}
-	if a.shortcut != "" {
-		return a.shortcut
+	if a.hotkeys.toggle != "" {
+		return a.hotkeys.toggle
 	}
 	return a.settings.Hotkey
 }
@@ -118,17 +124,17 @@ func (a *clipApp) conflictsWithGlobalHotkey(target, combo string) bool {
 
 func (a *clipApp) applyHotkey(combo string) {
 	if a.conflictsWithGlobalHotkey(recordTargetGlobal, combo) {
-		if a.shortcut != "" && !(supportsWinVOverride() && a.settings.OverrideWinV) && mygo.App.IsReady() && !mygo.GlobalShortcut.IsRegistered(a.shortcut) {
-			_ = mygo.GlobalShortcut.Register(a.shortcut, a.togglePanel)
+		if a.hotkeys.toggle != "" && !(supportsWinVOverride() && a.settings.OverrideWinV) && mygo.App.IsReady() && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.toggle) {
+			_ = mygo.GlobalShortcut.Register(a.hotkeys.toggle, a.togglePanel)
 		}
 		a.setStatus(locales.SettingsHotkeyOccupied(combo))
 		return
 	}
 	if err := a.switchHotkey(combo); err != nil {
-		if a.shortcut != "" {
-			a.settings.Hotkey = a.shortcut
-			if mygo.App.IsReady() && !mygo.GlobalShortcut.IsRegistered(a.shortcut) {
-				_ = mygo.GlobalShortcut.Register(a.shortcut, a.togglePanel)
+		if a.hotkeys.toggle != "" {
+			a.settings.Hotkey = a.hotkeys.toggle
+			if mygo.App.IsReady() && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.toggle) {
+				_ = mygo.GlobalShortcut.Register(a.hotkeys.toggle, a.togglePanel)
 			}
 		}
 		a.setStatus(locales.SettingsHotkeyOccupied(combo))
@@ -141,13 +147,13 @@ func (a *clipApp) applyHotkey(combo string) {
 func (a *clipApp) applyGlobalPlainPasteHotkey(combo string) {
 	combo = strings.TrimSpace(combo)
 	if a.conflictsWithGlobalHotkey(recordTargetGlobalPlain, combo) {
-		if mygo.App.IsReady() && a.globalPlainShortcut != "" && !mygo.GlobalShortcut.IsRegistered(a.globalPlainShortcut) {
-			_ = mygo.GlobalShortcut.Register(a.globalPlainShortcut, a.pasteLatestPlainTextGlobal)
+		if mygo.App.IsReady() && a.hotkeys.plainPaste != "" && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.plainPaste) {
+			_ = mygo.GlobalShortcut.Register(a.hotkeys.plainPaste, a.pasteLatestPlainTextGlobal)
 		}
 		a.setStatus(locales.SettingsHotkeyOccupied(combo))
 		return
 	}
-	oldKey := a.globalPlainShortcut
+	oldKey := a.hotkeys.plainPaste
 	if err := a.switchGlobalPlainPasteHotkey(combo); err != nil {
 		a.settings.GlobalPlainPasteHotkey = oldKey
 		a.setStatus(locales.SettingsHotkeyOccupied(combo))
@@ -164,27 +170,27 @@ func (a *clipApp) syncGlobalPlainPasteHotkey() {
 		a.settings.GlobalPlainPasteHotkey = ""
 	}
 	if err := a.switchGlobalPlainPasteHotkey(combo); err != nil {
-		a.globalPlainShortcut = ""
+		a.hotkeys.plainPaste = ""
 	}
 }
 
 func (a *clipApp) switchGlobalPlainPasteHotkey(newKey string) error {
 	if !mygo.App.IsReady() {
-		a.globalPlainShortcut = newKey
+		a.hotkeys.plainPaste = newKey
 		return nil
 	}
-	if newKey == a.globalPlainShortcut {
+	if newKey == a.hotkeys.plainPaste {
 		if newKey != "" && !mygo.GlobalShortcut.IsRegistered(newKey) {
 			return mygo.GlobalShortcut.Register(newKey, a.pasteLatestPlainTextGlobal)
 		}
 		return nil
 	}
-	oldKey := a.globalPlainShortcut
+	oldKey := a.hotkeys.plainPaste
 	if oldKey != "" {
 		mygo.GlobalShortcut.Unregister(oldKey)
 	}
 	if newKey == "" {
-		a.globalPlainShortcut = ""
+		a.hotkeys.plainPaste = ""
 		return nil
 	}
 	if err := mygo.GlobalShortcut.Register(newKey, a.pasteLatestPlainTextGlobal); err != nil {
@@ -193,7 +199,7 @@ func (a *clipApp) switchGlobalPlainPasteHotkey(newKey string) error {
 		}
 		return err
 	}
-	a.globalPlainShortcut = newKey
+	a.hotkeys.plainPaste = newKey
 	return nil
 }
 
@@ -223,7 +229,7 @@ func (a *clipApp) syncSequentialPasteHotkey() {
 		}
 	}
 	if err := a.switchSequentialPasteHotkey(target); err != nil {
-		a.seqPasteShortcut = ""
+		a.hotkeys.seqPaste = ""
 	}
 }
 
@@ -232,21 +238,21 @@ func (a *clipApp) switchSequentialPasteHotkey(newKey string) error {
 		newKey = ""
 	}
 	if !mygo.App.IsReady() {
-		a.seqPasteShortcut = newKey
+		a.hotkeys.seqPaste = newKey
 		return nil
 	}
-	if newKey == a.seqPasteShortcut {
+	if newKey == a.hotkeys.seqPaste {
 		if newKey != "" && !mygo.GlobalShortcut.IsRegistered(newKey) {
 			return mygo.GlobalShortcut.Register(newKey, a.pasteNextInQueue)
 		}
 		return nil
 	}
-	oldKey := a.seqPasteShortcut
+	oldKey := a.hotkeys.seqPaste
 	if oldKey != "" {
 		mygo.GlobalShortcut.Unregister(oldKey)
 	}
 	if newKey == "" {
-		a.seqPasteShortcut = ""
+		a.hotkeys.seqPaste = ""
 		return nil
 	}
 	if err := mygo.GlobalShortcut.Register(newKey, a.pasteNextInQueue); err != nil {
@@ -255,7 +261,7 @@ func (a *clipApp) switchSequentialPasteHotkey(newKey string) error {
 		}
 		return err
 	}
-	a.seqPasteShortcut = newKey
+	a.hotkeys.seqPaste = newKey
 	return nil
 }
 

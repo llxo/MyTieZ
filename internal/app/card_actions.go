@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"mytiez/internal/store"
-	"mytiez/internal/sys"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo"
@@ -42,16 +41,13 @@ func (a *clipApp) copyFilePaths(item store.ClipItem) {
 		Text: joined,
 		Hash: store.TextContentHash(joined, ""),
 	}
-	a.ignoreHash = clip.Hash
-	a.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
+	a.clipWatch.markSelfCopyHash(clip.Hash)
 	if mygo.App.IsReady() || writeClipItemFn != nil {
 		if err := writeClipItemFn(clip, true); err != nil {
 			log.Printf("copy file paths: %v", err)
 			return
 		}
-		if seq := sys.ClipboardSequenceNumber(); seq != 0 {
-			a.ignoreClipSeq = seq
-		}
+		a.clipWatch.captureIgnoreSeq()
 	}
 	a.setStatus(locales.StatusPathsCopied())
 }
@@ -183,9 +179,7 @@ func (a *clipApp) saveTextEditor() {
 		a.setStatus(locales.TextEditorSaveErr(err.Error()))
 		return
 	}
-	if a.richSpans != nil {
-		delete(a.richSpans, id)
-	}
+	a.richCache.invalidate(id)
 	a.widePreview.invalidateHydrated(id)
 	a.closeTextEditor()
 	a.reload()

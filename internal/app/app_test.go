@@ -55,14 +55,14 @@ func TestViewInteractions(t *testing.T) {
 		t.Fatalf("expected Escape to clear selection, got %d", a.selected)
 	}
 
-	if a.winPinned {
-		t.Fatal("expected winPinned to default to false")
+	if a.panelWin.pinned {
+		t.Fatal("expected panelWin.pinned to default to false")
 	}
 	if err := tt.Click("固定窗口"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.winPinned {
-		t.Fatal("expected winPinned to toggle to true after click")
+	if !a.panelWin.pinned {
+		t.Fatal("expected panelWin.pinned to toggle to true after click")
 	}
 }
 
@@ -93,52 +93,52 @@ func TestScrollRevealControls(t *testing.T) {
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 
 	// 关闭显示搜索栏后默认收起
-	if !a.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls collapsed by default when PinSearchBox=false, got collapsed=%v scrollY=%v", a.controlsCollapsed, a.listScroll.Y)
+	if !a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
+		t.Fatalf("expected controls collapsed by default when PinSearchBox=false, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
 	}
 
 	// 在顶部向上滚动：展开搜索栏
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, -40)
 	tt.Advance(250 * time.Millisecond)
-	if a.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls expanded after upward scroll at top, got collapsed=%v scrollY=%v", a.controlsCollapsed, a.listScroll.Y)
+	if a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
+		t.Fatalf("expected controls expanded after upward scroll at top, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
 	}
 
 	// 首次在顶部向下滚动：仅收起搜索栏并拦截本次列表滚动
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if !a.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls collapsed at Y=0, got collapsed=%v scrollY=%v", a.controlsCollapsed, a.listScroll.Y)
+	if !a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
+		t.Fatalf("expected controls collapsed at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
 	}
 
 	// 继续向下滚动离开顶部
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if a.atTop || a.listScroll.Y <= hideScrollOffset {
-		t.Fatalf("expected list scrolled away from top, got atTop=%v scrollY=%v", a.atTop, a.listScroll.Y)
+	if a.scrollUI.atTop || a.listScroll.Y <= hideScrollOffset {
+		t.Fatalf("expected list scrolled away from top, got atTop=%v scrollY=%v", a.scrollUI.atTop, a.listScroll.Y)
 	}
 
 	// 滑回顶部后进入冷却期不立即展开，再次向上滚动才展开
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, -400)
 	tt.Advance(250 * time.Millisecond)
-	if !a.atTop || !a.controlsCollapsed {
-		t.Fatalf("expected atTop=true and controls still collapsed right after reaching top, got atTop=%v collapsed=%v", a.atTop, a.controlsCollapsed)
+	if !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed {
+		t.Fatalf("expected atTop=true and controls still collapsed right after reaching top, got atTop=%v collapsed=%v", a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, -40)
 	tt.Advance(250 * time.Millisecond)
-	if a.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls expanded at Y=0, got collapsed=%v scrollY=%v", a.controlsCollapsed, a.listScroll.Y)
+	if a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
+		t.Fatalf("expected controls expanded at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
 	}
 
 	// 再次下滑收起后，Ctrl+F 可直接展开搜索栏
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if !a.controlsCollapsed {
+	if !a.scrollUI.controlsCollapsed {
 		t.Fatalf("expected controls collapsed before Ctrl+F")
 	}
 	tt.Key(ui.Ctrl, ui.KeyF)
 	tt.Advance(250 * time.Millisecond)
-	if a.controlsCollapsed {
+	if a.scrollUI.controlsCollapsed {
 		t.Fatalf("expected Ctrl+F to expand search controls")
 	}
 }
@@ -676,8 +676,8 @@ func TestTabsAndSearchBehavior(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.query != "" || a.listScroll.Y != 0 || !a.atTop || a.controlsCollapsed || tt.HasText("筛选标签 工作") {
-		t.Fatalf("expected search cleared at top with popover closed, query=%q scrollY=%v atTop=%v collapsed=%v", a.query, a.listScroll.Y, a.atTop, a.controlsCollapsed)
+	if a.query != "" || a.listScroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed || tt.HasText("筛选标签 工作") {
+		t.Fatalf("expected search cleared at top with popover closed, query=%q scrollY=%v atTop=%v collapsed=%v", a.query, a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 }
 
@@ -1098,8 +1098,8 @@ func TestRichPreviewSpansInvalidateOnThemeAndAccentChange(t *testing.T) {
 
 	// 2. Switching to sakura in the same dark mode must invalidate cached spans.
 	a.setTheme("sakura")
-	if a.richSpans != nil {
-		t.Fatalf("expected setTheme to clear richSpans cache")
+	if a.richCache.spans != nil {
+		t.Fatalf("expected setTheme to clear richCache.spans")
 	}
 	sakuraDark := a.activeThemeBase(true)
 	spans2 := a.getRichPreviewSpans(item, sakuraDark)
@@ -1117,13 +1117,13 @@ func TestRichPreviewSpansInvalidateOnThemeAndAccentChange(t *testing.T) {
 
 	// 4. setAccentColor and resetSettings proactively drop cached richSpans.
 	a.setAccentColor("#10b981")
-	if a.richSpans != nil {
-		t.Fatalf("expected setAccentColor to clear richSpans cache")
+	if a.richCache.spans != nil {
+		t.Fatalf("expected setAccentColor to clear richCache.spans")
 	}
 	a.getRichPreviewSpans(item, &customDark)
 	a.resetSettings()
-	if a.richSpans != nil {
-		t.Fatalf("expected resetSettings to clear richSpans cache")
+	if a.richCache.spans != nil {
+		t.Fatalf("expected resetSettings to clear richCache.spans")
 	}
 }
 

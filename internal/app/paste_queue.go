@@ -5,10 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"mytiez/internal/store"
-	"mytiez/internal/sys"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo"
@@ -36,7 +34,7 @@ func (a *clipApp) activeSequentialPasteHotkey() string {
 		return ""
 	}
 	if mygo.App.IsReady() {
-		return a.seqPasteShortcut
+		return a.hotkeys.seqPaste
 	}
 	return hk
 }
@@ -95,7 +93,7 @@ func (a *clipApp) startManualPasteQueue(ids []int64) {
 	} else {
 		a.setStatus(locales.QueueStartedNoHotkeyToast(len(queue)))
 	}
-	if a.panel != nil && !a.winPinned && hk != "" {
+	if a.panel != nil && !a.panelWin.pinned && hk != "" {
 		a.hidePanel()
 	}
 }
@@ -291,16 +289,13 @@ func (a *clipApp) copyMultiSelected() {
 		return
 	}
 
-	a.ignoreHash = combined.Hash
-	a.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
+	a.clipWatch.markSelfCopyHash(combined.Hash)
 	if mygo.App.IsReady() || writeClipItemFn != nil {
 		if err := writeClipItemFn(combined, true); err != nil {
 			log.Printf("copy multi selected: %v", err)
 			return
 		}
-		if seq := sys.ClipboardSequenceNumber(); seq != 0 {
-			a.ignoreClipSeq = seq
-		}
+		a.clipWatch.captureIgnoreSeq()
 	}
 	a.exitMultiSelect()
 	if copiedItems < totalItems {

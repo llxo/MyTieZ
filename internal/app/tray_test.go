@@ -80,7 +80,7 @@ func TestHideTrayIconToggleStartupAndReset(t *testing.T) {
 	msgs := locales.In("zh-Hans")
 
 	st, a := newTestAppWithStore(t)
-	a.shortcut = a.settings.Hotkey
+	a.hotkeys.toggle = a.settings.Hotkey
 
 	// 1. Default startup shows tray icon with stable ID and menu.
 	a.syncTray()
@@ -282,22 +282,22 @@ func TestTrayPauseClipboardWatch(t *testing.T) {
 	if len(*created) != 1 || a.tray.pauseItem == nil {
 		t.Fatalf("expected tray and pause menu item created")
 	}
-	if a.watchPaused || a.tray.pauseItem.Checked || a.tray.pauseItem.Type != mygo.MenuItemCheckbox {
-		t.Fatalf("expected initial unchecked checkbox menu item, paused=%v item=%+v", a.watchPaused, a.tray.pauseItem)
+	if a.clipWatch.paused || a.tray.pauseItem.Checked || a.tray.pauseItem.Type != mygo.MenuItemCheckbox {
+		t.Fatalf("expected initial unchecked checkbox menu item, paused=%v item=%+v", a.clipWatch.paused, a.tray.pauseItem)
 	}
 
-	// Clicking pause item toggles watchPaused and refreshes tray menu.
+	// Clicking pause item toggles clipWatch.paused and refreshes tray menu.
 	a.tray.pauseItem.Click(a.tray.pauseItem, nil)
-	if !a.watchPaused || !a.tray.pauseItem.Checked || (*created)[0].menuCount != 2 {
-		t.Fatalf("expected watchPaused=true and menu refreshed, paused=%v checked=%v menuCount=%d",
-			a.watchPaused, a.tray.pauseItem.Checked, (*created)[0].menuCount)
+	if !a.clipWatch.paused || !a.tray.pauseItem.Checked || (*created)[0].menuCount != 2 {
+		t.Fatalf("expected clipWatch.paused=true and menu refreshed, paused=%v checked=%v menuCount=%d",
+			a.clipWatch.paused, a.tray.pauseItem.Checked, (*created)[0].menuCount)
 	}
 
 	// Clicking again resumes monitoring.
 	a.tray.pauseItem.Click(a.tray.pauseItem, nil)
-	if a.watchPaused || a.tray.pauseItem.Checked || (*created)[0].menuCount != 3 {
-		t.Fatalf("expected watchPaused=false after second click, paused=%v checked=%v menuCount=%d",
-			a.watchPaused, a.tray.pauseItem.Checked, (*created)[0].menuCount)
+	if a.clipWatch.paused || a.tray.pauseItem.Checked || (*created)[0].menuCount != 3 {
+		t.Fatalf("expected clipWatch.paused=false after second click, paused=%v checked=%v menuCount=%d",
+			a.clipWatch.paused, a.tray.pauseItem.Checked, (*created)[0].menuCount)
 	}
 }
 
@@ -334,8 +334,8 @@ func TestDarwinTrayLeftClickAndRightClickPopupMenu(t *testing.T) {
 
 	// Toggling watch pause rebuilds the stored menu without persistently attaching it.
 	a.tray.pauseItem.Click(a.tray.pauseItem, nil)
-	if !a.watchPaused || !a.tray.pauseItem.Checked || ft.lastMenu != nil || a.tray.menu == initialMenu {
-		t.Fatalf("expected updated menu kept detached on darwin, paused=%v lastMenu=%v", a.watchPaused, ft.lastMenu != nil)
+	if !a.clipWatch.paused || !a.tray.pauseItem.Checked || ft.lastMenu != nil || a.tray.menu == initialMenu {
+		t.Fatalf("expected updated menu kept detached on darwin, paused=%v lastMenu=%v", a.clipWatch.paused, ft.lastMenu != nil)
 	}
 	updatedMenu := a.tray.menu
 	ft.onRightClick()

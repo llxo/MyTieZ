@@ -455,9 +455,9 @@ func (a *clipApp) buildListLayoutSettingsGroup(c *ui.Context, msgs locales.Messa
 				render: func() {
 					a.renderSwitchRow(c, msgs.SettingsPinSearchBox(), msgs.SettingsPinSearchBoxDesc(), &a.settings.PinSearchBox, func(on bool) {
 						if on {
-							a.controlsCollapsed = false
+							a.scrollUI.controlsCollapsed = false
 						} else {
-							a.controlsCollapsed = a.defaultControlsCollapsed()
+							a.scrollUI.controlsCollapsed = a.defaultControlsCollapsed()
 						}
 						a.persistSettings()
 					})
@@ -797,7 +797,7 @@ func (a *clipApp) setTheme(id string) {
 		return
 	}
 	a.settings.Theme = id
-	a.richSpans = nil
+	a.richCache.clear()
 	a.applyBackdrop()
 	a.invalidateStickers()
 	a.persistSettings()
@@ -988,7 +988,7 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 
 func (a *clipApp) setAccentColor(hex string) {
 	a.settings.AccentColor = store.NormalizeHexColor(hex)
-	a.richSpans = nil
+	a.richCache.clear()
 	a.invalidateStickers()
 	a.persistSettings()
 }

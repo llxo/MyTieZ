@@ -20,6 +20,30 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type clipWatchState struct {
+	paused        bool
+	stop          func()
+	ignoreHash    string
+	ignoreUntil   time.Time
+	ignoreClipSeq uint32
+}
+
+func (w *clipWatchState) markSelfCopyHash(hash string) {
+	w.ignoreHash = hash
+	w.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
+}
+
+func (w *clipWatchState) captureIgnoreSeq() {
+	if seq := sys.ClipboardSequenceNumber(); seq != 0 {
+		w.ignoreClipSeq = seq
+	}
+}
+
+type settingsPersistState struct {
+	timer   *time.Timer
+	pending bool
+}
+
 var ensurePastePermissionFn = sys.EnsurePastePermission
 
 type loadedHistoryState struct {
@@ -68,13 +92,13 @@ func (a *clipApp) defaultControlsCollapsed() bool {
 }
 
 func (a *clipApp) resetScrollPosition() {
-	a.atTop = true
-	a.upScrollAccum = 0
+	a.scrollUI.atTop = true
+	a.scrollUI.upScrollAccum = 0
 	a.listScroll.Y = 0
 }
 
 func (a *clipApp) resetScrollToTop() {
-	a.controlsCollapsed = a.defaultControlsCollapsed()
+	a.scrollUI.controlsCollapsed = a.defaultControlsCollapsed()
 	a.resetScrollPosition()
 }
 
@@ -286,16 +310,16 @@ func (a *clipApp) clearAll() {
 	a.clearPasteQueue()
 	a.exitMultiSelect()
 	a.thumbs.clear()
-	a.richSpans = nil
+	a.richCache.clear()
 	a.reload()
 }
 
 func (a *clipApp) persistSettings() {
-	if a.persistTimer != nil {
-		a.persistTimer.Stop()
-		a.persistTimer = nil
+	if a.persist.timer != nil {
+		a.persist.timer.Stop()
+		a.persist.timer = nil
 	}
-	a.persistPending = false
+	a.persist.pending = false
 	if a.store == nil {
 		return
 	}
@@ -305,12 +329,12 @@ func (a *clipApp) persistSettings() {
 }
 
 func (a *clipApp) schedulePersistSettings() {
-	a.persistPending = true
-	if a.persistTimer != nil {
-		a.persistTimer.Reset(300 * time.Millisecond)
+	a.persist.pending = true
+	if a.persist.timer != nil {
+		a.persist.timer.Reset(300 * time.Millisecond)
 		return
 	}
-	a.persistTimer = time.AfterFunc(300*time.Millisecond, func() {
+	a.persist.timer = time.AfterFunc(300*time.Millisecond, func() {
 		if a.panel != nil {
 			a.panel.Update(a.flushPendingSettingsPersist)
 		}
@@ -318,11 +342,11 @@ func (a *clipApp) schedulePersistSettings() {
 }
 
 func (a *clipApp) flushPendingSettingsPersist() {
-	if a.persistTimer != nil {
-		a.persistTimer.Stop()
-		a.persistTimer = nil
+	if a.persist.timer != nil {
+		a.persist.timer.Stop()
+		a.persist.timer = nil
 	}
-	if !a.persistPending {
+	if !a.persist.pending {
 		return
 	}
 	a.persistSettings()
@@ -344,8 +368,8 @@ func (a *clipApp) resetSettings() {
 	a.uiScale.dragging = false
 	a.applyNoFocusMode(a.settings.NoFocusMode)
 	a.syncTray()
-	a.controlsCollapsed = a.defaultControlsCollapsed()
-	a.richSpans = nil
+	a.scrollUI.controlsCollapsed = a.defaultControlsCollapsed()
+	a.richCache.clear()
 	a.applyBackdrop()
 	a.applyColorMode()
 	if mygo.App.IsReady() {
@@ -450,20 +474,17 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	plainText := opts.plainText
 	item := a.hydrateItem(raw)
 	if plainText && item.HTML != "" && item.Text != "" {
-		a.ignoreHash = store.TextContentHash(item.Text, "")
+		a.clipWatch.markSelfCopyHash(store.TextContentHash(item.Text, ""))
 	} else {
-		a.ignoreHash = item.Hash
+		a.clipWatch.markSelfCopyHash(item.Hash)
 	}
-	a.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
 
 	if mygo.App.IsReady() || writeClipItemFn != nil {
 		if err := writeClipItemFn(item, plainText); err != nil {
 			log.Printf("write clipboard: %v", err)
 			return
 		}
-		if seq := sys.ClipboardSequenceNumber(); seq != 0 {
-			a.ignoreClipSeq = seq
-		}
+		a.clipWatch.captureIgnoreSeq()
 		if item.Kind == store.KindImage && mygo.App.IsReady() {
 			a.releaseImagePasteMemory()
 		}
@@ -495,11 +516,11 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 		}
 	}
 	wasNoActivate := a.noActivate.active
-	restoreFocus := !opts.fromBackground && a.winPinned && !wasNoActivate
+	restoreFocus := !opts.fromBackground && a.panelWin.pinned && !wasNoActivate
 	if !opts.fromBackground {
-		if a.panel != nil && !a.winPinned {
+		if a.panel != nil && !a.panelWin.pinned {
 			a.hidePanel()
-		} else if a.winPinned && supportsNoFocusMode() && a.settings.NoFocusMode && !wasNoActivate {
+		} else if a.panelWin.pinned && supportsNoFocusMode() && a.settings.NoFocusMode && !wasNoActivate {
 			a.setPanelNoActivate(true)
 		}
 	}
@@ -578,10 +599,10 @@ func writeClipItem(item store.ClipItem, plainText bool) error {
 }
 
 func (a *clipApp) onClipboardChanged() {
-	if a.watchPaused {
+	if a.clipWatch.paused {
 		return
 	}
-	if seq := sys.ClipboardSequenceNumber(); seq != 0 && seq == a.ignoreClipSeq && time.Now().Before(a.ignoreUntil) {
+	if seq := sys.ClipboardSequenceNumber(); seq != 0 && seq == a.clipWatch.ignoreClipSeq && time.Now().Before(a.clipWatch.ignoreUntil) {
 		return
 	}
 	formats := mygo.Clipboard.Formats()
@@ -724,7 +745,7 @@ func (a *clipApp) applyCopyRulesToText(text, htmlStr string, appCleanupRaws []st
 }
 
 func (a *clipApp) shouldIgnore(h string) bool {
-	return a.ignoreHash != "" && h == a.ignoreHash && time.Now().Before(a.ignoreUntil)
+	return a.clipWatch.ignoreHash != "" && h == a.clipWatch.ignoreHash && time.Now().Before(a.clipWatch.ignoreUntil)
 }
 
 func (a *clipApp) saveAsync(fn func() (int64, error)) {

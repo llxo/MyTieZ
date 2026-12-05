@@ -67,5 +67,5 @@ func defaultGlobalShortcutsForOS(goos string) []string {
 func (a *clipApp) shouldPanelAlwaysOnTop(focus bool) bool {
 	// On macOS, Panel windows do not activate the app; keep them at floating
 	// level so they appear above the current foreground application.
-	return a.winPinned || !focus || isDarwin()
+	return a.panelWin.pinned || !focus || isDarwin()
 }

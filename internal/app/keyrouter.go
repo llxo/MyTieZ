@@ -170,7 +170,7 @@ func (a *clipApp) appendRoutedSearchText(text string) {
 	}
 	a.noActivate.routedSearch = true
 	a.noActivate.routedCaret = true
-	a.controlsCollapsed = false
+	a.scrollUI.controlsCollapsed = false
 	a.query += text
 	a.scheduleSearchReload()
 }

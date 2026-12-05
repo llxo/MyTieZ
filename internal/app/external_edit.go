@@ -223,9 +223,7 @@ func (a *clipApp) applyExternalEdit(itemID int64, tmpPath, newText string) bool 
 		log.Printf("sync external edit item %d: %v", itemID, err)
 		return false
 	}
-	if a.richSpans != nil {
-		delete(a.richSpans, itemID)
-	}
+	a.richCache.invalidate(itemID)
 	if a.panel == nil || a.panel.IsVisible() {
 		a.reload()
 	}
