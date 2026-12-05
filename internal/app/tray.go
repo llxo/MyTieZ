@@ -14,7 +14,6 @@ func (a *clipApp) applyWinVOverride() {
 	if a.settings.OverrideWinV {
 		if !supportsWinVOverride() {
 			a.settings.OverrideWinV = false
-			a.notifyFeatureUnsupported()
 			return
 		}
 		if !mygo.App.IsReady() {

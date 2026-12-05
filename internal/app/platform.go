@@ -61,7 +61,3 @@ func (a *clipApp) shouldPanelAlwaysOnTop(focus bool) bool {
 	// level so they appear above the current foreground application.
 	return a.winPinned || !focus || isDarwin()
 }
-
-func (a *clipApp) notifyFeatureUnsupported() {
-	a.setStatus(locales.StatusFeatureUnsupported())
-}

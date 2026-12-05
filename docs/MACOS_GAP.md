@@ -6,26 +6,28 @@
 
 ---
 
-## 一、第一阶段策略
+## 一、当前适配策略
 
-- **保留完整 UI，不隐藏设置项**：避免跨平台条件隐藏造成设置布局分叉。
-- **不支持功能入口直接拦截**：由 [platform.go](../internal/app/platform.go) 统一控制能力开关；在 macOS 上触发不支持的操作时，保持原配置状态、不持久化，并通过原生 Toast 提示 `locales.StatusFeatureUnsupported()`（「当前平台暂不支持此功能」）。
-- **优先保障基础链路可用**：先跑通后台驻留、热键唤起、剪贴板监听与来源识别、辅助功能授权及 `Cmd+V` 自动粘贴。
+- **隐藏平台不兼容设置项**：由 [platform.go](../internal/app/platform.go) 统一提供能力开关，并通过 [settings_groups.go](../internal/app/settings_groups.go) / [settings_view.go](../internal/app/settings_view.go) 的声明式 `hidden` 字段在 macOS 上直接隐藏不适用项，同步过滤搜索词与空分组。
+- **底层保留静默能力守卫**：防止导入 Windows 备份配置或程序内部调用触发 Windows 专有路径（不再保留 UI 弹窗拦截提示）。
+- **已完成的平台体验优化**：macOS 登录自启开关与文案、数字键快捷粘贴（`Option+1~9` / `Cmd+1~9` / `Ctrl+1~9`）、`NSFontManager` 实时本地化字体名及虚拟化字体选择器、复制规则无 `.exe` 示例与密码管理器预设、保留菜单栏图标及 `Terminal` 预设默认字体 `Menlo`。
 
 ---
 
-## 二、当前已拦截的不支持功能（6 项）
+## 二、在 macOS 上隐藏的 Windows 专有设置（8 项）
 
-以下功能均为 Windows 专有机制，当前在 macOS 上保留界面展示并在触发入口拦截：
+以下功能均为 Windows 专有机制或在当前 macOS 阶段不适用，在 macOS 设置页隐藏并保留底层静默守卫：
 
-| 功能 | 能力开关 | 拦截位置 | 当前行为 | 后续方向 |
+| 功能 | 能力开关 | 控制位置 | 当前行为 | 后续方向 |
 | :--- | :--- | :--- | :--- | :--- |
-| **以管理员身份重启** | `supportsRestartAdmin()` | [settings_groups.go](../internal/app/settings_groups.go) `restartAsAdmin` | 点击直接拦截并提示 | macOS 无需 UAC 提权重启，长期保持拦截 |
-| **管理员模式开机自启** | `sys.ElevatedAutoStartSupported()` | [autostart.go](../internal/app/autostart.go) `setAutoStartMode("admin")` | 「关闭 / 标准」正常生效；点击「管理员」拦截并提示 | macOS 无此模式，长期保持拦截 |
-| **贴边自动隐藏（EdgeDocking）** | `supportsEdgeDocking()` | [app.go](../internal/app/app.go)、[settings_groups.go](../internal/app/settings_groups.go) | 启动跳过 `syncEdgeDocking`；切换开关回弹并提示 | 暂不计划支持；若后续需支持需补全局鼠标按键监听 |
-| **无焦点模式（NoFocusMode）** | `supportsNoFocusMode()` | [noactivate.go](../internal/app/noactivate.go)、[panel.go](../internal/app/panel.go)、[settings_groups.go](../internal/app/settings_groups.go) | 面板始终按正常焦点模式打开；切换开关回弹并提示 | `mygo` 的 `Panel` 在 macOS 本身不激活应用，待后续评估是否需要额外模式 |
-| **接管 Win+V（OverrideWinV）** | `supportsWinVOverride()` | [tray.go](../internal/app/tray.go)、[app.go](../internal/app/app.go)、[settings_groups.go](../internal/app/settings_groups.go) | 启动不注册覆盖钩子；切换开关回弹并提示 | Windows Shell 专用，长期保持拦截 |
-| **粘贴方式切换（PasteMethod）** | `supportsPasteMethodChoice()` | [settings_groups.go](../internal/app/settings_groups.go) `setPasteMethod` | macOS 默认 `ctrl_v`（底层映射 `Cmd+V`）；切换 `auto` / `shift_insert` / `game_mode` 时拦截并提示 | 待后续评估是否提供 macOS 专用选项（如纯文本粘贴 / 逐字输入） |
+| **以管理员身份重启** | `supportsRestartAdmin()` | [settings_groups.go](../internal/app/settings_groups.go) `restartAsAdmin` | 设置页隐藏；入口静默返回 | macOS 无需 UAC 提权重启 |
+| **管理员模式开机自启** | `sys.ElevatedAutoStartSupported()` | [autostart.go](../internal/app/autostart.go)、[settings_groups.go](../internal/app/settings_groups.go) | macOS 仅展示标准登录自启开关与文案 | macOS 无此模式 |
+| **隐藏托盘图标** | `supportsHideTrayIcon()` | [tray.go](../internal/app/tray.go)、[settings_groups.go](../internal/app/settings_groups.go) | 设置页隐藏；即使旧配置开启也强制显示菜单栏图标 | `LSUIElement` 无 Dock 图标时需保留菜单栏入口 |
+| **贴边自动收纳（EdgeDocking）** | `supportsEdgeDocking()` | [app.go](../internal/app/app.go)、[settings_groups.go](../internal/app/settings_groups.go) | 设置页隐藏；启动与失焦判断跳过贴边逻辑 | 暂不计划支持；若后续需支持需补全局鼠标按键监听 |
+| **无焦点模式（NoFocusMode）** | `supportsNoFocusMode()` | [noactivate.go](../internal/app/noactivate.go)、[panel.go](../internal/app/panel.go)、[settings_groups.go](../internal/app/settings_groups.go) | 设置页隐藏；面板始终按正常模式打开 | `mygo` 的 `Panel` 在 macOS 本身不激活应用，待后续评估 |
+| **接管 Win+V（OverrideWinV）** | `supportsWinVOverride()` | [tray.go](../internal/app/tray.go)、[hotkey.go](../internal/app/hotkey.go)、[settings_groups.go](../internal/app/settings_groups.go) | 设置页隐藏；启动不注册覆盖钩子 | Windows Shell 专用 |
+| **粘贴方式切换（PasteMethod）** | `supportsPasteMethodChoice()` | [settings_groups.go](../internal/app/settings_groups.go) `setPasteMethod` | 设置页隐藏；macOS 默认 `ctrl_v`（底层映射 `Cmd+V`） | 待后续评估是否提供 macOS 专用选项（如纯文本粘贴 / 逐字输入） |
+| **检查更新（AutoUpdater）** | `supportsAutoUpdater()` | [app.go](../internal/app/app.go)、[settings_view.go](../internal/app/settings_view.go) | 隐藏底部检查更新按钮并跳过启动定时检查 | 待补充 macOS 构建、签名与公证发布流程后启用 |
 
 ---
 

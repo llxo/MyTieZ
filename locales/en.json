@@ -58,7 +58,6 @@
 
   "statusCopied": "Copied to clipboard",
   "statusAccessibilityRequired": "Grant Accessibility permission to auto-paste (copied to clipboard)",
-  "statusFeatureUnsupported": "This feature is not supported on this platform yet",
   "statusOpenUrlErr": "Failed to open URL: {err}",
   "statusWriteTmpErr": "Failed to write temp file: {err}",
   "statusOpenErr": "Failed to open: {err}",

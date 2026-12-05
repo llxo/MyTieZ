@@ -58,7 +58,6 @@
 
   "statusCopied": "已複製到剪貼簿",
   "statusAccessibilityRequired": "需要授予「輔助使用」權限才能自動貼上（已複製到剪貼簿）",
-  "statusFeatureUnsupported": "目前平台暫不支援此功能",
   "statusOpenUrlErr": "開啟連結失敗: {err}",
   "statusWriteTmpErr": "寫入暫存檔失敗: {err}",
   "statusOpenErr": "開啟失敗: {err}",

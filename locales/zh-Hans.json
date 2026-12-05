@@ -88,7 +88,6 @@
 
   "statusCopied": "已复制到剪贴板",
   "statusAccessibilityRequired": "需要授予「辅助功能」权限才能自动粘贴（已复制到剪贴板）",
-  "statusFeatureUnsupported": "当前平台暂不支持此功能",
   "statusOpenUrlErr": "打开链接失败: {err}",
   "statusWriteTmpErr": "写入临时文件失败: {err}",
   "statusOpenErr": "打开失败: {err}",

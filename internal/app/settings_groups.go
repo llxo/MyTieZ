@@ -54,7 +54,6 @@ func filterSettingsGroups(groups []settingGroupDef) []settingGroupDef {
 
 func (a *clipApp) restartAsAdmin(msgs locales.Messages) {
 	if !supportsRestartAdmin() {
-		a.notifyFeatureUnsupported()
 		return
 	}
 	if a.quitting || a.restartingAdmin {
@@ -646,7 +645,6 @@ func (a *clipApp) setQuickPasteModifier(mod string) {
 
 func (a *clipApp) setPasteMethod(method string) {
 	if !supportsPasteMethodChoice() && method != "ctrl_v" {
-		a.notifyFeatureUnsupported()
 		return
 	}
 	a.settings.PasteMethod = method

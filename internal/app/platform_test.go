@@ -74,13 +74,12 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	}
 }
 
-func TestDarwinUnsupportedFeaturesIntercepted(t *testing.T) {
+func TestDarwinUnsupportedFeatureGuardsSilent(t *testing.T) {
 	withCurrentOS(t, "darwin")
 	prevElev := elevatedAutoStartSupportedFn
 	elevatedAutoStartSupportedFn = func() bool { return false }
 	t.Cleanup(func() { elevatedAutoStartSupportedFn = prevElev })
 
-	wantToast := locales.StatusFeatureUnsupported()
 	a := &clipApp{
 		settings: store.Settings{
 			PasteMethod: "ctrl_v",
@@ -90,38 +89,38 @@ func TestDarwinUnsupportedFeaturesIntercepted(t *testing.T) {
 	// 1. Restart as admin
 	a.pendingToast = ""
 	a.restartAsAdmin(locales.Messages{})
-	if a.restartingAdmin || a.pendingToast != wantToast {
-		t.Fatalf("restartAsAdmin: restartingAdmin=%v toast=%q want %q", a.restartingAdmin, a.pendingToast, wantToast)
+	if a.restartingAdmin || a.pendingToast != "" {
+		t.Fatalf("restartAsAdmin: restartingAdmin=%v toast=%q want empty", a.restartingAdmin, a.pendingToast)
 	}
 
 	// 2. Elevated autostart
 	a.pendingToast = ""
 	a.setAutoStartMode("admin")
-	if a.settings.ElevatedAutoStart || a.pendingToast != wantToast {
-		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want %q", a.settings.ElevatedAutoStart, a.pendingToast, wantToast)
+	if a.settings.ElevatedAutoStart || a.pendingToast != "" {
+		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want empty", a.settings.ElevatedAutoStart, a.pendingToast)
 	}
 
 	// 3. No-focus mode
 	a.pendingToast = ""
 	a.applyNoFocusMode(true)
-	if a.settings.NoFocusMode || a.pendingToast != wantToast {
-		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want %q", a.settings.NoFocusMode, a.pendingToast, wantToast)
+	if a.settings.NoFocusMode || a.pendingToast != "" {
+		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want empty", a.settings.NoFocusMode, a.pendingToast)
 	}
 
 	// 4. Win+V override
 	a.pendingToast = ""
 	a.settings.OverrideWinV = true
 	a.applyWinVOverride()
-	if a.settings.OverrideWinV || a.pendingToast != wantToast {
-		t.Fatalf("applyWinVOverride: override=%v toast=%q want %q", a.settings.OverrideWinV, a.pendingToast, wantToast)
+	if a.settings.OverrideWinV || a.pendingToast != "" {
+		t.Fatalf("applyWinVOverride: override=%v toast=%q want empty", a.settings.OverrideWinV, a.pendingToast)
 	}
 
-	// 5. Paste method choice (non-ctrl_v intercepted, ctrl_v allowed)
+	// 5. Paste method choice (non-ctrl_v silently ignored, ctrl_v allowed)
 	for _, method := range []string{"auto", "shift_insert", "game_mode"} {
 		a.pendingToast = ""
 		a.setPasteMethod(method)
-		if a.settings.PasteMethod != "ctrl_v" || a.pendingToast != wantToast {
-			t.Fatalf("setPasteMethod(%q): method=%q toast=%q want %q", method, a.settings.PasteMethod, a.pendingToast, wantToast)
+		if a.settings.PasteMethod != "ctrl_v" || a.pendingToast != "" {
+			t.Fatalf("setPasteMethod(%q): method=%q toast=%q want empty", method, a.settings.PasteMethod, a.pendingToast)
 		}
 	}
 	a.pendingToast = ""
