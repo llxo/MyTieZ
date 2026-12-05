@@ -8,10 +8,11 @@ import (
 )
 
 const (
-	panelWidth     = 400
-	panelHeight    = 480
-	minPanelWidth  = 320
-	minPanelHeight = 300
+	panelWidth        = 400
+	panelHeight       = 480
+	minPanelWidth     = 320
+	minPanelHeight    = 300
+	panelCornerRadius = 12
 
 	radiusPill = theme.RadiusPill
 )

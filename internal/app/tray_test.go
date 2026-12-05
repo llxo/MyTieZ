@@ -13,19 +13,38 @@ import (
 )
 
 type fakeTray struct {
-	opts      mygo.TrayOptions
-	menuCount int
-	onClick   func()
-	destroyed int
+	opts         mygo.TrayOptions
+	menuCount    int
+	lastMenu     *mygo.Menu
+	popUpCount   int
+	popUpMenus   []*mygo.Menu
+	onPopUp      func()
+	onClick      func()
+	onRightClick func()
+	destroyed    int
 }
 
-func (f *fakeTray) SetMenu(*mygo.Menu) {
+func (f *fakeTray) SetMenu(m *mygo.Menu) {
 	f.menuCount++
+	f.lastMenu = m
+}
+
+func (f *fakeTray) PopUpMenu() {
+	f.popUpCount++
+	f.popUpMenus = append(f.popUpMenus, f.lastMenu)
+	if f.onPopUp != nil {
+		f.onPopUp()
+	}
 }
 
 func (f *fakeTray) OnClick(fn func()) func() {
 	f.onClick = fn
 	return func() { f.onClick = nil }
+}
+
+func (f *fakeTray) OnRightClick(fn func()) func() {
+	f.onRightClick = fn
+	return func() { f.onRightClick = nil }
 }
 
 func (f *fakeTray) Destroy() {
@@ -279,5 +298,69 @@ func TestTrayPauseClipboardWatch(t *testing.T) {
 	if a.watchPaused || a.tray.pauseItem.Checked || (*created)[0].menuCount != 3 {
 		t.Fatalf("expected watchPaused=false after second click, paused=%v checked=%v menuCount=%d",
 			a.watchPaused, a.tray.pauseItem.Checked, (*created)[0].menuCount)
+	}
+}
+
+func TestDarwinTrayLeftClickAndRightClickPopupMenu(t *testing.T) {
+	withCurrentOS(t, "darwin")
+	created := stubTrayHooks(t, false)
+	_, a := newTestAppWithStore(t)
+	a.syncTray()
+
+	if len(*created) != 1 {
+		t.Fatalf("expected 1 tray created, got %d", len(*created))
+	}
+	ft := (*created)[0]
+	if ft.onClick == nil || ft.onRightClick == nil {
+		t.Fatalf("expected both OnClick and OnRightClick registered on darwin, onClick=%v onRightClick=%v",
+			ft.onClick != nil, ft.onRightClick != nil)
+	}
+	if ft.lastMenu != nil {
+		t.Fatalf("expected no persistent menu attached on darwin so left-clicks reach OnClick")
+	}
+	if a.tray.menu == nil {
+		t.Fatalf("expected tray menu retained in app state for right-click popup")
+	}
+
+	// Right-click transiently attaches the menu, pops it up, then clears it back to nil.
+	initialMenu := a.tray.menu
+	ft.onRightClick()
+	if ft.popUpCount != 1 || len(ft.popUpMenus) != 1 || ft.popUpMenus[0] != initialMenu {
+		t.Fatalf("expected PopUpMenu called with current menu, count=%d menus=%v", ft.popUpCount, ft.popUpMenus)
+	}
+	if ft.lastMenu != nil {
+		t.Fatalf("expected menu detached after right-click popup so subsequent left-clicks still work")
+	}
+
+	// Toggling watch pause rebuilds the stored menu without persistently attaching it.
+	a.tray.pauseItem.Click(a.tray.pauseItem, nil)
+	if !a.watchPaused || !a.tray.pauseItem.Checked || ft.lastMenu != nil || a.tray.menu == initialMenu {
+		t.Fatalf("expected updated menu kept detached on darwin, paused=%v lastMenu=%v", a.watchPaused, ft.lastMenu != nil)
+	}
+	updatedMenu := a.tray.menu
+	ft.onRightClick()
+	if ft.popUpCount != 2 || ft.popUpMenus[1] != updatedMenu || ft.lastMenu != nil {
+		t.Fatalf("expected second right-click to pop up updated menu and detach afterward")
+	}
+
+	// Destroying the tray inside a popup action must not call SetMenu(nil) on the destroyed handle.
+	ft.onPopUp = func() {
+		a.destroyTray()
+	}
+	menuCallsBefore := ft.menuCount
+	ft.onRightClick()
+	if ft.destroyed != 1 || a.tray.handle != nil || a.tray.menu != nil {
+		t.Fatalf("expected tray destroyed cleanly during popup, destroyed=%d handle=%v menu=%v",
+			ft.destroyed, a.tray.handle != nil, a.tray.menu != nil)
+	}
+	if ft.menuCount != menuCallsBefore+1 {
+		t.Fatalf("expected SetMenu called only once (attach) when tray destroyed mid-popup, got +%d",
+			ft.menuCount-menuCallsBefore)
+	}
+}
+
+func TestPanelCornerRadiusMatchesMacOSWindowStyle(t *testing.T) {
+	if panelCornerRadius != 12 {
+		t.Fatalf("panelCornerRadius = %d, want 12", panelCornerRadius)
 	}
 }

@@ -42,6 +42,14 @@ func supportsAutoUpdater() bool {
 	return currentOS == "windows"
 }
 
+// usesTrayPopupOnRightClick reports whether the tray icon must stay without a
+// persistent menu so primary clicks reach OnClick and secondary clicks pop up
+// the menu on demand. On macOS, NSStatusItem intercepts all clicks whenever a
+// menu is attached.
+func usesTrayPopupOnRightClick() bool {
+	return isDarwin()
+}
+
 func hotkeyNeedModMessage() string {
 	if isDarwin() {
 		return locales.SettingsHotkeyNeedModMac()

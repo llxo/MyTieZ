@@ -102,12 +102,15 @@ const mainTrayID = "main"
 
 type trayHandle interface {
 	SetMenu(*mygo.Menu)
+	PopUpMenu()
 	OnClick(func()) func()
+	OnRightClick(func()) func()
 	Destroy()
 }
 
 type trayState struct {
 	handle    trayHandle
+	menu      *mygo.Menu
 	openItem  *mygo.MenuItem
 	pauseItem *mygo.MenuItem
 }
@@ -214,6 +217,26 @@ func (a *clipApp) ensureTray() {
 		}
 		a.togglePanel()
 	})
+	if usesTrayPopupOnRightClick() {
+		a.tray.handle.OnRightClick(a.popupTrayMenu)
+	}
+}
+
+func (a *clipApp) popupTrayMenu() {
+	h := a.tray.handle
+	menu := a.tray.menu
+	if h == nil || menu == nil {
+		return
+	}
+	// Attach the menu only for this right-click popup so primary clicks keep
+	// toggling the panel on macOS.
+	h.SetMenu(menu)
+	defer func() {
+		if a.tray.handle == h {
+			h.SetMenu(nil)
+		}
+	}()
+	h.PopUpMenu()
 }
 
 func (a *clipApp) destroyTray() {
@@ -221,6 +244,7 @@ func (a *clipApp) destroyTray() {
 		a.tray.handle.Destroy()
 		a.tray.handle = nil
 	}
+	a.tray.menu = nil
 	a.tray.openItem = nil
 	a.tray.pauseItem = nil
 }
@@ -255,5 +279,10 @@ func (a *clipApp) updateTrayMenu() {
 		mygo.Separator(),
 		{Role: mygo.RoleQuit, Label: locales.TrayQuit()},
 	})
+	a.tray.menu = menu
+	if usesTrayPopupOnRightClick() {
+		a.tray.handle.SetMenu(nil)
+		return
+	}
 	a.tray.handle.SetMenu(menu)
 }

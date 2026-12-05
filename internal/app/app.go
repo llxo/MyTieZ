@@ -425,7 +425,7 @@ func (a *clipApp) ready() {
 		Transparent:     true,
 		BackgroundColor: "transparent",
 		Vibrancy:        a.activePreset().Vibrancy(),
-		CornerRadius:    22,
+		CornerRadius:    panelCornerRadius,
 		Width:           winW,
 		Height:          winH,
 		MinWidth:        minPanelWidth,
@@ -463,6 +463,9 @@ func (a *clipApp) ready() {
 	a.panel.OnBlur(func() {
 		a.cancelHotkeyRecording()
 		if !a.winPinned && !a.pickingApp && !a.draggingOut && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
+			if a.panel != nil && a.panel.IsVisible() {
+				a.lastOutsideHide = time.Now()
+			}
 			a.saveWindowSize()
 			a.hidePanel()
 		}
