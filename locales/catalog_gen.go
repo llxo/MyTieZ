@@ -2104,6 +2104,16 @@ func (msgs Messages) SettingsFontDefault() string {
 	return Catalog.Format(msgs.locale, "settingsFontDefault", nil)
 }
 
+// SettingsFontSystem says "系统字体"
+// in the language the app shows.
+func SettingsFontSystem() string { return In(i18n.Locale()).SettingsFontSystem() }
+
+// SettingsFontSystem says "系统字体"
+// in the language of msgs.
+func (msgs Messages) SettingsFontSystem() string {
+	return Catalog.Format(msgs.locale, "settingsFontSystem", nil)
+}
+
 // SettingsFontSearch says "搜索字体..."
 // in the language the app shows.
 func SettingsFontSearch() string { return In(i18n.Locale()).SettingsFontSearch() }

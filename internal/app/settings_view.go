@@ -181,6 +181,7 @@ func (a *clipApp) closeSettings() {
 	a.settingsScroll = ui.ScrollState{}
 	a.settingsWide.navScroll = ui.ScrollState{}
 	a.fontPicker.query = ""
+	a.fontPicker.list = ui.ListState{}
 	a.confirm.clearAll = false
 	a.confirm.resetSettings = false
 }

@@ -220,6 +220,7 @@
   "settingsAccentSwatchA11y": "Select accent color {color}",
   "settingsFont": "Interface Font",
   "settingsFontDefault": "Default",
+  "settingsFontSystem": "System",
   "settingsFontSearch": "Search fonts...",
   "settingsFontEmpty": "No matching fonts",
   "settingsFontReset": "Reset",

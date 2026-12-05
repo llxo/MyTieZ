@@ -422,7 +422,7 @@ func (a *clipApp) buildAppearanceSettingsGroup(c *ui.Context, msgs locales.Messa
 				render:   func() { a.renderAccentColorSection(c, msgs) },
 			},
 			{
-				keywords: []string{msgs.SettingsFont(), a.settings.FontFamily, "font typography 字体"},
+				keywords: []string{msgs.SettingsFont(), a.settings.FontFamily, a.fontSearchText(a.settings.FontFamily), "font typography 字体"},
 				render:   func() { a.renderFontPickerSection(c, msgs) },
 			},
 		},

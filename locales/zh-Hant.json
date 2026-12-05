@@ -220,6 +220,7 @@
   "settingsAccentSwatchA11y": "選擇強調色 {color}",
   "settingsFont": "介面字型",
   "settingsFontDefault": "預設",
+  "settingsFontSystem": "系統字型",
   "settingsFontSearch": "搜尋字型...",
   "settingsFontEmpty": "找不到相符的字型",
   "settingsFontReset": "恢復預設",

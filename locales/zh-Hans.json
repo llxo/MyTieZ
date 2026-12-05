@@ -255,6 +255,7 @@
   "settingsAccentSwatchA11y": "选择强调色 {color}",
   "settingsFont": "界面字体",
   "settingsFontDefault": "默认",
+  "settingsFontSystem": "系统字体",
   "settingsFontSearch": "搜索字体...",
   "settingsFontEmpty": "未找到匹配的字体",
   "settingsFontReset": "恢复默认",

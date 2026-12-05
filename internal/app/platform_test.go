@@ -50,9 +50,9 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 		t.Fatalf("darwin launch command = (%q, %v)", cmd, args)
 	}
 
-	msgs := locales.Messages{}
-	if got := fmtDefaultFontLabel(msgs); got != msgs.SettingsFontDefault() {
-		t.Fatalf("darwin default font label = %q, want %q", got, msgs.SettingsFontDefault())
+	msgs := locales.In("zh-Hans")
+	if got, want := fmtDefaultFontLabel(msgs), msgs.SettingsFontDefault()+" ("+msgs.SettingsFontSystem()+")"; got != want {
+		t.Fatalf("darwin default font label = %q, want %q", got, want)
 	}
 
 	app := &clipApp{}
@@ -289,5 +289,109 @@ func TestFilterSettingsGroupsDropsHiddenEntriesAndEmptyGroups(t *testing.T) {
 	got := filterSettingsGroups(groups)
 	if len(got) != 1 || got[0].key != "mixed" || len(got[0].entries) != 1 {
 		t.Fatalf("unexpected filtered groups: %+v", got)
+	}
+}
+
+func TestDarwinFontPickerAliasesSearchAndOrdering(t *testing.T) {
+	withCurrentOS(t, "darwin")
+	prevFonts := fontFamiliesFn
+	prevLoc := localizedFontNamesFn
+	fontFamiliesFn = func() []ui.FontFamily {
+		return []ui.FontFamily{
+			{Name: ".SF NS"},
+			{Name: "@SimSun"},
+			{Name: "Arial"},
+			{Name: "Menlo", Monospaced: true},
+			{Name: "Source Han Sans SC"},
+			{Name: "Hiragino Sans GB"},
+			{Name: "PingFang SC"},
+		}
+	}
+	locCalls := 0
+	localizedFontNamesFn = func(families []string) map[string]string {
+		locCalls++
+		return map[string]string{
+			"PingFang SC":        "苹方-简",
+			"Hiragino Sans GB":   "冬青黑体简体中文",
+			"Source Han Sans SC": "思源黑体 SC",
+		}
+	}
+	t.Cleanup(func() {
+		fontFamiliesFn = prevFonts
+		localizedFontNamesFn = prevLoc
+	})
+
+	st, a := newTestAppWithStore(t)
+	a.showSettings = true
+	a.settingsWide.activeKey = "appearance"
+	a.expanded.appearance = true
+	a.expanded.fontPicker = true
+
+	tt := ui.NewTester(a.view, 720, panelHeight)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Wheel(500, panelHeight/2, 0, 500)
+	tt.Advance(250 * time.Millisecond)
+
+	// 1. Hidden dot/vertical fonts skipped; macOS preferred fonts ordered ahead of Arial.
+	gotNames := make([]string, len(a.fontPicker.fonts))
+	for i, f := range a.fontPicker.fonts {
+		gotNames[i] = f.Name
+	}
+	wantNames := []string{"PingFang SC", "Hiragino Sans GB", "Menlo", "Source Han Sans SC", "Arial"}
+	if !slices.Equal(gotNames, wantNames) {
+		t.Fatalf("darwin ordered fonts = %v, want %v", gotNames, wantNames)
+	}
+	if locCalls != 1 {
+		t.Fatalf("expected localizedFontNamesFn called once and cached, got %d", locCalls)
+	}
+
+	// 2. Default label and runtime-resolved localized display names (including 3rd-party fonts) work on zh-Hans.
+	msgs := locales.In("zh-Hans")
+	wantDefault := msgs.SettingsFontDefault() + " (" + msgs.SettingsFontSystem() + ")"
+	if !tt.HasText(wantDefault) {
+		t.Fatalf("expected %q in font picker, texts=%q", wantDefault, tt.Texts())
+	}
+	if !tt.HasText("苹方-简 (PingFang SC)") || !tt.HasText("思源黑体 SC (Source Han Sans SC)") {
+		t.Fatalf("expected runtime localized font labels in font picker, texts=%q", tt.Texts())
+	}
+
+	// 3. Searching Chinese alias or pinyin matches PingFang SC and persists raw family name.
+	a.fontPicker.query = "思源"
+	tt.Frame()
+	if !tt.HasText("思源黑体 SC (Source Han Sans SC)") || tt.HasText("Arial") {
+		t.Fatalf("expected Source Han Sans matched and Arial filtered out, texts=%q", tt.Texts())
+	}
+	a.fontPicker.query = "pf"
+	tt.Frame()
+	if !tt.HasText("苹方-简 (PingFang SC)") {
+		t.Fatalf("expected pinyin initials 'pf' to match PingFang SC, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("苹方-简 (PingFang SC)"); err != nil {
+		t.Fatalf("click localized PingFang row: %v", err)
+	}
+	if a.settings.FontFamily != "PingFang SC" {
+		t.Fatalf("expected persisted raw family 'PingFang SC', got %q", a.settings.FontFamily)
+	}
+	if loaded, err := st.LoadSettings(); err != nil || loaded.FontFamily != "PingFang SC" {
+		t.Fatalf("expected stored FontFamily='PingFang SC', got %q err=%v", loaded.FontFamily, err)
+	}
+
+	// 4. Searching "microsoft" on darwin should not surface default option.
+	a.fontPicker.query = "microsoft"
+	tt.Frame()
+	if !tt.HasText(msgs.SettingsFontEmpty()) {
+		t.Fatalf("expected empty font state for 'microsoft' on darwin, texts=%q", tt.Texts())
+	}
+
+	// 5. English locale shows raw family names while preserving bilingual search.
+	tt.SetLocale("en")
+	a.fontPicker.query = "冬青"
+	tt.Frame()
+	if !tt.HasText("Hiragino Sans GB") || tt.HasText("冬青黑体简体中文 (Hiragino Sans GB)") {
+		t.Fatalf("expected raw family name on en locale, texts=%q", tt.Texts())
+	}
+	if locCalls != 1 {
+		t.Fatalf("expected no repeated localized font queries across frames, got %d", locCalls)
 	}
 }
