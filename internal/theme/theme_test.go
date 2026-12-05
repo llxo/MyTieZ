@@ -44,6 +44,15 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 		if p.Motion.Color.Duration <= 0 || p.Motion.Card.Duration <= 0 || p.Motion.ListMove == nil || p.Motion.SwitchMs <= 0 {
 			t.Fatalf("preset %q has invalid motion config: %+v", p.ID, p.Motion)
 		}
+		if p.CardActions.Gap <= 0 || p.CardActions.IconSize <= 0 || p.CardActions.BorderWidth < 0 || p.CardActions.RadiusFor(p.Metrics.CardActionSize) <= 0 {
+			t.Fatalf("preset %q has invalid card action style: %+v", p.ID, p.CardActions)
+		}
+		if p.Scrollbar.ThumbWidth <= 0 || p.Scrollbar.TrackWidth < p.Scrollbar.ThumbWidth || p.Scrollbar.MinLength <= 0 {
+			t.Fatalf("preset %q has invalid scrollbar style: %+v", p.ID, p.Scrollbar)
+		}
+		if p.Light.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Light) || p.Dark.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Dark) {
+			t.Fatalf("preset %q light/dark ui.Theme ScrollbarStyle out of sync with preset.Scrollbar", p.ID)
+		}
 		switch p.ID {
 		case "mica", "acrylic":
 			if !p.UsesVibrancy() || p.Backdrop == nil {
@@ -93,6 +102,51 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 	}
 	if ByID("mono").Effects.HasGround() || ByID("mono").Effects.HasOverlay() {
 		t.Fatalf("expected mono theme to remain pure minimal without effects")
+	}
+	if !def.CardActions.Pill || term.CardActions.Pill || !(term.CardActions.RadiusFor(term.Metrics.CardActionSize) < def.CardActions.RadiusFor(def.Metrics.CardActionSize)) {
+		t.Fatalf("expected default pill card actions and terminal smaller micro radius, got def=%+v term=%+v", def.CardActions, term.CardActions)
+	}
+	if !term.Scrollbar.Square || !term.Scrollbar.Flush || term.Dark.ScrollbarStyle.Track.A == 0 {
+		t.Fatalf("expected terminal scrollbar square/flush with phosphor track, got %+v", term.Dark.ScrollbarStyle)
+	}
+	if !mica.CardActions.GhostRest || !ByID("acrylic").CardActions.GhostRest {
+		t.Fatalf("expected vibrancy themes to use ghost rest card action buttons")
+	}
+}
+
+func TestCardActionAndScrollbarTokenResolution(t *testing.T) {
+	def := ByID("default")
+	th := def.ThemeFor(false)
+	restBg, restBorder, restFg := def.CardActions.Colors(th, false, false, false, false)
+	if restBg != th.Surface || restBorder != th.Border || restFg.A == 0 {
+		t.Fatalf("unexpected default rest card action colors: bg=%+v border=%+v fg=%+v", restBg, restBorder, restFg)
+	}
+	actBg, actBorder, actFg := def.CardActions.Colors(th, true, false, false, false)
+	if actBg != th.Accent || actBorder != th.Accent || actFg != th.AccentText {
+		t.Fatalf("unexpected active card action colors: bg=%+v border=%+v fg=%+v", actBg, actBorder, actFg)
+	}
+	_, _, dangerFg := def.CardActions.Colors(th, false, true, false, true)
+	if dangerFg != th.Danger {
+		t.Fatalf("expected hovered danger action foreground %+v, got %+v", th.Danger, dangerFg)
+	}
+	mica := ByID("mica")
+	micaRestBg, _, _ := mica.CardActions.Colors(mica.ThemeFor(true), false, false, false, false)
+	if micaRestBg != ui.Transparent {
+		t.Fatalf("expected mica ghost rest action background transparent, got %+v", micaRestBg)
+	}
+
+	sakuraCustom := Resolve(ResolveOptions{
+		ThemeID:     "sakura",
+		ColorMode:   "dark",
+		AccentColor: "#10b981",
+		TextColor:   "#f8fafc",
+	})
+	wantBar := ByID("sakura").Scrollbar.ResolveFor(sakuraCustom)
+	if sakuraCustom.ScrollbarStyle != wantBar || sakuraCustom.Scrollbar != wantBar.Thumb || sakuraCustom.ScrollbarWidth != wantBar.ThumbWidth {
+		t.Fatalf("expected custom accent/text override to update ScrollbarStyle: got=%+v want=%+v", sakuraCustom.ScrollbarStyle, wantBar)
+	}
+	if sakuraCustom.ScrollbarStyle.Thumb == ByID("sakura").Dark.ScrollbarStyle.Thumb {
+		t.Fatalf("expected overridden sakura scrollbar thumb color to differ from unoverridden preset")
 	}
 }
 

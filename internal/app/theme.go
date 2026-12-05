@@ -49,6 +49,10 @@ func (a *clipApp) themeMotion() theme.Motion {
 	return a.activePreset().Motion
 }
 
+func (a *clipApp) themeCardActions() theme.CardActionStyle {
+	return a.activePreset().CardActions
+}
+
 func (a *clipApp) activeThemeBase(dark bool) *ui.Theme {
 	return a.activePreset().ThemeFor(dark)
 }

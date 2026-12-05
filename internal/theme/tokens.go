@@ -197,6 +197,202 @@ func withHoverLift(m Motion, lift float32) Motion {
 	return m
 }
 
+func mixPreservingAlpha(base, target ui.Color, ratio float32) ui.Color {
+	if ratio <= 0 {
+		return base
+	}
+	mixed := ui.RGB(base.R, base.G, base.B).Mix(ui.RGB(target.R, target.G, target.B), min(1, ratio))
+	mixed.A = base.A
+	return mixed
+}
+
+func scaleColorAlpha(c ui.Color, factor float32) ui.Color {
+	if factor <= 0 {
+		return ui.Transparent
+	}
+	if factor >= 1 {
+		return c
+	}
+	return c.Alpha(float32(c.A) / 255 * factor)
+}
+
+func mixBorder(t *ui.Theme, accentMix, fallbackMutedMix float32) ui.Color {
+	if accentMix > 0 {
+		return mixPreservingAlpha(t.Border, t.Accent, accentMix)
+	}
+	return mixPreservingAlpha(t.Border, t.TextMuted, fallbackMutedMix)
+}
+
+// CardActionStyle defines layout, geometry, and state color tokens for the card action button bar.
+type CardActionStyle struct {
+	Gap              float32
+	Radius           float32
+	Pill             bool
+	IconSize         float32
+	BorderWidth      float32
+	GhostRest        bool
+	RestBgMix        float32
+	RestBorderAlpha  float32
+	RestIconMix      float32
+	HoverBgAccentMix float32
+	HoverBorderMix   float32
+	DangerHover      bool
+}
+
+// DefaultCardActionStyle holds the baseline MyTieZ card action button bar tokens.
+var DefaultCardActionStyle = CardActionStyle{
+	Gap:             4,
+	Pill:            true,
+	IconSize:        13,
+	BorderWidth:     1,
+	RestBorderAlpha: 1,
+	RestIconMix:     0.55,
+	DangerHover:     true,
+}
+
+// RadiusFor returns the corner radius for a card action button of the given size.
+func (s CardActionStyle) RadiusFor(size float32) float32 {
+	if s.Pill {
+		return size / 2
+	}
+	return s.Radius
+}
+
+// Colors computes background, border, and foreground colors for a card action button state.
+func (s CardActionStyle) Colors(t *ui.Theme, active, hovered, pressed, danger bool) (bg, border, fg ui.Color) {
+	if active {
+		switch {
+		case pressed:
+			bg = t.AccentPressed
+		case hovered:
+			bg = t.AccentHover
+		default:
+			bg = t.Accent
+		}
+		return bg, bg, t.AccentText
+	}
+	if pressed {
+		bg = mixPreservingAlpha(t.SurfacePressed, t.Accent, s.HoverBgAccentMix)
+		border = mixBorder(t, s.HoverBorderMix, 0.45)
+		fg = t.Text
+		if danger && s.DangerHover {
+			fg = t.Danger
+		}
+		return bg, border, fg
+	}
+	if hovered {
+		bg = mixPreservingAlpha(t.SurfaceHover, t.Accent, s.HoverBgAccentMix)
+		border = mixBorder(t, s.HoverBorderMix, 0.35)
+		fg = t.Text
+		if danger && s.DangerHover {
+			fg = t.Danger
+		}
+		return bg, border, fg
+	}
+	if s.GhostRest {
+		bg = ui.Transparent
+	} else {
+		bg = mixPreservingAlpha(t.Surface, t.Accent, s.RestBgMix)
+	}
+	border = scaleColorAlpha(t.Border, s.RestBorderAlpha)
+	fg = t.Text.Mix(t.TextMuted, s.RestIconMix)
+	return bg, border, fg
+}
+
+// ScrollbarStyle defines geometry and light/dark color derivation tokens for scrollbars.
+type ScrollbarStyle struct {
+	TrackWidth       float32
+	ThumbWidth       float32
+	Radius           float32
+	Square           bool
+	Flush            bool
+	MinLength        float32
+	TrackAlphaLight  float32
+	TrackAlphaDark   float32
+	ThumbAlphaLight  float32
+	ThumbAlphaDark   float32
+	HoverAlphaLight  float32
+	HoverAlphaDark   float32
+	ActiveAlphaLight float32
+	ActiveAlphaDark  float32
+	AccentMix        float32
+	ActiveAccentMix  float32
+	TrackAccentMix   float32
+}
+
+// DefaultScrollbarStyle holds the baseline MyTieZ scrollbar tokens.
+var DefaultScrollbarStyle = ScrollbarStyle{
+	TrackWidth:       10,
+	ThumbWidth:       5,
+	MinLength:        28,
+	ThumbAlphaLight:  0.22,
+	ThumbAlphaDark:   0.26,
+	HoverAlphaLight:  0.40,
+	HoverAlphaDark:   0.46,
+	ActiveAlphaLight: 0.60,
+	ActiveAlphaDark:  0.66,
+	ActiveAccentMix:  0.35,
+}
+
+// ResolveFor resolves s against t's palette and dark/light state into a ui.ScrollbarStyle.
+func (s ScrollbarStyle) ResolveFor(t *ui.Theme) ui.ScrollbarStyle {
+	if t == nil {
+		return ui.ScrollbarStyle{}
+	}
+	thumbAlpha, hoverAlpha, activeAlpha, trackAlpha := s.ThumbAlphaLight, s.HoverAlphaLight, s.ActiveAlphaLight, s.TrackAlphaLight
+	if t.Dark {
+		thumbAlpha, hoverAlpha, activeAlpha, trackAlpha = s.ThumbAlphaDark, s.HoverAlphaDark, s.ActiveAlphaDark, s.TrackAlphaDark
+	}
+	base := ui.RGB(t.Text.R, t.Text.G, t.Text.B)
+	accent := ui.RGB(t.Accent.R, t.Accent.G, t.Accent.B)
+
+	thumbCol := base
+	if s.AccentMix > 0 {
+		thumbCol = base.Mix(accent, min(1, s.AccentMix))
+	}
+	hoverCol := base
+	if s.AccentMix > 0 {
+		hoverCol = base.Mix(accent, min(1, s.AccentMix+0.12))
+	}
+	activeCol := base
+	if activeMix := max(s.AccentMix, s.ActiveAccentMix); activeMix > 0 {
+		activeCol = base.Mix(accent, min(1, activeMix))
+	}
+
+	var trackCol ui.Color
+	if trackAlpha > 0 {
+		trackBase := ui.RGB(t.Border.R, t.Border.G, t.Border.B)
+		if s.TrackAccentMix > 0 {
+			trackBase = trackBase.Mix(accent, min(1, s.TrackAccentMix))
+		}
+		trackCol = trackBase.Alpha(trackAlpha)
+	}
+
+	return ui.ScrollbarStyle{
+		TrackWidth: s.TrackWidth,
+		ThumbWidth: s.ThumbWidth,
+		Radius:     s.Radius,
+		Square:     s.Square,
+		Flush:      s.Flush,
+		MinLength:  s.MinLength,
+		Track:      trackCol,
+		Thumb:      thumbCol.Alpha(thumbAlpha),
+		Hover:      hoverCol.Alpha(hoverAlpha),
+		Active:     activeCol.Alpha(activeAlpha),
+	}
+}
+
+// ApplyScrollbar writes the resolved scrollbar tokens onto t.
+func ApplyScrollbar(t *ui.Theme, s ScrollbarStyle) {
+	if t == nil {
+		return
+	}
+	resolved := s.ResolveFor(t)
+	t.Scrollbar = resolved.Thumb
+	t.ScrollbarWidth = resolved.ThumbWidth
+	t.ScrollbarStyle = resolved
+}
+
 // GroundEffect identifies the mutually exclusive static background effect for a theme.
 type GroundEffect uint8
 
@@ -241,13 +437,15 @@ type BackdropPreset struct {
 	BorderLight       float32
 }
 
-// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, backdrop, and effects.
+// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, card actions, scrollbar, backdrop, and effects.
 type Preset struct {
 	ID             string
 	Light          *ui.Theme
 	Dark           *ui.Theme
 	Metrics        Metrics
 	Motion         Motion
+	CardActions    CardActionStyle
+	Scrollbar      ScrollbarStyle
 	Backdrop       *BackdropPreset
 	Effects        Effects
 	SurfaceOpacity float32

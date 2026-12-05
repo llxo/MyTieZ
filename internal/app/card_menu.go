@@ -548,30 +548,10 @@ func (a *clipApp) buildSingleFileMenuItems(c *ui.Context, item store.ClipItem, m
 
 func (a *clipApp) renderFileOpenMenuBtn(c *ui.Context, item store.ClipItem, active bool) {
 	t := c.Theme()
-	m := a.themeMetrics()
-	mo := a.themeMotion()
 	msgs := locales.In(c.Locale())
 	label := msgs.CardActionOpenFiles()
-	btn := ui.ButtonBase(c.Key("file-open-menu")).
-		Size(m.CardActionSize, m.CardActionSize).Center().Radius(m.CardActionSize / 2).
-		Label(label)
-	a.attachTooltip(c, btn, label)
-	bg := t.Surface
-	border := t.Border
-	fg := t.Text.Mix(t.TextMuted, 0.55)
-	if active {
-		bg = t.Accent
-		border = t.Accent
-		fg = t.AccentText
-	} else if btn.Hovered() {
-		bg = t.SurfaceHover
-		border = t.Border.Mix(t.TextMuted, 0.35)
-		fg = t.Text
-	}
-	btn.Background(bg).Border(1, border).Transition(mo.Color).
-		Children(func() {
-			ui.Icon(c, iconOpen).FontSize(13).TextColor(fg)
-		}).
+	btn := ui.ButtonBase(c.Key("file-open-menu"))
+	a.styleCardActionButton(c, btn, iconOpen, label, active, false).
 		PopoverMenuButton(func(m *ui.Menu) {
 			a.buildMultiFileMenu(c, item, m)
 		}, ui.PopoverMenuButtonOptions{

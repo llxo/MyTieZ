@@ -597,50 +597,57 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 				showAllActions := a.settings.ShowAllCardActions
 				isMultiFile := showAllActions && item.Kind == store.KindFile && len(nonEmptyPaths(item.Files)) > 1
 				fileMenuOpen := isMultiFile && a.isFileMenuOpen(item.ID)
-				if !wideMode && isSensitive && (!a.settings.HideCardActions || hovered || isRevealed) {
-					eyeIcon := iconEye
-					eyeLabel := msgs.CardSensitiveShow()
-					if isRevealed {
-						eyeIcon = iconEyeOff
-						eyeLabel = msgs.CardSensitiveHide()
-					}
-					a.renderCardActionBtn(c, eyeIcon, eyeLabel, isRevealed, func() {
-						a.toggleSensitiveReveal(item.ID)
-					})
-				}
-
-				if !wideMode && (!a.settings.HideCardActions || hovered || fileMenuOpen) {
-					if item.Kind == store.KindRichText {
-						plainLabel := msgs.RichMenuPastePlain()
-						if a.settings.ClickCopyOnly {
-							plainLabel = msgs.RichMenuCopyPlain()
-						}
-						a.renderCardActionBtn(c, iconPlainPaste, plainLabel, false, func() {
-							a.pasteItem(item, true)
-						})
-					}
-					if item.Kind == store.KindImage && item.ImagePath != "" {
-						a.renderCardActionBtn(c, iconSticker, msgs.CardActionPinSticker(), false, func() {
-							a.openImageSticker(item)
-						})
-					}
-					if showAllActions {
-						if isMultiFile {
-							a.renderFileOpenMenuBtn(c, item, fileMenuOpen)
-						} else {
-							a.renderCardActionBtn(c, iconOpen, msgs.CardActionOpen(), false, func() {
-								a.openItem(item)
+				showSensitiveBtn := !wideMode && isSensitive && (!a.settings.HideCardActions || hovered || isRevealed)
+				showActionBtns := !wideMode && (!a.settings.HideCardActions || hovered || fileMenuOpen)
+				if showSensitiveBtn || showActionBtns {
+					ca := a.themeCardActions()
+					ui.Row(c).AlignItems(ui.Center).Gap(ca.Gap).Shrink(0).Children(func() {
+						if showSensitiveBtn {
+							eyeIcon := iconEye
+							eyeLabel := msgs.CardSensitiveShow()
+							if isRevealed {
+								eyeIcon = iconEyeOff
+								eyeLabel = msgs.CardSensitiveHide()
+							}
+							a.renderCardActionBtn(c, eyeIcon, eyeLabel, isRevealed, false, func() {
+								a.toggleSensitiveReveal(item.ID)
 							})
 						}
-						a.renderCardActionBtn(c, iconTag, msgs.CardActionTag(), len(item.Tags) > 0 || a.tags.editingID == item.ID, func() {
-							a.toggleTagEditor(item.ID)
-						})
-					}
-					a.renderCardActionBtn(c, iconPin, msgs.CardActionPin(), item.Pinned, func() {
-						a.togglePin(item.ID)
-					})
-					a.renderCardActionBtn(c, iconClear, msgs.CardActionDelete(), false, func() {
-						a.deleteItem(item.ID)
+
+						if showActionBtns {
+							if item.Kind == store.KindRichText {
+								plainLabel := msgs.RichMenuPastePlain()
+								if a.settings.ClickCopyOnly {
+									plainLabel = msgs.RichMenuCopyPlain()
+								}
+								a.renderCardActionBtn(c, iconPlainPaste, plainLabel, false, false, func() {
+									a.pasteItem(item, true)
+								})
+							}
+							if item.Kind == store.KindImage && item.ImagePath != "" {
+								a.renderCardActionBtn(c, iconSticker, msgs.CardActionPinSticker(), false, false, func() {
+									a.openImageSticker(item)
+								})
+							}
+							if showAllActions {
+								if isMultiFile {
+									a.renderFileOpenMenuBtn(c, item, fileMenuOpen)
+								} else {
+									a.renderCardActionBtn(c, iconOpen, msgs.CardActionOpen(), false, false, func() {
+										a.openItem(item)
+									})
+								}
+								a.renderCardActionBtn(c, iconTag, msgs.CardActionTag(), len(item.Tags) > 0 || a.tags.editingID == item.ID, false, func() {
+									a.toggleTagEditor(item.ID)
+								})
+							}
+							a.renderCardActionBtn(c, iconPin, msgs.CardActionPin(), item.Pinned, false, func() {
+								a.togglePin(item.ID)
+							})
+							a.renderCardActionBtn(c, iconClear, msgs.CardActionDelete(), false, true, func() {
+								a.deleteItem(item.ID)
+							})
+						}
 					})
 				}
 
@@ -943,29 +950,25 @@ func (a *clipApp) handleListWheel(ev ui.InputEvent) bool {
 	return false
 }
 
-func (a *clipApp) renderCardActionBtn(c *ui.Context, icon *ui.SVG, label string, active bool, onClick func()) {
+func (a *clipApp) styleCardActionButton(c *ui.Context, btn ui.Element, icon *ui.SVG, label string, active, danger bool) ui.Element {
 	t := c.Theme()
 	m := a.themeMetrics()
 	mo := a.themeMotion()
-	btn := ui.ButtonBase(c).Size(m.CardActionSize, m.CardActionSize).Center().Radius(m.CardActionSize / 2).Label(label)
+	ca := a.themeCardActions()
+	btn.Size(m.CardActionSize, m.CardActionSize).Center().Radius(ca.RadiusFor(m.CardActionSize)).Label(label)
 	a.attachTooltip(c, btn, label)
-	bg := t.Surface
-	border := t.Border
-	fg := t.Text.Mix(t.TextMuted, 0.55)
-	if active {
-		bg = t.Accent
-		border = t.Accent
-		fg = t.AccentText
-	} else if btn.Hovered() {
-		bg = t.SurfaceHover
-		border = t.Border.Mix(t.TextMuted, 0.35)
-		fg = t.Text
+	bg, border, fg := ca.Colors(t, active, btn.Hovered(), btn.Pressed(), danger)
+	if ca.BorderWidth > 0 {
+		btn.Border(ca.BorderWidth, border)
 	}
-	btn.Background(bg).Border(1, border).Transition(mo.Color).
-		OnClick(onClick).
+	return btn.Background(bg).Transition(mo.Color).
 		Children(func() {
-			ui.Icon(c, icon).FontSize(13).TextColor(fg)
+			ui.Icon(c, icon).FontSize(ca.IconSize).TextColor(fg)
 		})
+}
+
+func (a *clipApp) renderCardActionBtn(c *ui.Context, icon *ui.SVG, label string, active, danger bool, onClick func()) {
+	a.styleCardActionButton(c, ui.ButtonBase(c), icon, label, active, danger).OnClick(onClick)
 }
 
 func (a *clipApp) toggleSensitiveReveal(id int64) {

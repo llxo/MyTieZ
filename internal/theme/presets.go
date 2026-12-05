@@ -65,6 +65,7 @@ func buildDefaultTheme(dark bool) *ui.Theme {
 		if f := defaultThemeFontForOS(runtime.GOOS); f != "" {
 			t.Font = f
 		}
+		ApplyScrollbar(t, DefaultScrollbarStyle)
 		return t
 	}
 	t := ui.LightTheme()
@@ -83,12 +84,14 @@ func buildDefaultTheme(dark bool) *ui.Theme {
 	if f := defaultThemeFontForOS(runtime.GOOS); f != "" {
 		t.Font = f
 	}
+	ApplyScrollbar(t, DefaultScrollbarStyle)
 	return t
 }
 
-func cloneThemeWithRadius(base *ui.Theme, radius float32) *ui.Theme {
+func cloneThemeWithStyle(base *ui.Theme, radius float32, sb ScrollbarStyle) *ui.Theme {
 	cloned := *base
 	cloned.Radius = radius
+	ApplyScrollbar(&cloned, sb)
 	return &cloned
 }
 
@@ -128,24 +131,43 @@ func buildThemeFromPalette(dark bool, p palette, m Metrics, font string) *ui.The
 	return t
 }
 
-func makePreset(id string, lightPal, darkPal palette, m Metrics, mo Motion, fx Effects, surfaceOpacity float32, font string, name func(locales.Messages) string, keywords string) Preset {
-	light := buildThemeFromPalette(false, lightPal, m, font)
-	dark := buildThemeFromPalette(true, darkPal, m, font)
-	if surfaceOpacity > 0 {
-		ApplySurfaceOpacity(light, surfaceOpacity)
-		ApplySurfaceOpacity(dark, surfaceOpacity)
+type presetSpec struct {
+	id             string
+	light          palette
+	dark           palette
+	metrics        Metrics
+	motion         Motion
+	cardActions    CardActionStyle
+	scrollbar      ScrollbarStyle
+	effects        Effects
+	surfaceOpacity float32
+	font           string
+	name           func(locales.Messages) string
+	keywords       string
+}
+
+func makePreset(spec presetSpec) Preset {
+	light := buildThemeFromPalette(false, spec.light, spec.metrics, spec.font)
+	dark := buildThemeFromPalette(true, spec.dark, spec.metrics, spec.font)
+	if spec.surfaceOpacity > 0 {
+		ApplySurfaceOpacity(light, spec.surfaceOpacity)
+		ApplySurfaceOpacity(dark, spec.surfaceOpacity)
 	}
+	ApplyScrollbar(light, spec.scrollbar)
+	ApplyScrollbar(dark, spec.scrollbar)
 	return Preset{
-		ID:             id,
+		ID:             spec.id,
 		Light:          light,
 		Dark:           dark,
-		Metrics:        m,
-		Motion:         mo,
-		Effects:        fx,
-		SurfaceOpacity: surfaceOpacity,
-		Font:           font,
-		Name:           name,
-		Keywords:       keywords,
+		Metrics:        spec.metrics,
+		Motion:         spec.motion,
+		CardActions:    spec.cardActions,
+		Scrollbar:      spec.scrollbar,
+		Effects:        spec.effects,
+		SurfaceOpacity: spec.surfaceOpacity,
+		Font:           spec.font,
+		Name:           spec.name,
+		Keywords:       spec.keywords,
 	}
 }
 
@@ -242,171 +264,275 @@ var (
 		CardPadTop: 8, CardPadX: 10, CardPadBottom: 8,
 		PillControls: false,
 	}
+
+	micaCardActions = CardActionStyle{
+		Gap: 4, Radius: 7, Pill: false, IconSize: 13, BorderWidth: 1,
+		GhostRest: true, RestBorderAlpha: 0.55, RestIconMix: 0.55,
+		HoverBgAccentMix: 0.06, HoverBorderMix: 0.25, DangerHover: true,
+	}
+	acrylicCardActions = CardActionStyle{
+		Gap: 4, Radius: 8, Pill: false, IconSize: 13, BorderWidth: 1,
+		GhostRest: true, RestBorderAlpha: 0.65, RestIconMix: 0.52,
+		HoverBgAccentMix: 0.08, HoverBorderMix: 0.30, DangerHover: true,
+	}
+	sakuraCardActions = CardActionStyle{
+		Gap: 5, Pill: true, IconSize: 13, BorderWidth: 1,
+		RestBgMix: 0.04, RestBorderAlpha: 0.85, RestIconMix: 0.50,
+		HoverBgAccentMix: 0.12, HoverBorderMix: 0.45, DangerHover: true,
+	}
+	walnutCardActions = CardActionStyle{
+		Gap: 4, Radius: 6, Pill: false, IconSize: 13, BorderWidth: 1,
+		RestBgMix: 0.03, RestBorderAlpha: 0.90, RestIconMix: 0.55,
+		HoverBgAccentMix: 0.08, HoverBorderMix: 0.35, DangerHover: true,
+	}
+	cyberpunkCardActions = CardActionStyle{
+		Gap: 4, Radius: 4, Pill: false, IconSize: 13, BorderWidth: 1,
+		RestBgMix: 0.05, RestBorderAlpha: 0.95, RestIconMix: 0.45,
+		HoverBgAccentMix: 0.18, HoverBorderMix: 0.65, DangerHover: true,
+	}
+	goldCardActions = CardActionStyle{
+		Gap: 4.5, Pill: true, IconSize: 13, BorderWidth: 1,
+		RestBgMix: 0.04, RestBorderAlpha: 0.90, RestIconMix: 0.50,
+		HoverBgAccentMix: 0.12, HoverBorderMix: 0.50, DangerHover: true,
+	}
+	monoCardActions = CardActionStyle{
+		Gap: 4, Radius: 5, Pill: false, IconSize: 13, BorderWidth: 1,
+		RestBorderAlpha: 0.85, RestIconMix: 0.55,
+		HoverBorderMix: 0.55, DangerHover: true,
+	}
+	mochiCardActions = CardActionStyle{
+		Gap: 5, Pill: true, IconSize: 13.5, BorderWidth: 1,
+		RestBgMix: 0.04, RestBorderAlpha: 0.80, RestIconMix: 0.50,
+		HoverBgAccentMix: 0.12, HoverBorderMix: 0.45, DangerHover: true,
+	}
+	terminalCardActions = CardActionStyle{
+		Gap: 3, Radius: 2, Pill: false, IconSize: 12, BorderWidth: 1,
+		RestBgMix: 0.04, RestBorderAlpha: 0.90, RestIconMix: 0.45,
+		HoverBgAccentMix: 0.16, HoverBorderMix: 0.60, DangerHover: true,
+	}
+
+	micaScrollbar = ScrollbarStyle{
+		TrackWidth: 10, ThumbWidth: 4.5, MinLength: 28,
+		ThumbAlphaLight: 0.22, ThumbAlphaDark: 0.26,
+		HoverAlphaLight: 0.42, HoverAlphaDark: 0.48,
+		ActiveAlphaLight: 0.62, ActiveAlphaDark: 0.68,
+		ActiveAccentMix: 0.25,
+	}
+	acrylicScrollbar = ScrollbarStyle{
+		TrackWidth: 11, ThumbWidth: 5, MinLength: 28,
+		TrackAlphaLight: 0.04, TrackAlphaDark: 0.06,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.44, HoverAlphaDark: 0.50,
+		ActiveAlphaLight: 0.64, ActiveAlphaDark: 0.70,
+		ActiveAccentMix: 0.30,
+	}
+	sakuraScrollbar = ScrollbarStyle{
+		TrackWidth: 12, ThumbWidth: 6, MinLength: 28,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.44, HoverAlphaDark: 0.50,
+		ActiveAlphaLight: 0.64, ActiveAlphaDark: 0.72,
+		AccentMix: 0.32, ActiveAccentMix: 0.65,
+	}
+	walnutScrollbar = ScrollbarStyle{
+		TrackWidth: 10, ThumbWidth: 5, Radius: 2.5, MinLength: 26,
+		ThumbAlphaLight: 0.22, ThumbAlphaDark: 0.26,
+		HoverAlphaLight: 0.42, HoverAlphaDark: 0.46,
+		ActiveAlphaLight: 0.62, ActiveAlphaDark: 0.68,
+		AccentMix: 0.24, ActiveAccentMix: 0.55,
+	}
+	cyberpunkScrollbar = ScrollbarStyle{
+		TrackWidth: 10, ThumbWidth: 5, Radius: 1.5, MinLength: 24,
+		TrackAlphaLight: 0.06, TrackAlphaDark: 0.10,
+		ThumbAlphaLight: 0.30, ThumbAlphaDark: 0.36,
+		HoverAlphaLight: 0.54, HoverAlphaDark: 0.62,
+		ActiveAlphaLight: 0.78, ActiveAlphaDark: 0.85,
+		AccentMix: 0.48, ActiveAccentMix: 0.85, TrackAccentMix: 0.35,
+	}
+	goldScrollbar = ScrollbarStyle{
+		TrackWidth: 10, ThumbWidth: 5, MinLength: 26,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.44, HoverAlphaDark: 0.50,
+		ActiveAlphaLight: 0.66, ActiveAlphaDark: 0.74,
+		AccentMix: 0.38, ActiveAccentMix: 0.72,
+	}
+	monoScrollbar = ScrollbarStyle{
+		TrackWidth: 9, ThumbWidth: 5, Radius: 2, MinLength: 24,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.48, HoverAlphaDark: 0.52,
+		ActiveAlphaLight: 0.72, ActiveAlphaDark: 0.76,
+	}
+	mochiScrollbar = ScrollbarStyle{
+		TrackWidth: 12, ThumbWidth: 6, MinLength: 30,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.44, HoverAlphaDark: 0.50,
+		ActiveAlphaLight: 0.64, ActiveAlphaDark: 0.72,
+		AccentMix: 0.30, ActiveAccentMix: 0.65,
+	}
+	terminalScrollbar = ScrollbarStyle{
+		TrackWidth: 9, ThumbWidth: 5, Square: true, Flush: true, MinLength: 20,
+		TrackAlphaLight: 0.06, TrackAlphaDark: 0.09,
+		ThumbAlphaLight: 0.28, ThumbAlphaDark: 0.32,
+		HoverAlphaLight: 0.50, HoverAlphaDark: 0.56,
+		ActiveAlphaLight: 0.72, ActiveAlphaDark: 0.80,
+		AccentMix: 0.45, ActiveAccentMix: 0.80, TrackAccentMix: 0.30,
+	}
 )
 
 // All holds the 10 built-in theme presets (Default, Mica, Acrylic, and 7 solid themes).
 var All = []Preset{
 	{
-		ID:       "default",
-		Light:    LightDefault,
-		Dark:     DarkDefault,
-		Metrics:  DefaultMetrics,
-		Motion:   defaultMotion,
-		Name:     func(m locales.Messages) string { return m.ThemeDefault() },
-		Keywords: "default classic green solid 默认 预设 纯色",
+		ID:          "default",
+		Light:       LightDefault,
+		Dark:        DarkDefault,
+		Metrics:     DefaultMetrics,
+		Motion:      defaultMotion,
+		CardActions: DefaultCardActionStyle,
+		Scrollbar:   DefaultScrollbarStyle,
+		Name:        func(m locales.Messages) string { return m.ThemeDefault() },
+		Keywords:    "default classic green solid 默认 预设 纯色",
 	},
 	{
-		ID:       "mica",
-		Light:    cloneThemeWithRadius(LightDefault, micaMetrics.RadiusControl),
-		Dark:     cloneThemeWithRadius(DarkDefault, micaMetrics.RadiusControl),
-		Metrics:  micaMetrics,
-		Motion:   smoothMotion,
-		Backdrop: &micaBackdrop,
-		Name:     func(m locales.Messages) string { return m.ThemeMica() },
-		Keywords: "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
+		ID:          "mica",
+		Light:       cloneThemeWithStyle(LightDefault, micaMetrics.RadiusControl, micaScrollbar),
+		Dark:        cloneThemeWithStyle(DarkDefault, micaMetrics.RadiusControl, micaScrollbar),
+		Metrics:     micaMetrics,
+		Motion:      smoothMotion,
+		CardActions: micaCardActions,
+		Scrollbar:   micaScrollbar,
+		Backdrop:    &micaBackdrop,
+		Name:        func(m locales.Messages) string { return m.ThemeMica() },
+		Keywords:    "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
 	},
 	{
 		ID: "acrylic",
-		Light: buildThemeFromPalette(false, palette{
-			bg: "#eef2f7", surface: "#ffffff", surfaceHover: "#f4f7fb", surfacePressed: "#e6ecf5",
-			border: "#dce4ef", text: "#182235", textMuted: "#586477", accent: "#10b981", danger: "#c42b1c",
-		}, acrylicMetrics, ""),
-		Dark: buildThemeFromPalette(true, palette{
-			bg: "#141720", surface: "#202430", surfaceHover: "#2a3040", surfacePressed: "#343b4f",
-			border: "#3e475c", text: "#eef2fb", textMuted: "#a6b2c7", accent: "#10b981", danger: "#f87171",
-		}, acrylicMetrics, ""),
-		Metrics:  acrylicMetrics,
-		Motion:   smoothMotion,
-		Backdrop: &acrylicBackdrop,
-		Name:     func(m locales.Messages) string { return m.ThemeAcrylic() },
-		Keywords: "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
+		Light: func() *ui.Theme {
+			t := buildThemeFromPalette(false, palette{
+				bg: "#eef2f7", surface: "#ffffff", surfaceHover: "#f4f7fb", surfacePressed: "#e6ecf5",
+				border: "#dce4ef", text: "#182235", textMuted: "#586477", accent: "#10b981", danger: "#c42b1c",
+			}, acrylicMetrics, "")
+			ApplyScrollbar(t, acrylicScrollbar)
+			return t
+		}(),
+		Dark: func() *ui.Theme {
+			t := buildThemeFromPalette(true, palette{
+				bg: "#141720", surface: "#202430", surfaceHover: "#2a3040", surfacePressed: "#343b4f",
+				border: "#3e475c", text: "#eef2fb", textMuted: "#a6b2c7", accent: "#10b981", danger: "#f87171",
+			}, acrylicMetrics, "")
+			ApplyScrollbar(t, acrylicScrollbar)
+			return t
+		}(),
+		Metrics:     acrylicMetrics,
+		Motion:      smoothMotion,
+		CardActions: acrylicCardActions,
+		Scrollbar:   acrylicScrollbar,
+		Backdrop:    &acrylicBackdrop,
+		Name:        func(m locales.Messages) string { return m.ThemeAcrylic() },
+		Keywords:    "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
 	},
-	makePreset(
-		"sakura",
-		palette{
+	makePreset(presetSpec{
+		id: "sakura",
+		light: palette{
 			bg: "#fff5f7", surface: "#ffffff", surfaceHover: "#fff0f4", surfacePressed: "#ffe4ec",
 			border: "#f4d8e2", text: "#3a2430", textMuted: "#735564", accent: "#c92a63", danger: "#c42840",
 		},
-		palette{
+		dark: palette{
 			bg: "#1c1218", surface: "#271a22", surfaceHover: "#32222c", surfacePressed: "#3d2a36",
 			border: "#543b4a", text: "#faf0f4", textMuted: "#cfb2c1", accent: "#f472a6", danger: "#fb7185",
 		},
-		sakuraMetrics,
-		bouncyMotion,
-		Effects{Ground: GroundSakura},
-		0.94,
-		"",
-		func(m locales.Messages) string { return m.ThemeSakura() },
-		"sakura pink cherry blossom 樱花 櫻花 粉",
-	),
-	makePreset(
-		"walnut",
-		palette{
+		metrics: sakuraMetrics, motion: bouncyMotion, cardActions: sakuraCardActions, scrollbar: sakuraScrollbar,
+		effects: Effects{Ground: GroundSakura}, surfaceOpacity: 0.94,
+		name:     func(m locales.Messages) string { return m.ThemeSakura() },
+		keywords: "sakura pink cherry blossom 樱花 櫻花 粉",
+	}),
+	makePreset(presetSpec{
+		id: "walnut",
+		light: palette{
 			bg: "#f9f2e9", surface: "#fffaf4", surfaceHover: "#f5ece1", surfacePressed: "#ebdfd0",
 			border: "#e6d7c6", text: "#26170b", textMuted: "#65503f", accent: "#b84d06", danger: "#b42d1c",
 		},
-		palette{
+		dark: palette{
 			bg: "#20140b", surface: "#2b1c11", surfaceHover: "#362417", surfacePressed: "#422d1e",
 			border: "#573d2a", text: "#f8f3eb", textMuted: "#ccb7a1", accent: "#fa8927", danger: "#ff6e5f",
 		},
-		walnutMetrics,
-		withHoverLift(smoothMotion, -1.5),
-		Effects{Ground: GroundWarmVignette},
-		0.95,
-		"",
-		func(m locales.Messages) string { return m.ThemeWalnut() },
-		"walnut warm amber brown wood 胡桃 暖棕",
-	),
-	makePreset(
-		"cyberpunk",
-		palette{
+		metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions, scrollbar: walnutScrollbar,
+		effects: Effects{Ground: GroundWarmVignette}, surfaceOpacity: 0.95,
+		name:     func(m locales.Messages) string { return m.ThemeWalnut() },
+		keywords: "walnut warm amber brown wood 胡桃 暖棕",
+	}),
+	makePreset(presetSpec{
+		id: "cyberpunk",
+		light: palette{
 			bg: "#f3f0ff", surface: "#ffffff", surfaceHover: "#f6f2ff", surfacePressed: "#ebe3ff",
 			border: "#c4b5fd", text: "#1a1033", textMuted: "#0c6982", accent: "#d1186a", danger: "#d41942",
 		},
-		palette{
+		dark: palette{
 			bg: "#0a0718", surface: "#140e29", surfaceHover: "#1e163d", surfacePressed: "#291e52",
 			border: "#4b4d96", text: "#eef8ff", textMuted: "#8be0f0", accent: "#ff4da6", danger: "#ff5c7c",
 		},
-		cyberpunkMetrics,
-		withHoverLift(snappyMotion, -2),
-		Effects{Ground: GroundCyberpunk},
-		0.90,
-		"",
-		func(m locales.Messages) string { return m.ThemeCyberpunk() },
-		"cyberpunk neon synthwave magenta cyan 赛博朋克 賽博龐克 霓虹",
-	),
-	makePreset(
-		"gold",
-		palette{
+		metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions, scrollbar: cyberpunkScrollbar,
+		effects: Effects{Ground: GroundCyberpunk}, surfaceOpacity: 0.90,
+		name:     func(m locales.Messages) string { return m.ThemeCyberpunk() },
+		keywords: "cyberpunk neon synthwave magenta cyan 赛博朋克 賽博龐克 霓虹",
+	}),
+	makePreset(presetSpec{
+		id: "gold",
+		light: palette{
 			bg: "#f8f4eb", surface: "#fffdf8", surfaceHover: "#f5efe0", surfacePressed: "#ebe2cc",
 			border: "#dfd1b0", text: "#221c10", textMuted: "#66573b", accent: "#8f670e", danger: "#c53030",
 		},
-		palette{
+		dark: palette{
 			bg: "#0e0d0b", surface: "#171510", surfaceHover: "#221e16", surfacePressed: "#2e281d",
 			border: "#5e4e30", text: "#f7f1e3", textMuted: "#c7b68e", accent: "#e5c158", danger: "#f87171",
 		},
-		goldMetrics,
-		withHoverLift(smoothMotion, -2),
-		Effects{Ground: GroundGold},
-		0.94,
-		"",
-		func(m locales.Messages) string { return m.ThemeGold() },
-		"gold obsidian luxury champagne amber 曜金 黑金 鎏金 金色",
-	),
-	makePreset(
-		"mono",
-		palette{
+		metrics: goldMetrics, motion: withHoverLift(smoothMotion, -2), cardActions: goldCardActions, scrollbar: goldScrollbar,
+		effects: Effects{Ground: GroundGold}, surfaceOpacity: 0.94,
+		name:     func(m locales.Messages) string { return m.ThemeGold() },
+		keywords: "gold obsidian luxury champagne amber 曜金 黑金 鎏金 金色",
+	}),
+	makePreset(presetSpec{
+		id: "mono",
+		light: palette{
 			bg: "#ffffff", surface: "#ffffff", surfaceHover: "#f5f5f5", surfacePressed: "#e5e5e5",
 			border: "#262626", text: "#0a0a0a", textMuted: "#525252", accent: "#111111", danger: "#c81e1e",
 		},
-		palette{
+		dark: palette{
 			bg: "#090909", surface: "#121212", surfaceHover: "#1c1c1c", surfacePressed: "#272727",
 			border: "#484848", text: "#fafafa", textMuted: "#ababab", accent: "#f5f5f5", danger: "#f87171",
 		},
-		monoMetrics,
-		withHoverLift(snappyMotion, -1),
-		Effects{},
-		0,
-		"",
-		func(m locales.Messages) string { return m.ThemeMono() },
-		"mono monochrome minimal ink black white 极简黑白 極簡黑白 黑白 极简",
-	),
-	makePreset(
-		"mochi",
-		palette{
+		metrics: monoMetrics, motion: withHoverLift(snappyMotion, -1), cardActions: monoCardActions, scrollbar: monoScrollbar,
+		name:     func(m locales.Messages) string { return m.ThemeMono() },
+		keywords: "mono monochrome minimal ink black white 极简黑白 極簡黑白 黑白 极简",
+	}),
+	makePreset(presetSpec{
+		id: "mochi",
+		light: palette{
 			bg: "#f7f3ff", surface: "#ffffff", surfaceHover: "#f9f5ff", surfacePressed: "#eee6ff",
 			border: "#e6dcf8", text: "#34264a", textMuted: "#675780", accent: "#7c3aed", danger: "#c81e1e",
 		},
-		palette{
+		dark: palette{
 			bg: "#181424", surface: "#231d33", surfaceHover: "#2d2642", surfacePressed: "#372f50",
 			border: "#4c416e", text: "#f3efff", textMuted: "#bfb3d9", accent: "#a78bfa", danger: "#fb7185",
 		},
-		mochiMetrics,
-		withHoverLift(bouncyMotion, -3.5),
-		Effects{Ground: GroundMochiSparkles},
-		0.93,
-		"",
-		func(m locales.Messages) string { return m.ThemeMochi() },
-		"mochi lavender purple violet 麻薯 麻糬 紫",
-	),
-	makePreset(
-		"terminal",
-		palette{
+		metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions, scrollbar: mochiScrollbar,
+		effects: Effects{Ground: GroundMochiSparkles}, surfaceOpacity: 0.93,
+		name:     func(m locales.Messages) string { return m.ThemeMochi() },
+		keywords: "mochi lavender purple violet 麻薯 麻糬 紫",
+	}),
+	makePreset(presetSpec{
+		id: "terminal",
+		light: palette{
 			bg: "#f2f5f2", surface: "#fbfdfb", surfaceHover: "#edf3ed", surfacePressed: "#e0ebe0",
 			border: "#cad9ca", text: "#0d220d", textMuted: "#446144", accent: "#15803d", danger: "#c81e1e",
 		},
-		palette{
+		dark: palette{
 			bg: "#070c07", surface: "#0d160d", surfaceHover: "#152315", surfacePressed: "#1c2f1c",
 			border: "#2f5a2f", text: "#c8fac4", textMuted: "#82c97e", accent: "#34d369", danger: "#ff6b63",
 		},
-		terminalMetrics,
-		withHoverLift(snappyMotion, 0),
-		Effects{Scanlines: true},
-		0,
-		defaultTerminalFontForOS(runtime.GOOS),
-		func(m locales.Messages) string { return m.ThemeTerminal() },
-		"terminal phosphor matrix green 终端 終端 极客",
-	),
+		metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions, scrollbar: terminalScrollbar,
+		effects: Effects{Scanlines: true}, font: defaultTerminalFontForOS(runtime.GOOS),
+		name:     func(m locales.Messages) string { return m.ThemeTerminal() },
+		keywords: "terminal phosphor matrix green 终端 終端 极客",
+	}),
 }
 
 // ByID returns the matching Preset for id, falling back to "default".
@@ -619,6 +745,7 @@ func Resolve(opts ResolveOptions) *ui.Theme {
 	if accentHex != "" {
 		ApplyAccent(&cloned, ui.Hex(accentHex), useDark)
 	}
+	ApplyScrollbar(&cloned, preset.Scrollbar)
 	return &cloned
 }
 

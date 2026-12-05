@@ -914,7 +914,7 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 			if tc.want == nil {
 				t.Fatalf("preset %q mode %q has nil theme", preset.ID, tc.mode)
 			}
-			if resolved == nil || resolved.Background != tc.want.Background || resolved.Surface != tc.want.Surface || resolved.Accent != tc.want.Accent {
+			if resolved == nil || resolved.Background != tc.want.Background || resolved.Surface != tc.want.Surface || resolved.Accent != tc.want.Accent || resolved.ScrollbarStyle != tc.want.ScrollbarStyle {
 				t.Fatalf("preset %q mode %q mismatch: resolved=%+v want=%+v", preset.ID, tc.mode, resolved, tc.want)
 			}
 			switch preset.ID {
@@ -946,13 +946,20 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 	if a.themeMotion().CardHoverLift != theme.ByID("mochi").Motion.CardHoverLift || a.list.MoveAnimation != theme.ByID("mochi").Motion.ListMove {
 		t.Fatalf("expected mochi motion & MoveAnimation active, got motion=%+v listMove=%+v", a.themeMotion(), a.list.MoveAnimation)
 	}
+	if !a.themeCardActions().Pill {
+		t.Fatalf("expected mochi pill card actions, got %+v", a.themeCardActions())
+	}
 	a.setTheme("terminal")
 	mainTT.Frame()
+	tt.Frame()
 	if a.themeMetrics().RadiusCard != theme.ByID("terminal").Metrics.RadiusCard || a.themeMotion().CardHoverLift != 0 {
 		t.Fatalf("expected terminal sharp metrics & zero hover lift, got metrics=%+v motion=%+v", a.themeMetrics(), a.themeMotion())
 	}
 	if a.list.MoveAnimation != theme.ByID("terminal").Motion.ListMove {
 		t.Fatalf("expected terminal MoveAnimation active")
+	}
+	if a.themeCardActions().Pill || !resolved.ScrollbarStyle.Square || !resolved.ScrollbarStyle.Flush {
+		t.Fatalf("expected terminal square card actions and square/flush scrollbar, got ca=%+v sb=%+v", a.themeCardActions(), resolved.ScrollbarStyle)
 	}
 
 	// Custom AccentColor overrides the active preset's accent, and clearing restores it.
