@@ -174,8 +174,7 @@ var cardContextMenuActions = []cardMenuAction{
 					tagName := tag
 					_, applied := existing[tagName]
 					it := sub.Item(tagName).
-						ID(fmt.Sprintf("card-menu:quick-tag:%d:%s", i, tagName)).
-						Tooltip(tagName)
+						ID(fmt.Sprintf("card-menu:quick-tag:%d:%s", i, tagName))
 					if styleCardMenuCheckItem(it, tagName, applied).Chosen() {
 						if applied {
 							a.removeTagFromItem(item, tagName)
