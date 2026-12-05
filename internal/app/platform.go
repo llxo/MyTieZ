@@ -34,6 +34,21 @@ func supportsPasteMethodChoice() bool {
 	return currentOS == "windows"
 }
 
+func supportsHideTrayIcon() bool {
+	return currentOS == "windows"
+}
+
+func supportsAutoUpdater() bool {
+	return currentOS == "windows"
+}
+
+func hotkeyNeedModMessage() string {
+	if isDarwin() {
+		return locales.SettingsHotkeyNeedModMac()
+	}
+	return locales.SettingsHotkeyNeedMod()
+}
+
 func defaultGlobalShortcutsForOS(goos string) []string {
 	if goos == "darwin" {
 		return []string{"Cmd+Shift+V", "Alt+Shift+V", "Ctrl+Shift+V"}

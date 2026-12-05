@@ -20,6 +20,8 @@ const defaultUIFont = "Microsoft YaHei UI"
 var preferredFontOrder = []string{
 	"HarmonyOS Sans SC",
 	"PingFang SC",
+	"SF Pro Text",
+	"SF Pro Display",
 	"MiSans",
 	"Noto Sans SC",
 	"Source Han Sans SC",
@@ -30,6 +32,8 @@ var preferredFontOrder = []string{
 	"Microsoft YaHei UI",
 	"Microsoft YaHei",
 	"SimHei",
+	"SF Mono",
+	"Menlo",
 	"Consolas",
 	"JetBrains Mono",
 }
@@ -183,9 +187,10 @@ func (a *clipApp) renderFontPickerSection(c *ui.Context, msgs locales.Messages) 
 				})
 
 				q := strings.ToLower(strings.TrimSpace(a.fontPicker.query))
+				defaultFont := defaultUIFontForOS(currentOS)
 				showDefault := q == "" ||
 					strings.Contains(strings.ToLower(msgs.SettingsFontDefault()), q) ||
-					strings.Contains(strings.ToLower(defaultUIFont), q)
+					(defaultFont != "" && strings.Contains(strings.ToLower(defaultFont), q))
 
 				matches := make([]ui.FontFamily, 0, len(a.fontPicker.fonts))
 				for _, f := range a.fontPicker.fonts {

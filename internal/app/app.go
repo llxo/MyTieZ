@@ -443,7 +443,7 @@ func (a *clipApp) ready() {
 	})
 	a.panel.OnBlur(func() {
 		a.cancelHotkeyRecording()
-		if !a.winPinned && !a.pickingApp && !a.draggingOut && !(a.settings.EdgeDocking && a.isNearDockEdge()) {
+		if !a.winPinned && !a.pickingApp && !a.draggingOut && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
 			a.saveWindowSize()
 			a.hidePanel()
 		}
@@ -467,11 +467,13 @@ func (a *clipApp) ready() {
 		a.syncEdgeDocking()
 	}
 	a.reload()
-	a.updater.timer = time.AfterFunc(5*time.Second, func() {
-		if a.panel != nil {
-			a.panel.Update(func() { a.checkForUpdates(false) })
-		}
-	})
+	if supportsAutoUpdater() {
+		a.updater.timer = time.AfterFunc(5*time.Second, func() {
+			if a.panel != nil {
+				a.panel.Update(func() { a.checkForUpdates(false) })
+			}
+		})
+	}
 
 	if !mygo.App.WasOpenedAtLogin() {
 		a.showPanel()

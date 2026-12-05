@@ -18,6 +18,13 @@ func defaultThemeFontForOS(goos string) string {
 	return ""
 }
 
+func defaultTerminalFontForOS(goos string) string {
+	if goos == "darwin" {
+		return "Menlo"
+	}
+	return "Consolas"
+}
+
 type palette struct {
 	bg             string
 	surface        string
@@ -396,7 +403,7 @@ var All = []Preset{
 		withHoverLift(snappyMotion, 0),
 		Effects{Scanlines: true},
 		0,
-		"Consolas",
+		defaultTerminalFontForOS(runtime.GOOS),
 		func(m locales.Messages) string { return m.ThemeTerminal() },
 		"terminal phosphor matrix green 终端 終端 极客",
 	),
