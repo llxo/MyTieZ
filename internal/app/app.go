@@ -91,6 +91,7 @@ type clipApp struct {
 	textEditor     textEditorState
 	widePreview    widePreviewState
 	stickers       stickerManagerState
+	lanSync        lanSyncState
 }
 
 type memTrimState struct {
@@ -468,6 +469,7 @@ func (a *clipApp) ready() {
 		a.syncEdgeDocking()
 	}
 	a.reload()
+	a.initLanSync()
 	if supportsAutoUpdater() {
 		a.updater.timer = time.AfterFunc(5*time.Second, func() {
 			if a.panel != nil {

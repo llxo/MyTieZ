@@ -792,6 +792,7 @@ func (a *clipApp) drainSaveQueue() {
 			id := savedID
 			panel.Update(func() {
 				a.onItemSaved(id)
+				a.pushItemToLanSync(id)
 				if !panel.IsVisible() {
 					if a.loaded.revision != 0 {
 						a.settleHiddenState()

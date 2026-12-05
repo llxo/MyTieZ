@@ -3763,3 +3763,131 @@ func SettingsGroupAbout() string { return In(i18n.Locale()).SettingsGroupAbout()
 func (msgs Messages) SettingsGroupAbout() string {
 	return Catalog.Format(msgs.locale, "settingsGroupAbout", nil)
 }
+
+// SettingsLanSync says "局域网同步（原型）"
+// in the language the app shows.
+func SettingsLanSync() string { return In(i18n.Locale()).SettingsLanSync() }
+
+// SettingsLanSync says "局域网同步（原型）"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSync() string {
+	return Catalog.Format(msgs.locale, "settingsLanSync", nil)
+}
+
+// SettingsLanSyncDesc says "在同网段设备间实时同步文本、富文本与图片（暂未加密）"
+// in the language the app shows.
+func SettingsLanSyncDesc() string { return In(i18n.Locale()).SettingsLanSyncDesc() }
+
+// SettingsLanSyncDesc says "在同网段设备间实时同步文本、富文本与图片（暂未加密）"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncDesc() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncDesc", nil)
+}
+
+// SettingsLanSyncListen says "本机监听端口"
+// in the language the app shows.
+func SettingsLanSyncListen() string { return In(i18n.Locale()).SettingsLanSyncListen() }
+
+// SettingsLanSyncListen says "本机监听端口"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncListen() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncListen", nil)
+}
+
+// SettingsLanSyncLocalIPs says "本机局域网地址"
+// in the language the app shows.
+func SettingsLanSyncLocalIPs() string { return In(i18n.Locale()).SettingsLanSyncLocalIPs() }
+
+// SettingsLanSyncLocalIPs says "本机局域网地址"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncLocalIPs() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncLocalIPs", nil)
+}
+
+// SettingsLanSyncPeers says "对端设备地址"
+// in the language the app shows.
+func SettingsLanSyncPeers() string { return In(i18n.Locale()).SettingsLanSyncPeers() }
+
+// SettingsLanSyncPeers says "对端设备地址"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPeers() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPeers", nil)
+}
+
+// SettingsLanSyncPeersDesc says "填写对方 IP:端口，多个地址用逗号或换行分隔"
+// in the language the app shows.
+func SettingsLanSyncPeersDesc() string { return In(i18n.Locale()).SettingsLanSyncPeersDesc() }
+
+// SettingsLanSyncPeersDesc says "填写对方 IP:端口，多个地址用逗号或换行分隔"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPeersDesc() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPeersDesc", nil)
+}
+
+// SettingsLanSyncPeersPlaceholder says "例如 192.168.1.20:19847"
+// in the language the app shows.
+func SettingsLanSyncPeersPlaceholder() string {
+	return In(i18n.Locale()).SettingsLanSyncPeersPlaceholder()
+}
+
+// SettingsLanSyncPeersPlaceholder says "例如 192.168.1.20:19847"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPeersPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPeersPlaceholder", nil)
+}
+
+// SettingsLanSyncTestBtn says "测试连通"
+// in the language the app shows.
+func SettingsLanSyncTestBtn() string { return In(i18n.Locale()).SettingsLanSyncTestBtn() }
+
+// SettingsLanSyncTestBtn says "测试连通"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTestBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTestBtn", nil)
+}
+
+// SettingsLanSyncTestEmpty says "请先填写对端设备地址"
+// in the language the app shows.
+func SettingsLanSyncTestEmpty() string { return In(i18n.Locale()).SettingsLanSyncTestEmpty() }
+
+// SettingsLanSyncTestEmpty says "请先填写对端设备地址"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTestEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTestEmpty", nil)
+}
+
+// SettingsLanSyncTestOK says "连通成功：{peer}（{name}）"
+// in the language the app shows.
+func SettingsLanSyncTestOK(peer string, name string) string {
+	return In(i18n.Locale()).SettingsLanSyncTestOK(peer, name)
+}
+
+// SettingsLanSyncTestOK says "连通成功：{peer}（{name}）"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTestOK(peer string, name string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTestOK", map[string]any{"peer": peer, "name": name})
+}
+
+// SettingsLanSyncTestErr says "连接失败（{peer}）：{err}"
+// in the language the app shows.
+func SettingsLanSyncTestErr(peer string, err string) string {
+	return In(i18n.Locale()).SettingsLanSyncTestErr(peer, err)
+}
+
+// SettingsLanSyncTestErr says "连接失败（{peer}）：{err}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTestErr(peer string, err string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTestErr", map[string]any{"peer": peer, "err": err})
+}
+
+// SettingsLanSyncStartErr says "局域网同步启动失败：{err}"
+// in the language the app shows.
+func SettingsLanSyncStartErr(err string) string {
+	return In(i18n.Locale()).SettingsLanSyncStartErr(err)
+}
+
+// SettingsLanSyncStartErr says "局域网同步启动失败：{err}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncStartErr(err string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncStartErr", map[string]any{"err": err})
+}

@@ -338,6 +338,11 @@ func (a *clipApp) buildClipboardSettingsGroup(c *ui.Context, msgs locales.Messag
 					})
 				},
 			},
+			{
+				section:  msgs.SettingsLanSync(),
+				keywords: []string{msgs.SettingsLanSync(), msgs.SettingsLanSyncDesc(), msgs.SettingsLanSyncPeers(), "lan sync 局域网 同步"},
+				render:   func() { a.renderLanSyncSettings(c, msgs) },
+			},
 		},
 	}
 }

@@ -505,5 +505,34 @@
   "previewActionPasteSelection": "粘贴选中",
   "previewActionCopySelection": "复制选中",
   "previewEmptyHint": "悬停左侧记录查看预览",
-  "settingsGroupAbout": "重置与关于"
+  "settingsGroupAbout": "重置与关于",
+  "settingsLanSync": "局域网同步（原型）",
+  "settingsLanSyncDesc": "在同网段设备间实时同步文本、富文本与图片（暂未加密）",
+  "settingsLanSyncListen": "本机监听端口",
+  "settingsLanSyncLocalIPs": "本机局域网地址",
+  "settingsLanSyncPeers": "对端设备地址",
+  "settingsLanSyncPeersDesc": "填写对方 IP:端口，多个地址用逗号或换行分隔",
+  "settingsLanSyncPeersPlaceholder": "例如 192.168.1.20:19847",
+  "settingsLanSyncTestBtn": "测试连通",
+  "settingsLanSyncTestEmpty": "请先填写对端设备地址",
+  "settingsLanSyncTestOK": "连通成功：{peer}（{name}）",
+  "@settingsLanSyncTestOK": {
+    "placeholders": {
+      "peer": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "settingsLanSyncTestErr": "连接失败（{peer}）：{err}",
+  "@settingsLanSyncTestErr": {
+    "placeholders": {
+      "peer": { "type": "String" },
+      "err": { "type": "String" }
+    }
+  },
+  "settingsLanSyncStartErr": "局域网同步启动失败：{err}",
+  "@settingsLanSyncStartErr": {
+    "placeholders": {
+      "err": { "type": "String" }
+    }
+  }
 }

@@ -1,7 +1,9 @@
 package store
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"runtime"
 	"slices"
@@ -66,6 +68,10 @@ type Settings struct {
 	WindowWidth              int      `json:"window_width"`
 	WindowHeight             int      `json:"window_height"`
 	LastUpdateCheck          int64    `json:"last_update_check"`
+	LanSyncEnabled           bool     `json:"lan_sync_enabled"`
+	LanSyncDeviceID          string   `json:"lan_sync_device_id"`
+	LanSyncPort              int      `json:"lan_sync_port"`
+	LanSyncPeers             string   `json:"lan_sync_peers"`
 }
 
 func defaultHotkeyForOS(goos string) string {
@@ -138,7 +144,17 @@ func DefaultSettings() Settings {
 		ShowSourceIcon:      true,
 		WindowWidth:         defW,
 		WindowHeight:        defH,
+		LanSyncDeviceID:     newLanDeviceID(),
+		LanSyncPort:         19847,
 	}
+}
+
+func newLanDeviceID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return hex.EncodeToString(b[:])
+	}
+	return "mytiez-device"
 }
 
 func (s *Store) LoadSettings() (Settings, error) {
@@ -242,6 +258,13 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if cfg.WindowHeight < 300 {
 		cfg.WindowHeight = DefaultSettings().WindowHeight
 	}
+	if strings.TrimSpace(cfg.LanSyncDeviceID) == "" {
+		cfg.LanSyncDeviceID = newLanDeviceID()
+	}
+	if cfg.LanSyncPort <= 0 || cfg.LanSyncPort > 65535 {
+		cfg.LanSyncPort = 19847
+	}
+	cfg.LanSyncPeers = strings.TrimSpace(cfg.LanSyncPeers)
 	return cfg, nil
 }
 

@@ -381,5 +381,17 @@
   "previewActionPasteSelection": "貼上選取",
   "previewActionCopySelection": "複製選取",
   "previewEmptyHint": "懸停左側記錄檢視預覽",
-  "settingsGroupAbout": "重設與關於"
+  "settingsGroupAbout": "重設與關於",
+  "settingsLanSync": "區域網路同步（原型）",
+  "settingsLanSyncDesc": "在同網段裝置間即時同步文字、富文字與圖片（暫未加密）",
+  "settingsLanSyncListen": "本機監聽連接埠",
+  "settingsLanSyncLocalIPs": "本機區域網路位址",
+  "settingsLanSyncPeers": "對端裝置位址",
+  "settingsLanSyncPeersDesc": "填寫對方 IP:連接埠，多個位址以逗號或換行分隔",
+  "settingsLanSyncPeersPlaceholder": "例如 192.168.1.20:19847",
+  "settingsLanSyncTestBtn": "測試連線",
+  "settingsLanSyncTestEmpty": "請先填寫對端裝置位址",
+  "settingsLanSyncTestOK": "連線成功：{peer}（{name}）",
+  "settingsLanSyncTestErr": "連線失敗（{peer}）：{err}",
+  "settingsLanSyncStartErr": "區域網路同步啟動失敗：{err}"
 }
