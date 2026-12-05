@@ -319,8 +319,7 @@ func (a *clipApp) renderWidePreviewPane(c *ui.Context, items []store.ClipItem, p
 			if fullItem.Kind == store.KindImage && imgW > 0 && imgH > 0 {
 				metaText = fmt.Sprintf("%s  %d × %d", metaText, imgW, imgH)
 			}
-			metaEl := ui.Text(c, metaText).FontSize(12.5).FontWeight(500).TextColor(t.TextMuted).SingleLine().Grow(1)
-			a.attachTruncatedTooltip(c, metaEl, metaText)
+			ui.Text(c, metaText).FontSize(12.5).FontWeight(500).TextColor(t.TextMuted).SingleLine().Grow(1)
 
 			if ts := formatPreviewTimestamp(c.Locale(), fullItem.UpdatedAt); ts != "" {
 				ui.Text(c, ts).FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -483,10 +482,8 @@ func (a *clipApp) renderWidePreviewContent(c *ui.Context, item store.ClipItem, b
 						Radius(m.RadiusControl).Background(t.Surface).Border(1, t.Border).Children(func() {
 						ui.Icon(c, iconFile).FontSize(16).TextColor(t.TextMuted)
 						ui.Column(c).Grow(1).Gap(2).Children(func() {
-							nameEl := ui.Text(c, base).FontSize(13.5).FontWeight(500).TextColor(t.Text).SingleLine()
-							a.attachTruncatedTooltip(c, nameEl, base)
-							dirEl := ui.Text(c, dir).FontSize(12).TextColor(t.TextMuted).SingleLine()
-							a.attachTruncatedTooltip(c, dirEl, dir)
+							ui.Text(c, base).FontSize(13.5).FontWeight(500).TextColor(t.Text).SingleLine()
+							ui.Text(c, dir).FontSize(12).TextColor(t.TextMuted).SingleLine()
 						})
 					})
 				}

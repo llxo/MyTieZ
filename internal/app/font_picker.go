@@ -208,7 +208,6 @@ func (a *clipApp) renderFontPickerSection(c *ui.Context, msgs locales.Messages) 
 					}
 					ui.Icon(c, iconChevronDown).FontSize(14).TextColor(t.TextMuted).Shrink(0).Rotate(rot)
 				})
-			a.attachTruncatedTooltip(c, trig, displayLabel)
 		})
 
 		if !a.expanded.fontPicker {
@@ -401,5 +400,4 @@ func (a *clipApp) renderFontOptionRow(c *ui.Context, family, label string, mono,
 				}
 			})
 		})
-	a.attachTruncatedTooltip(c, btn, label)
 }

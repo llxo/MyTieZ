@@ -1105,8 +1105,6 @@ func (a *clipApp) renderOpenAppRow(c *ui.Context, title string, target *string) 
 			appText := ui.Text(c, displayName).MaxWidth(120).FontSize(12).TextColor(t.TextMuted).SingleLine()
 			if current != "" {
 				a.attachTooltip(c, appText, current)
-			} else {
-				a.attachTruncatedTooltip(c, appText, displayName)
 			}
 			if current != "" {
 				a.renderSettingIconBtn(c, iconRotateCcw, msgs.OpenAppResetA11y(title), msgs.OpenAppResetBtn(), func() {

@@ -424,8 +424,7 @@ func (a *clipApp) renderSettingsNavItem(c *ui.Context, key, label string, icon *
 		Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Icon(c, icon).FontSize(16).TextColor(iconColor)
-				lbl := ui.Text(c, label).FontSize(13.5).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1)
-				a.attachTruncatedTooltip(c, lbl, label)
+				ui.Text(c, label).FontSize(13.5).FontWeight(weight).TextColor(textColor).SingleLine().Grow(1)
 			})
 		})
 }

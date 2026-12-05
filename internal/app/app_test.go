@@ -1054,8 +1054,8 @@ func TestTruncatedTagChipTooltip(t *testing.T) {
 			countLong++
 		}
 	}
-	if countLong != 2 {
-		t.Fatalf("expected tooltip with full tag name %q when truncated chip is hovered (want 2 occurrences, got %d in %q)", longTag, countLong, tt.Texts())
+	if countLong != 1 {
+		t.Fatalf("expected no tooltip for truncated chip (want 1 occurrence, got %d in %q)", countLong, tt.Texts())
 	}
 
 	// Move away and hover the short tag chip; no duplicate tooltip should appear.

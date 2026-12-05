@@ -146,8 +146,6 @@ func (a *clipApp) renderAppCopyRuleCard(c *ui.Context, msgs locales.Messages, id
 					TextColor(t.Text).SingleLine()
 				if r.AppPath != "" {
 					a.attachTooltip(c, nameText, r.AppPath)
-				} else {
-					a.attachTruncatedTooltip(c, nameText, displayName)
 				}
 
 				// 动作切换：不记录 / 清洗文本

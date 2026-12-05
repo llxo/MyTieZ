@@ -596,8 +596,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 				if sourceName == "" {
 					sourceName = "Unknown"
 				}
-				srcText := ui.Text(c, sourceName).FontSize(11.5).FontWeight(700).TextColor(t.TextMuted).SingleLine()
-				a.attachTruncatedTooltip(c, srcText, sourceName)
+				ui.Text(c, sourceName).FontSize(11.5).FontWeight(700).TextColor(t.TextMuted).SingleLine()
 
 				ui.Box(c).Grow(1)
 
@@ -1071,10 +1070,8 @@ func (a *clipApp) renderFilesPreview(c *ui.Context, item store.ClipItem) {
 			base := filepath.Base(p)
 			dir := filepath.Dir(p)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				nameEl := ui.Text(c, base).FontSize(14.5).TextColor(t.Text).SingleLine()
-				a.attachTruncatedTooltip(c, nameEl, base)
-				dirEl := ui.Text(c, dir).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
-				a.attachTruncatedTooltip(c, dirEl, dir)
+				ui.Text(c, base).FontSize(14.5).TextColor(t.Text).SingleLine()
+				ui.Text(c, dir).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
 			})
 		}
 		if len(item.Files) > maxShow {
