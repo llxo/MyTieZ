@@ -993,10 +993,6 @@ func (a *clipApp) renderSensitiveImageMask(c *ui.Context, t *ui.Theme, msgs loca
 	})
 }
 
-func (a *clipApp) cardContentWidth() float32 {
-	return a.cardContentWidthFor(a.panelWidth())
-}
-
 func (a *clipApp) cardContentWidthFor(paneWidth float32) float32 {
 	if paneWidth <= 0 {
 		paneWidth = a.panelWidth()

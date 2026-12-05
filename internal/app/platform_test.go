@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"mytiez/internal/store"
+	"mytiez/internal/sys"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo/ui"
@@ -34,7 +35,7 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	}
 
 	shortcuts := defaultGlobalShortcutsForOS("darwin")
-	if len(shortcuts) == 0 || shortcuts[0] != "Cmd+Shift+V" {
+	if !slices.Equal(shortcuts, []string{"Cmd+Shift+V", "Ctrl+Shift+V", "Alt+Shift+V"}) {
 		t.Fatalf("unexpected darwin default shortcuts: %v", shortcuts)
 	}
 
@@ -46,8 +47,12 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	}
 
 	cmd, args := buildLaunchCommand("darwin", "/Applications/TextEdit.app", "/tmp/note.txt", true)
-	if cmd != "open" || !slices.Equal(args, []string{"-a", "/Applications/TextEdit.app", "/tmp/note.txt"}) {
+	if cmd != "open" || !slices.Equal(args, []string{"-a", "/Applications/TextEdit.app", "--", "/tmp/note.txt"}) {
 		t.Fatalf("darwin launch command = (%q, %v)", cmd, args)
+	}
+
+	if defPath, filters := appPickerDialogConfig(); defPath != "/Applications" || len(filters) != 1 || !slices.Equal(filters[0].Extensions, []string{"app"}) {
+		t.Fatalf("unexpected darwin appPickerDialogConfig: path=%q filters=%+v", defPath, filters)
 	}
 
 	msgs := locales.In("zh-Hans")
@@ -383,7 +388,10 @@ func TestDarwinFontPickerAliasesSearchAndOrdering(t *testing.T) {
 		t.Fatalf("expected empty font state for 'microsoft' on darwin, texts=%q", tt.Texts())
 	}
 
-	// 5. English locale shows raw family names while preserving bilingual search.
+	// 5. English locale (both "en" and "en-US") shows raw family names while preserving bilingual search.
+	if got := a.fontDisplayLabel("en-US", "PingFang SC"); got != "PingFang SC" {
+		t.Fatalf("expected raw family name on en-US locale, got %q", got)
+	}
 	tt.SetLocale("en")
 	a.fontPicker.query = "冬青"
 	tt.Frame()
@@ -392,5 +400,23 @@ func TestDarwinFontPickerAliasesSearchAndOrdering(t *testing.T) {
 	}
 	if locCalls != 1 {
 		t.Fatalf("expected no repeated localized font queries across frames, got %d", locCalls)
+	}
+}
+
+func TestPastePermissionPrecheckShowsToastWithoutHiding(t *testing.T) {
+	withCurrentOS(t, "darwin")
+	prevReady := appIsReadyFn
+	prevPerm := ensurePastePermissionFn
+	appIsReadyFn = func() bool { return true }
+	ensurePastePermissionFn = func() error { return sys.ErrAccessibilityPermission }
+	t.Cleanup(func() {
+		appIsReadyFn = prevReady
+		ensurePastePermissionFn = prevPerm
+	})
+
+	_, a := newTestAppWithStore(t)
+	a.pasteItemWithOptions(store.ClipItem{Kind: store.KindText, Text: "hello"}, pasteOptions{})
+	if a.pendingToast != locales.StatusAccessibilityRequired() {
+		t.Fatalf("expected accessibility toast %q, got %q", locales.StatusAccessibilityRequired(), a.pendingToast)
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var ensurePastePermissionFn = sys.EnsurePastePermission
+
 type loadedHistoryState struct {
 	revision    uint64
 	tagRevision uint64
@@ -356,7 +358,10 @@ func (a *clipApp) resetSettings() {
 		a.applyWinVOverride()
 	}
 	if a.panel != nil {
-		aw, ah := adaptivePanelSize(a.settings.WindowWidth, a.settings.WindowHeight, panelDisplay(a.panel).WorkArea)
+		workArea := panelDisplay(a.panel).WorkArea
+		a.refreshAutoUIScaleForWorkArea(workArea)
+		aw, ah := a.targetPanelSize(workArea)
+		a.recordAdaptivePanelSize(aw, ah)
 		a.panel.SetSize(aw, ah)
 	}
 	a.syncGlobalPlainPasteHotkey()
@@ -483,16 +488,22 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 		a.setStatus(locales.StatusCopied())
 		return
 	}
+	if appIsReadyFn() && !opts.fromBackground {
+		if err := ensurePastePermissionFn(); errors.Is(err, sys.ErrAccessibilityPermission) {
+			a.setStatus(locales.StatusAccessibilityRequired())
+			return
+		}
+	}
 	wasNoActivate := a.noActivate.active
 	restoreFocus := !opts.fromBackground && a.winPinned && !wasNoActivate
 	if !opts.fromBackground {
 		if a.panel != nil && !a.winPinned {
 			a.hidePanel()
-		} else if a.winPinned && a.settings.NoFocusMode && !wasNoActivate {
+		} else if a.winPinned && supportsNoFocusMode() && a.settings.NoFocusMode && !wasNoActivate {
 			a.setPanelNoActivate(true)
 		}
 	}
-	if mygo.App.IsReady() {
+	if appIsReadyFn() {
 		method := a.settings.PasteMethod
 		text := item.Text
 		isTextKind := item.Kind == store.KindText || item.Kind == store.KindRichText || item.Kind == store.KindURL || item.Kind == store.KindCode
@@ -521,7 +532,9 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 				log.Printf("send paste: %v", err)
 				if errors.Is(err, sys.ErrAccessibilityPermission) && a.panel != nil {
 					a.panel.Update(func() {
-						a.setStatus(locales.StatusAccessibilityRequired())
+						if a.panel != nil && a.panel.IsVisible() {
+							a.setStatus(locales.StatusAccessibilityRequired())
+						}
 					})
 				}
 			}

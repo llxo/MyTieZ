@@ -48,6 +48,27 @@ func TestMatchAppCopyRule(t *testing.T) {
 			sourcePath: "",
 			want:       false,
 		},
+		{
+			name:       "localized macOS app name still matches English bundle rule",
+			rule:       AppCopyRule{Enabled: true, AppName: "Passwords", Action: AppCopyActionIgnore},
+			sourceApp:  "密码",
+			sourcePath: "/System/Applications/Passwords.app",
+			want:       true,
+		},
+		{
+			name:       "localized macOS app name matches localized rule",
+			rule:       AppCopyRule{Enabled: true, AppName: "密码", Action: AppCopyActionIgnore},
+			sourceApp:  "密码",
+			sourcePath: "/System/Applications/Passwords.app",
+			want:       true,
+		},
+		{
+			name:       "unrelated localized macOS app does not match",
+			rule:       AppCopyRule{Enabled: true, AppName: "Passwords", Action: AppCopyActionIgnore},
+			sourceApp:  "备忘录",
+			sourcePath: "/System/Applications/Notes.app",
+			want:       false,
+		},
 	}
 
 	for _, tc := range cases {

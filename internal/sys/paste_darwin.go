@@ -22,15 +22,16 @@ var axPrompted atomic.Bool
 // CancelGameModePaste is a no-op on macOS.
 func CancelGameModePaste() {}
 
-// SendPasteWith posts a synthetic Cmd+V keystroke via CoreGraphics on macOS.
-func SendPasteWith(method, text string, isTextKind bool) error {
+// EnsurePastePermission checks macOS Accessibility permission required to post
+// synthetic keyboard events, prompting the system dialog at most once per
+// process when not yet trusted.
+func EnsurePastePermission() error {
 	if err := ensureDarwinLibs(); err != nil {
 		return err
 	}
-	if axIsProcessTrusted == nil || cgEventSourceCreate == nil || cgEventCreateKeyboardEvent == nil || cgEventSetFlags == nil || cgEventPost == nil || cfRelease == nil {
-		return errors.New("macOS CoreGraphics/ApplicationServices symbols unavailable")
+	if axIsProcessTrusted == nil {
+		return errors.New("macOS ApplicationServices symbols unavailable")
 	}
-
 	if !axIsProcessTrusted() {
 		if axPrompted.CompareAndSwap(false, true) && axIsProcessTrustedWithOptions != nil {
 			withAutoreleasePool(func() {
@@ -50,6 +51,17 @@ func SendPasteWith(method, text string, isTextKind bool) error {
 			})
 		}
 		return ErrAccessibilityPermission
+	}
+	return nil
+}
+
+// SendPasteWith posts a synthetic Cmd+V keystroke via CoreGraphics on macOS.
+func SendPasteWith(method, text string, isTextKind bool) error {
+	if err := EnsurePastePermission(); err != nil {
+		return err
+	}
+	if cgEventSourceCreate == nil || cgEventCreateKeyboardEvent == nil || cgEventSetFlags == nil || cgEventPost == nil || cfRelease == nil {
+		return errors.New("macOS CoreGraphics symbols unavailable")
 	}
 
 	src := cgEventSourceCreate(kCGEventSourceStateHIDSystemState)

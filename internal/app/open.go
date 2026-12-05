@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"mytiez/internal/store"
@@ -312,7 +311,7 @@ func launchTarget(appPath, target string) error {
 
 func buildLaunchCommand(goos, appPath, target string, isDir bool) (string, []string) {
 	if goos == "darwin" && (isDir || strings.HasSuffix(strings.ToLower(appPath), ".app")) {
-		return "open", []string{"-a", appPath, target}
+		return "open", []string{"-a", appPath, "--", target}
 	}
 	return appPath, []string{target}
 }
@@ -322,8 +321,13 @@ func launchWithApp(appPath, target string) error {
 	if err != nil {
 		return fmt.Errorf("%s", locales.ErrAppNotFound(filepath.Base(appPath)))
 	}
-	cmdName, cmdArgs := buildLaunchCommand(runtime.GOOS, appPath, target, fi.IsDir())
-	return exec.Command(cmdName, cmdArgs...).Start()
+	cmdName, cmdArgs := buildLaunchCommand(currentOS, appPath, target, fi.IsDir())
+	cmd := exec.Command(cmdName, cmdArgs...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 func openAppDisplayName(msgs locales.Messages, path string) string {
@@ -340,19 +344,22 @@ func openAppDisplayName(msgs locales.Messages, path string) string {
 	return base
 }
 
+func appPickerDialogConfig() (defaultPath string, filters []mygo.FileFilter) {
+	switch currentOS {
+	case "windows":
+		return "", []mygo.FileFilter{{Name: locales.OpenAppFilterExe(), Extensions: []string{"exe"}}}
+	case "darwin":
+		return "/Applications", []mygo.FileFilter{{Name: locales.OpenAppFilterExe(), Extensions: []string{"app"}}}
+	default:
+		return "", nil
+	}
+}
+
 func (a *clipApp) pickOpenApp(title string, dst *string) {
 	if dst == nil {
 		return
 	}
-	var filters []mygo.FileFilter
-	var defaultPath string
-	switch runtime.GOOS {
-	case "windows":
-		filters = []mygo.FileFilter{{Name: locales.OpenAppFilterExe(), Extensions: []string{"exe"}}}
-	case "darwin":
-		filters = []mygo.FileFilter{{Name: locales.OpenAppFilterExe(), Extensions: []string{"app"}}}
-		defaultPath = "/Applications"
-	}
+	defaultPath, filters := appPickerDialogConfig()
 	a.pickingApp = true
 	defer func() {
 		a.pickingApp = false

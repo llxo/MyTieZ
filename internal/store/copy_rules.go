@@ -94,7 +94,9 @@ func NormalizeAppCopyRules(rules []AppCopyRule) []AppCopyRule {
 // MatchAppCopyRule reports whether a clipboard source matches an enabled rule.
 // When rule.AppPath is set and sourcePath is available, normalized full paths
 // must match; otherwise comparison falls back to case-insensitive executable
-// names (matching both with and without ".exe").
+// or bundle names (matching both with and without ".exe"/".app", and checking
+// both sourceApp and filepath.Base(sourcePath) so localized macOS display names
+// still match English .app rules).
 func MatchAppCopyRule(rule AppCopyRule, sourceApp, sourcePath string) bool {
 	if !rule.Enabled {
 		return false
@@ -109,14 +111,18 @@ func MatchAppCopyRule(rule AppCopyRule, sourceApp, sourcePath string) bool {
 	if ruleName == "" && rulePath != "" {
 		ruleName = normalizeAppName(filepath.Base(rule.AppPath))
 	}
-	srcName := normalizeAppName(sourceApp)
-	if srcName == "" && srcPath != "" {
-		srcName = normalizeAppName(filepath.Base(sourcePath))
-	}
-	if ruleName == "" || srcName == "" || srcName == "unknown" {
+	if ruleName == "" {
 		return false
 	}
-	return ruleName == srcName
+	if srcName := normalizeAppName(sourceApp); srcName != "" && srcName != "unknown" && ruleName == srcName {
+		return true
+	}
+	if srcPath != "" {
+		if baseName := normalizeAppName(filepath.Base(sourcePath)); baseName != "" && baseName != "unknown" && ruleName == baseName {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeRulePath(p string) string {

@@ -56,17 +56,13 @@ func (a *clipApp) showPanelWithFocus(focus bool) {
 		a.filterIdx = 0
 		cursor := mygo.Screen.CursorScreenPoint()
 		d := mygo.Screen.DisplayNearestPoint(cursor)
-		w, h := a.panel.Size()
-		if w <= 0 {
-			w = max(minPanelWidth, a.settings.WindowWidth)
-		}
-		if h <= 0 {
-			h = max(minPanelHeight, a.settings.WindowHeight)
-		}
-		if aw, ah := adaptivePanelSize(w, h, d.WorkArea); aw != w || ah != h {
-			w, h = aw, ah
+		a.refreshAutoUIScaleForWorkArea(d.WorkArea)
+		w, h := a.targetPanelSize(d.WorkArea)
+		curW, curH := a.panel.Size()
+		if curW != w || curH != h {
 			a.panel.SetSize(w, h)
 		}
+		a.recordAdaptivePanelSize(w, h)
 		var x, y int
 		if a.settings.FollowMouse {
 			x, y = followMouseTarget(a.settings.FollowMouseAnchor, cursor, w, h, d.WorkArea)
@@ -120,6 +116,7 @@ func (a *clipApp) hidePanel() {
 	a.edgeDock.pos = dockNone
 	a.noActivate.routedSearch = false
 	a.revealedSensitive = nil
+	a.uiScale.dragging = false
 	a.confirm.closeAll()
 	a.closeTextEditor()
 	if a.panel != nil {
@@ -178,6 +175,22 @@ func followMouseTarget(anchor string, cursor mygo.Point, w, h int, workArea mygo
 	default:
 		return clamp(cursor.X, minX, maxX, workArea.X), flip(cursor.Y, cursor.Y-h, minY, maxY, workArea.Y)
 	}
+}
+
+type panelSizeState struct {
+	adaptiveW int
+	adaptiveH int
+}
+
+func (a *clipApp) targetPanelSize(workArea mygo.Rectangle) (int, int) {
+	w := max(minPanelWidth, a.settings.WindowWidth)
+	h := max(minPanelHeight, a.settings.WindowHeight)
+	return adaptivePanelSize(w, h, workArea)
+}
+
+func (a *clipApp) recordAdaptivePanelSize(w, h int) {
+	a.panelSize.adaptiveW = w
+	a.panelSize.adaptiveH = h
 }
 
 func panelDisplay(w *mygo.Window) mygo.Display {

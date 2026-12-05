@@ -51,7 +51,7 @@ func hotkeyNeedModMessage() string {
 
 func defaultGlobalShortcutsForOS(goos string) []string {
 	if goos == "darwin" {
-		return []string{"Cmd+Shift+V", "Alt+Shift+V", "Ctrl+Shift+V"}
+		return []string{"Cmd+Shift+V", "Ctrl+Shift+V", "Alt+Shift+V"}
 	}
 	return []string{"Alt+V", "Ctrl+Shift+V", "Alt+Shift+V"}
 }

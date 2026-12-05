@@ -1078,6 +1078,9 @@ func TestUIScaleSettingAndZoom(t *testing.T) {
 	if !a.uiScale.dragging {
 		t.Fatalf("expected dragging=true while pointer is held on slider")
 	}
+	if tt.HasText("自动 ·") {
+		t.Fatalf("did not expect auto badge prefix while actively dragging slider, texts=%q", tt.Texts())
+	}
 	if gotZoom != 1.0 {
 		t.Fatalf("expected zoom to stay 1.0 mid-drag to prevent jitter, got %v", gotZoom)
 	}
@@ -1094,6 +1097,14 @@ func TestUIScaleSettingAndZoom(t *testing.T) {
 	}
 	if gotZoom != a.settings.UIScale || gotContentW <= float32(panelWidth) {
 		t.Fatalf("expected zoom=%v and zoomed contentW > %d, got zoom=%v contentW=%v", a.settings.UIScale, panelWidth, gotZoom, gotContentW)
+	}
+
+	// 拖拽中隐藏面板必须清除 dragging，避免下次显示时误提交草稿
+	a.uiScale.dragging = true
+	a.uiScale.draft = 125
+	a.hidePanel()
+	if a.uiScale.dragging {
+		t.Fatalf("expected hidePanel to clear uiScale.dragging")
 	}
 
 	// 点击 100% 与 自动 按钮可准确切回

@@ -69,6 +69,7 @@ type clipApp struct {
 	winPinned             bool
 	noActivate            noActivateState
 	edgeDock              edgeDockState
+	panelSize             panelSizeState
 	lastShowAt            time.Time
 	lastOutsideHide       time.Time
 	pickingApp            bool
@@ -388,9 +389,18 @@ func (a *clipApp) saveWindowSize() {
 		return
 	}
 	w, h := a.panel.Size()
+	a.savePanelSize(w, h)
+}
+
+func (a *clipApp) savePanelSize(w, h int) {
 	if w < minPanelWidth || h < minPanelHeight {
 		return
 	}
+	if w == a.panelSize.adaptiveW && h == a.panelSize.adaptiveH {
+		return
+	}
+	a.panelSize.adaptiveW = 0
+	a.panelSize.adaptiveH = 0
 	if a.settings.WindowWidth == w && a.settings.WindowHeight == h {
 		return
 	}
@@ -402,7 +412,9 @@ func (a *clipApp) saveWindowSize() {
 func (a *clipApp) ready() {
 	a.applyColorMode()
 	d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
-	winW, winH := adaptivePanelSize(a.settings.WindowWidth, a.settings.WindowHeight, d.WorkArea)
+	winW, winH := a.targetPanelSize(d.WorkArea)
+	a.recordAdaptivePanelSize(winW, winH)
+	a.refreshAutoUIScaleForWorkArea(d.WorkArea)
 
 	a.panel = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "MyTieZ",
@@ -432,6 +444,12 @@ func (a *clipApp) ready() {
 				a.panel.Update(a.saveWindowSize)
 			}
 		})
+	})
+	a.panel.OnMove(a.refreshAutoUIScale)
+	a.uiScale.stopDisplays = mygo.Screen.OnDisplaysChanged(func() {
+		if a.panel != nil {
+			a.panel.Update(a.refreshAutoUIScale)
+		}
 	})
 	a.panel.OnClose(func(e *mygo.CloseEvent) {
 		a.cancelHotkeyRecording()

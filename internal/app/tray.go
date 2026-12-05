@@ -170,6 +170,10 @@ func (a *clipApp) setupAppLifecycle() {
 		if a.stopWatch != nil {
 			a.stopWatch()
 		}
+		if a.uiScale.stopDisplays != nil {
+			a.uiScale.stopDisplays()
+			a.uiScale.stopDisplays = nil
+		}
 		if a.stopTrack != nil {
 			a.stopTrack()
 			a.stopTrack = nil

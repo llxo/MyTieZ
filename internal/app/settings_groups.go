@@ -804,8 +804,10 @@ func (a *clipApp) setTheme(id string) {
 }
 
 type uiScaleSliderState struct {
-	dragging bool
-	draft    float64
+	dragging     bool
+	draft        float64
+	autoScale    float32
+	stopDisplays func()
 }
 
 func (a *clipApp) setUIScale(scale float32) {
@@ -832,7 +834,7 @@ func (a *clipApp) renderUIScaleSection(c *ui.Context, msgs locales.Messages) {
 	}
 	pct := int(math.Round(a.uiScale.draft))
 	badgeText := fmt.Sprintf("%d%%", pct)
-	if isAuto {
+	if isAuto && !a.uiScale.dragging {
 		badgeText = fmt.Sprintf("%s · %d%%", msgs.SettingsUIScaleAuto(), pct)
 	}
 

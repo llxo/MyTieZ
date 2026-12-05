@@ -36,6 +36,10 @@ const (
 	vkRWin              = 0x5C
 )
 
+// EnsurePastePermission always succeeds on Windows where SendInput does not
+// require a separate Accessibility permission grant.
+func EnsurePastePermission() error { return nil }
+
 type keyboardInput struct {
 	wVk         uint16
 	wScan       uint16

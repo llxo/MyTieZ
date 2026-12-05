@@ -378,6 +378,39 @@ func TestAdaptivePanelSizeAndAutoUIScale(t *testing.T) {
 	if cw != 784 || ch != 576 {
 		t.Fatalf("expected clamped oversized window (784, 576), got (%d, %d)", cw, ch)
 	}
+
+	// 自动适配收敛的临时尺寸不应覆盖用户/默认持久化尺寸，切回大屏可恢复，手动调整才持久化
+	st, a := newTestAppWithStore(t)
+	a.settings.WindowWidth = panelWidth
+	a.settings.WindowHeight = panelHeight
+	w1, h1 := a.targetPanelSize(fhdArea)
+	a.recordAdaptivePanelSize(w1, h1)
+	a.savePanelSize(w1, h1)
+	if a.settings.WindowWidth != panelWidth || a.settings.WindowHeight != panelHeight {
+		t.Fatalf("expected adaptive size %dx%d not to overwrite settings, got %dx%d", w1, h1, a.settings.WindowWidth, a.settings.WindowHeight)
+	}
+	if w2, h2 := a.targetPanelSize(compactArea); w2 != panelWidth || h2 != 312 {
+		t.Fatalf("expected compact screen to still clamp default height to 312, got %dx%d", w2, h2)
+	}
+	if w3, h3 := a.targetPanelSize(qhdArea); w3 != panelWidth || h3 != panelHeight {
+		t.Fatalf("expected QHD screen to restore default %dx%d, got %dx%d", panelWidth, panelHeight, w3, h3)
+	}
+	a.savePanelSize(520, 600)
+	if loaded, err := st.LoadSettings(); err != nil || loaded.WindowWidth != 520 || loaded.WindowHeight != 600 {
+		t.Fatalf("expected manual resize 520x600 persisted, got %dx%d err=%v", loaded.WindowWidth, loaded.WindowHeight, err)
+	}
+
+	// 自动缩放缓存随屏幕工作区刷新，避免每帧重复查询
+	withCurrentOS(t, "windows")
+	a.settings.UIScale = 0
+	a.refreshAutoUIScaleForWorkArea(compactArea)
+	if got := a.effectiveUIScale(nil); got != 0.90 {
+		t.Fatalf("expected cached auto scale 0.90 for compact screen, got %v", got)
+	}
+	a.refreshAutoUIScaleForWorkArea(fhdArea)
+	if got := a.effectiveUIScale(nil); got != 1.0 {
+		t.Fatalf("expected cached auto scale 1.0 for FHD screen, got %v", got)
+	}
 }
 
 func TestI18nLocales(t *testing.T) {
@@ -752,7 +785,7 @@ func TestEdgeDockingAndImageGeometry(t *testing.T) {
 	wideBmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1200, 200)))
 	for _, winW := range []int{minPanelWidth, panelWidth, 520} {
 		a.settings.WindowWidth = winW
-		maxW := a.cardContentWidth()
+		maxW := a.cardContentWidthFor(a.panelWidth())
 		w, h := fitImageSize(wideBmp, maxW, 100)
 		if w > maxW || h <= 0 || h > 100 {
 			t.Fatalf("winW=%d: unexpected fitted size (%.1f, %.1f) for maxW=%.1f", winW, w, h, maxW)

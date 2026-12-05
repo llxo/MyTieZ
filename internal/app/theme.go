@@ -1,8 +1,6 @@
 package app
 
 import (
-	"runtime"
-
 	"mytiez/internal/theme"
 
 	"github.com/egoist/mygo"
@@ -114,12 +112,34 @@ func autoUIScaleForWorkArea(goos string, workArea mygo.Rectangle) float32 {
 	return 1.0
 }
 
+func (a *clipApp) refreshAutoUIScaleForWorkArea(workArea mygo.Rectangle) {
+	next := autoUIScaleForWorkArea(currentOS, workArea)
+	if a.uiScale.autoScale == next {
+		return
+	}
+	a.uiScale.autoScale = next
+	if a.panel != nil && a.settings.UIScale <= 0 {
+		a.panel.Invalidate()
+	}
+}
+
+func (a *clipApp) refreshAutoUIScale() {
+	if a.panel == nil || !mygo.App.IsReady() {
+		return
+	}
+	a.refreshAutoUIScaleForWorkArea(panelDisplay(a.panel).WorkArea)
+}
+
 func (a *clipApp) effectiveUIScale(c *ui.Context) float32 {
 	if a.settings.UIScale > 0 {
 		return max(0.70, min(a.settings.UIScale, 1.30))
 	}
+	if a.uiScale.autoScale > 0 {
+		return a.uiScale.autoScale
+	}
 	if a.panel != nil && mygo.App.IsReady() {
-		return autoUIScaleForWorkArea(runtime.GOOS, panelDisplay(a.panel).WorkArea)
+		a.uiScale.autoScale = autoUIScaleForWorkArea(currentOS, panelDisplay(a.panel).WorkArea)
+		return a.uiScale.autoScale
 	}
 	return 1.0
 }

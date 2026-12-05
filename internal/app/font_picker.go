@@ -341,8 +341,13 @@ func defaultFontSearchAliases(msgs locales.Messages) string {
 	return ""
 }
 
+func isEnglishLocale(locale string) bool {
+	l := strings.ToLower(strings.TrimSpace(locale))
+	return l == "en" || strings.HasPrefix(l, "en-") || strings.HasPrefix(l, "en_")
+}
+
 func (a *clipApp) fontDisplayLabel(locale, family string) string {
-	if !isDarwin() || family == "" || locale == "en" {
+	if !isDarwin() || family == "" || isEnglishLocale(locale) {
 		return family
 	}
 	alias := a.localizedFontAlias(family)

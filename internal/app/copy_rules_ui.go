@@ -336,15 +336,13 @@ func (a *clipApp) pickAppCopyRuleExe() {
 	if a.pickingApp {
 		return
 	}
-	var filters []mygo.FileFilter
-	if currentOS == "windows" {
-		filters = []mygo.FileFilter{{Name: locales.OpenAppFilterExe(), Extensions: []string{"exe"}}}
-	}
+	defaultPath, filters := appPickerDialogConfig()
 	panel := a.panel
 	opts := mygo.OpenDialogOptions{
-		Parent:  panel,
-		Title:   locales.SettingsCopyAppPickTitle(),
-		Filters: filters,
+		Parent:      panel,
+		Title:       locales.SettingsCopyAppPickTitle(),
+		DefaultPath: defaultPath,
+		Filters:     filters,
 	}
 	a.pickingApp = true
 

@@ -4,6 +4,8 @@ package sys
 
 func CancelGameModePaste() {}
 
+func EnsurePastePermission() error { return nil }
+
 func SendPasteWith(method, text string, isTextKind bool) error {
 	return nil
 }
