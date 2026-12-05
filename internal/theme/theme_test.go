@@ -50,6 +50,18 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 		if p.Scrollbar.ThumbWidth <= 0 || p.Scrollbar.TrackWidth < p.Scrollbar.ThumbWidth || p.Scrollbar.MinLength <= 0 {
 			t.Fatalf("preset %q has invalid scrollbar style: %+v", p.ID, p.Scrollbar)
 		}
+		if p.Switch.Width <= p.Switch.Height || p.Switch.Height <= 0 || p.Switch.KnobInset <= 0 || p.Switch.TrackRadiusFor() <= 0 {
+			t.Fatalf("preset %q has invalid switch style: %+v", p.ID, p.Switch)
+		}
+		if d := p.Switch.Height - 2*p.Switch.KnobInset; d <= 0 || p.Switch.KnobRadiusFor(d) <= 0 {
+			t.Fatalf("preset %q has invalid switch knob geometry: %+v", p.ID, p.Switch)
+		}
+		if p.ScrollTop.Size <= 0 || p.ScrollTop.IconSize <= 0 || p.ScrollTop.RadiusFor() <= 0 || p.ScrollTop.BorderWidth < 0 {
+			t.Fatalf("preset %q has invalid scroll-top style: %+v", p.ID, p.ScrollTop)
+		}
+		if p.OrderBadge.Size <= 0 || p.OrderBadge.FontSize <= 0 || p.OrderBadge.RadiusFor() <= 0 || p.OrderBadge.BorderWidth < 0 {
+			t.Fatalf("preset %q has invalid order-badge style: %+v", p.ID, p.OrderBadge)
+		}
 		if p.Light.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Light) || p.Dark.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Dark) {
 			t.Fatalf("preset %q light/dark ui.Theme ScrollbarStyle out of sync with preset.Scrollbar", p.ID)
 		}
@@ -313,5 +325,44 @@ func TestEffectsPaintGroundAndOverlayRenderCleanly(t *testing.T) {
 			}, 400, 660)
 			tt.Frame()
 		}
+	}
+}
+
+func TestControlTokenStyles(t *testing.T) {
+	def := ByID("default")
+	term := ByID("terminal")
+	mono := ByID("mono")
+
+	if def.Switch.TrackRadiusFor() != def.Switch.Height/2 {
+		t.Fatalf("expected default switch pill radius %v, got %v", def.Switch.Height/2, def.Switch.TrackRadiusFor())
+	}
+	if term.Switch.Pill || term.Switch.TrackRadiusFor() != term.Switch.Radius {
+		t.Fatalf("expected terminal switch non-pill radius %v, got pill=%v r=%v", term.Switch.Radius, term.Switch.Pill, term.Switch.TrackRadiusFor())
+	}
+	if mono.Switch.KnobColor(mono.Dark, 1) != mono.Dark.AccentText {
+		t.Fatalf("expected mono dark ON knob to use AccentText for contrast, got %+v vs %+v",
+			mono.Switch.KnobColor(mono.Dark, 1), mono.Dark.AccentText)
+	}
+
+	restBg, _, restFg := def.ScrollTop.Colors(def.Light, def.Light.Surface, false, false)
+	if restBg != def.Light.Surface || restFg != def.Light.Text {
+		t.Fatalf("expected default scroll-top rest colors to match surface/text, got bg=%+v fg=%+v", restBg, restFg)
+	}
+	hovBg, hovBorder, hovFg := term.ScrollTop.Colors(term.Dark, term.Dark.Surface, true, false)
+	if hovBg != term.Dark.Accent || hovBorder != term.Dark.Accent || hovFg != term.Dark.AccentText {
+		t.Fatalf("expected hovered scroll-top to use accent colors, got bg=%+v border=%+v fg=%+v", hovBg, hovBorder, hovFg)
+	}
+
+	unBg, unBorder, _ := def.OrderBadge.Colors(def.Light, 0, false)
+	if unBg != def.Light.SurfaceHover || unBorder != def.Light.Border {
+		t.Fatalf("expected unchecked order badge to use SurfaceHover/Border, got bg=%+v border=%+v", unBg, unBorder)
+	}
+	hiBg, hiBorder, hiFg := mono.OrderBadge.Colors(mono.Dark, 1, true)
+	if hiBg != mono.Dark.Accent || hiBorder != mono.Dark.Accent || hiFg != mono.Dark.AccentText {
+		t.Fatalf("expected highlighted order badge to use Accent/AccentText, got bg=%+v border=%+v fg=%+v", hiBg, hiBorder, hiFg)
+	}
+	qBg, _, qFg := def.OrderBadge.Colors(def.Light, 2, false)
+	if qFg != def.Light.Accent || qBg.A == 0 {
+		t.Fatalf("expected queued non-highlighted badge to use Accent fg and tinted bg, got bg=%+v fg=%+v", qBg, qFg)
 	}
 }

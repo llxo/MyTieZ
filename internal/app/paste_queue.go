@@ -437,22 +437,15 @@ func (a *clipApp) renderFloatingBarIconBtn(c *ui.Context, key string, icon *ui.S
 }
 
 func (a *clipApp) renderCardOrderBadge(c *ui.Context, t *ui.Theme, pos int, highlighted bool) {
-	bg := t.SurfaceHover
-	border := t.Border
-	fg := t.TextMuted
-	if highlighted {
-		bg = t.Accent
-		border = t.Accent
-		fg = t.AccentText
-	} else if pos > 0 {
-		bg = t.Accent.Alpha(0.16)
-		border = t.Accent.Alpha(0.45)
-		fg = t.Accent
+	ob := a.themeOrderBadge()
+	bg, border, fg := ob.Colors(t, pos, highlighted)
+	box := ui.Box(c).Size(ob.Size, ob.Size).Center().Radius(ob.RadiusFor()).Background(bg)
+	if ob.BorderWidth > 0 {
+		box.Border(ob.BorderWidth, border)
 	}
-	ui.Box(c).Size(18, 18).Center().Radius(9).Background(bg).Border(1, border).
-		Children(func() {
-			if pos > 0 {
-				ui.Text(c, strconv.Itoa(pos)).FontSize(10.5).Bold().TextColor(fg).SingleLine()
-			}
-		})
+	box.Children(func() {
+		if pos > 0 {
+			ui.Text(c, strconv.Itoa(pos)).FontSize(ob.FontSize).Bold().TextColor(fg).SingleLine()
+		}
+	})
 }

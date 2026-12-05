@@ -847,7 +847,8 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 	if !a.settings.ScrollTopButton || a.listScroll.Y <= 120 {
 		return
 	}
-	sa := shadowAlpha(t, 0.12, 0.32)
+	st := a.themeScrollTop()
+	sa := shadowAlpha(t, st.ShadowAlphaLight, st.ShadowAlphaDark)
 	scrollTopLabel := locales.In(c.Locale()).ScrollTop()
 	bottomOffset := float32(16)
 	if a.hasFloatingBottomBar() {
@@ -855,17 +856,17 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 	}
 	btn := ui.ButtonBase(c.Key("scroll-top-btn")).
 		Absolute().Right(16).Bottom(bottomOffset).ZIndex(20).
-		Size(34, 34).Center().Radius(17).Label(scrollTopLabel)
+		Size(st.Size, st.Size).Center().Radius(st.RadiusFor()).Label(scrollTopLabel)
 	a.attachTooltip(c, btn, scrollTopLabel)
-	bg := a.floatingSurface(c, t)
-	fg := t.Text
-	if btn.Hovered() {
-		bg = t.Accent
-		fg = t.AccentText
+	bg, border, fg := st.Colors(t, a.floatingSurface(c, t), btn.Hovered(), btn.Pressed())
+	btn.Background(bg)
+	if st.BorderWidth > 0 {
+		btn.Border(st.BorderWidth, border)
 	}
-	btn.Background(bg).Border(1, t.Border).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, sa)).
-		Transition(a.themeMotion().Color).
+	if sa > 0 && st.ShadowBlur > 0 {
+		btn.Shadow(0, st.ShadowOffsetY, st.ShadowBlur, 0, ui.RGBA(0, 0, 0, sa))
+	}
+	btn.Transition(a.themeMotion().Color).
 		OnClick(func() {
 			a.listScroll.Y = 0
 			a.scrollUI.atTop = true
@@ -876,7 +877,7 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 			}
 		}).
 		Children(func() {
-			ui.Icon(c, iconArrowUp).FontSize(16).TextColor(fg)
+			ui.Icon(c, iconArrowUp).FontSize(st.IconSize).TextColor(fg)
 		})
 }
 

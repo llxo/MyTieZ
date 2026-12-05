@@ -53,6 +53,18 @@ func (a *clipApp) themeCardActions() theme.CardActionStyle {
 	return a.activePreset().CardActions
 }
 
+func (a *clipApp) themeSwitch() theme.SwitchStyle {
+	return a.activePreset().Switch
+}
+
+func (a *clipApp) themeScrollTop() theme.ScrollTopStyle {
+	return a.activePreset().ScrollTop
+}
+
+func (a *clipApp) themeOrderBadge() theme.OrderBadgeStyle {
+	return a.activePreset().OrderBadge
+}
+
 func (a *clipApp) activeThemeBase(dark bool) *ui.Theme {
 	return a.activePreset().ThemeFor(dark)
 }

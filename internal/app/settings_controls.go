@@ -287,28 +287,25 @@ func (a *clipApp) renderSwitchRow(c *ui.Context, title, desc string, val *bool, 
 func (a *clipApp) renderSwitch(c *ui.Context, val *bool, label string) bool {
 	t := c.Theme()
 	mo := a.themeMotion()
-	sw := ui.SwitchBase(c, val).Size(46, 25).Radius(12.5).Label(label)
+	ss := a.themeSwitch()
+	sw := ui.SwitchBase(c, val).Size(ss.Width, ss.Height).Radius(ss.TrackRadiusFor()).Label(label)
 	pos := sw.Animate("knob", b2f(*val), mo.SwitchMs)
 
-	offBg := t.Border.Mix(t.Accent, 0.08)
-	if t.Dark {
-		offBg = t.Text.Alpha(0.18)
+	bg, border := ss.TrackColors(t, pos, sw.Hovered())
+	sw.Background(bg)
+	if ss.BorderWidth > 0 {
+		sw.Border(ss.BorderWidth, border)
 	}
-	onBg := t.Accent
-	if sw.Hovered() {
-		onBg = t.AccentHover
-	}
-	if pos > 0 {
-		sw.Background(offBg.Mix(onBg, pos))
-	} else {
-		sw.Background(offBg)
-	}
+	knobColor := ss.KnobColor(t, pos)
 	sw.Draw(func(p *ui.Painter, r ui.Rect) {
-		const inset float32 = 3
+		inset := ss.KnobInset
 		d := r.H - 2*inset
+		kr := ss.KnobRadiusFor(d)
 		knob := ui.Rect{X: r.X + inset + pos*(r.W-r.H), Y: r.Y + inset, W: d, H: d}
-		p.Shadow(knob, d/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.16))
-		p.Fill(knob, ui.RGB(255, 255, 255), d/2)
+		if ss.KnobShadowAlpha > 0 {
+			p.Shadow(knob, kr, 0, 1, 3, 0, ui.RGBA(0, 0, 0, ss.KnobShadowAlpha))
+		}
+		p.Fill(knob, knobColor, kr)
 	})
 	return sw.Changed()
 }

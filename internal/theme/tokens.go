@@ -393,6 +393,194 @@ func ApplyScrollbar(t *ui.Theme, s ScrollbarStyle) {
 	t.ScrollbarStyle = resolved
 }
 
+// SwitchStyle defines geometry, border, track, and knob tokens for settings switches.
+type SwitchStyle struct {
+	Width            float32
+	Height           float32
+	Radius           float32
+	Pill             bool
+	KnobInset        float32
+	KnobRadius       float32
+	BorderWidth      float32
+	OffBorderAlpha   float32
+	OffAccentMix     float32
+	OffAlphaDark     float32
+	KnobShadowAlpha  float32
+	KnobUseAccentInk bool
+}
+
+// DefaultSwitchStyle holds the baseline MyTieZ settings switch tokens.
+var DefaultSwitchStyle = SwitchStyle{
+	Width:            46,
+	Height:           25,
+	Pill:             true,
+	KnobInset:        3,
+	OffAccentMix:     0.08,
+	OffAlphaDark:     0.18,
+	KnobShadowAlpha:  0.16,
+	KnobUseAccentInk: true,
+}
+
+// TrackRadiusFor returns the corner radius for the switch track.
+func (s SwitchStyle) TrackRadiusFor() float32 {
+	if s.Pill {
+		return s.Height / 2
+	}
+	return s.Radius
+}
+
+// KnobRadiusFor returns the corner radius for a switch knob of diameter d.
+func (s SwitchStyle) KnobRadiusFor(d float32) float32 {
+	if s.Pill {
+		return d / 2
+	}
+	if s.KnobRadius > 0 {
+		return s.KnobRadius
+	}
+	return max(1, s.Radius-s.KnobInset)
+}
+
+// TrackColors computes the animated track background and optional border colors.
+func (s SwitchStyle) TrackColors(t *ui.Theme, pos float32, hovered bool) (bg, border ui.Color) {
+	offBg := t.Border.Mix(t.Accent, s.OffAccentMix)
+	if t.Dark {
+		if s.OffAlphaDark > 0 {
+			offBg = t.Text.Alpha(s.OffAlphaDark)
+		} else {
+			offBg = t.SurfacePressed.Mix(t.Accent, s.OffAccentMix)
+		}
+	}
+	onBg := t.Accent
+	if hovered {
+		onBg = t.AccentHover
+	}
+	if pos > 0 {
+		bg = offBg.Mix(onBg, pos)
+	} else {
+		bg = offBg
+	}
+	if s.BorderWidth > 0 {
+		offBorder := scaleColorAlpha(t.Border, s.OffBorderAlpha)
+		if pos > 0 {
+			border = offBorder.Mix(onBg, pos)
+		} else {
+			border = offBorder
+		}
+	}
+	return bg, border
+}
+
+// KnobColor returns the animated knob fill color.
+func (s SwitchStyle) KnobColor(t *ui.Theme, pos float32) ui.Color {
+	offKnob := ui.RGB(255, 255, 255)
+	onKnob := offKnob
+	if s.KnobUseAccentInk {
+		onKnob = t.AccentText
+	}
+	if pos <= 0 {
+		return offKnob
+	}
+	if pos >= 1 {
+		return onKnob
+	}
+	return offKnob.Mix(onKnob, pos)
+}
+
+// ScrollTopStyle defines geometry, surface, border, and shadow tokens for the floating back-to-top button.
+type ScrollTopStyle struct {
+	Size                float32
+	Radius              float32
+	Pill                bool
+	IconSize            float32
+	BorderWidth         float32
+	RestBgAccentMix     float32
+	RestBorderAlpha     float32
+	RestBorderAccentMix float32
+	ShadowAlphaLight    float32
+	ShadowAlphaDark     float32
+	ShadowBlur          float32
+	ShadowOffsetY       float32
+}
+
+// DefaultScrollTopStyle holds the baseline MyTieZ back-to-top button tokens.
+var DefaultScrollTopStyle = ScrollTopStyle{
+	Size:             34,
+	Pill:             true,
+	IconSize:         16,
+	BorderWidth:      1,
+	RestBorderAlpha:  1,
+	ShadowAlphaLight: 0.12,
+	ShadowAlphaDark:  0.32,
+	ShadowBlur:       12,
+	ShadowOffsetY:    4,
+}
+
+// RadiusFor returns the corner radius for the back-to-top button.
+func (s ScrollTopStyle) RadiusFor() float32 {
+	if s.Pill {
+		return s.Size / 2
+	}
+	return s.Radius
+}
+
+// Colors computes background, border, and foreground icon colors for the button state.
+func (s ScrollTopStyle) Colors(t *ui.Theme, restSurface ui.Color, hovered, pressed bool) (bg, border, fg ui.Color) {
+	if pressed {
+		return t.AccentPressed, t.AccentPressed, t.AccentText
+	}
+	if hovered {
+		return t.Accent, t.Accent, t.AccentText
+	}
+	bg = mixPreservingAlpha(restSurface, t.Accent, s.RestBgAccentMix)
+	border = scaleColorAlpha(mixBorder(t, s.RestBorderAccentMix, 0), s.RestBorderAlpha)
+	return bg, border, t.Text
+}
+
+// OrderBadgeStyle defines geometry and state colors for multi-select checkboxes and paste queue order badges.
+type OrderBadgeStyle struct {
+	Size                 float32
+	Radius               float32
+	Pill                 bool
+	BorderWidth          float32
+	FontSize             float32
+	UncheckedBgMix       float32
+	UncheckedBorderAlpha float32
+	QueuedBgAlpha        float32
+	QueuedBorderAlpha    float32
+}
+
+// DefaultOrderBadgeStyle holds the baseline MyTieZ multi-select checkbox / order badge tokens.
+var DefaultOrderBadgeStyle = OrderBadgeStyle{
+	Size:                 18,
+	Pill:                 true,
+	BorderWidth:          1,
+	FontSize:             10.5,
+	UncheckedBorderAlpha: 1,
+	QueuedBgAlpha:        0.16,
+	QueuedBorderAlpha:    0.45,
+}
+
+// RadiusFor returns the corner radius for the order badge.
+func (s OrderBadgeStyle) RadiusFor() float32 {
+	if s.Pill {
+		return s.Size / 2
+	}
+	return s.Radius
+}
+
+// Colors computes background, border, and text colors for the badge state.
+func (s OrderBadgeStyle) Colors(t *ui.Theme, pos int, highlighted bool) (bg, border, fg ui.Color) {
+	if highlighted {
+		return t.Accent, t.Accent, t.AccentText
+	}
+	if pos > 0 {
+		return t.Accent.Alpha(s.QueuedBgAlpha), t.Accent.Alpha(s.QueuedBorderAlpha), t.Accent
+	}
+	bg = mixPreservingAlpha(t.SurfaceHover, t.Accent, s.UncheckedBgMix)
+	border = scaleColorAlpha(t.Border, s.UncheckedBorderAlpha)
+	return bg, border, t.TextMuted
+}
+
 // GroundEffect identifies the mutually exclusive static background effect for a theme.
 type GroundEffect uint8
 
@@ -437,7 +625,7 @@ type BackdropPreset struct {
 	BorderLight       float32
 }
 
-// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, card actions, scrollbar, backdrop, and effects.
+// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, control styles, scrollbar, backdrop, and effects.
 type Preset struct {
 	ID             string
 	Light          *ui.Theme
@@ -446,6 +634,9 @@ type Preset struct {
 	Motion         Motion
 	CardActions    CardActionStyle
 	Scrollbar      ScrollbarStyle
+	Switch         SwitchStyle
+	ScrollTop      ScrollTopStyle
+	OrderBadge     OrderBadgeStyle
 	Backdrop       *BackdropPreset
 	Effects        Effects
 	SurfaceOpacity float32
