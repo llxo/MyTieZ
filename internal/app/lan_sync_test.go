@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -31,24 +32,28 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 	b.settings.LanSyncDeviceID = "app-b"
 
 	a.lanSync.svc = lansync.NewService(lansync.Config{
-		Port:        0,
-		DeviceID:    a.settings.LanSyncDeviceID,
-		DeviceName:  "App-A",
-		OnReceive:   a.onLanSyncReceive,
-		OnPaired:    a.onLanSyncPaired,
-		OnPeerSeen:  a.onLanSyncPeerSeen,
-		OnListSince: a.onLanSyncListSince,
-		OnLatestSeq: a.onLanSyncLatestSeq,
+		Port:             0,
+		DiscoveryPort:    -1,
+		DeviceID:         a.settings.LanSyncDeviceID,
+		DeviceName:       "App-A",
+		OnReceive:        a.onLanSyncReceive,
+		OnCatchUpReceive: a.onLanSyncCatchUpReceive,
+		OnPaired:         a.onLanSyncPaired,
+		OnPeerSeen:       a.onLanSyncPeerSeen,
+		OnListSince:      a.onLanSyncListSince,
+		OnLatestSeq:      a.onLanSyncLatestSeq,
 	})
 	b.lanSync.svc = lansync.NewService(lansync.Config{
-		Port:        0,
-		DeviceID:    b.settings.LanSyncDeviceID,
-		DeviceName:  "App-B",
-		OnReceive:   b.onLanSyncReceive,
-		OnPaired:    b.onLanSyncPaired,
-		OnPeerSeen:  b.onLanSyncPeerSeen,
-		OnListSince: b.onLanSyncListSince,
-		OnLatestSeq: b.onLanSyncLatestSeq,
+		Port:             0,
+		DiscoveryPort:    -1,
+		DeviceID:         b.settings.LanSyncDeviceID,
+		DeviceName:       "App-B",
+		OnReceive:        b.onLanSyncReceive,
+		OnCatchUpReceive: b.onLanSyncCatchUpReceive,
+		OnPaired:         b.onLanSyncPaired,
+		OnPeerSeen:       b.onLanSyncPeerSeen,
+		OnListSince:      b.onLanSyncListSince,
+		OnLatestSeq:      b.onLanSyncLatestSeq,
 	})
 	if err := a.lanSync.svc.Start(); err != nil {
 		t.Fatalf("start a: %v", err)
@@ -64,7 +69,8 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start pairing: %v", err)
 	}
-	peerB, err := a.lanSync.svc.PairWithPeer(b.lanSync.svc.Addr(), code)
+	addrB := fmt.Sprintf("127.0.0.1:%d", b.lanSync.svc.ListenPort())
+	peerB, err := a.lanSync.svc.PairWithPeer(addrB, code)
 	if err != nil {
 		t.Fatalf("pair A->B: %v", err)
 	}
@@ -114,6 +120,28 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 		t.Fatalf("expected paused device not to push outgoing items, got %d items on B", len(itemsCheck))
 	}
 	a.clipWatch.paused = false
+
+	// Verify catch-up receive persists to history without overwriting the system clipboard.
+	prevWriteFn := writeClipItemFn
+	clipWrites := 0
+	writeClipItemFn = func(store.ClipItem, bool) error {
+		clipWrites++
+		return nil
+	}
+	defer func() { writeClipItemFn = prevWriteFn }()
+	b.onLanSyncCatchUpReceive(lansync.Payload{
+		Seq:            99,
+		OriginDeviceID: "app-a",
+		OriginName:     "App-A",
+		Kind:           "text",
+		Content:        "caught-up-only-history",
+	})
+	if clipWrites != 0 {
+		t.Fatalf("expected catch-up receive not to overwrite clipboard, got %d writes", clipWrites)
+	}
+	if itemsAfterCatchUp, _ := stB.List("", "", 10); len(itemsAfterCatchUp) != 2 {
+		t.Fatalf("expected catch-up item saved in history, got %d items", len(itemsAfterCatchUp))
+	}
 
 	// Verify Settings UI renders LAN sync top-level group cleanly with paired device list.
 	a.showSettings = true

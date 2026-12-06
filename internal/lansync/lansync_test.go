@@ -47,14 +47,16 @@ func TestPairingEncryptedPushAndSecurity(t *testing.T) {
 	pairedHost := make(chan TrustedPeer, 1)
 
 	svcA := NewService(Config{
-		Port:       0,
-		DeviceID:   "dev-a",
-		DeviceName: "Win-A",
+		Port:          0,
+		DiscoveryPort: -1,
+		DeviceID:      "dev-a",
+		DeviceName:    "Win-A",
 	})
 	svcB := NewService(Config{
-		Port:       0,
-		DeviceID:   "dev-b",
-		DeviceName: "Mac-B",
+		Port:          0,
+		DiscoveryPort: -1,
+		DeviceID:      "dev-b",
+		DeviceName:    "Mac-B",
 		OnReceive:  func(p Payload) { recB <- p },
 		OnPaired:   func(p TrustedPeer) { pairedHost <- p },
 		OnLatestSeq: func() int64 {
@@ -252,5 +254,97 @@ func TestReplayAndTimestampAndBruteForceProtection(t *testing.T) {
 	}
 	if _, _, active := svc.PairingStatus(); active {
 		t.Fatalf("expected pairing window to lock after %d failures", maxPairingFailures)
+	}
+}
+
+func TestDiscoveryIPRefreshAndCatchUp(t *testing.T) {
+	caughtUp := make(chan Payload, 4)
+	discovered := make(chan DiscoveredPeer, 4)
+
+	svcB := NewService(Config{
+		Port:              0,
+		DiscoveryBindAddr: "127.0.0.1:0",
+		DeviceID:          "dev-b",
+		DeviceName:        "Mac-B",
+		OnLatestSeq:       func() int64 { return 11 },
+		OnListSince: func(afterSeq int64, limit int) []Payload {
+			if afterSeq >= 11 {
+				return nil
+			}
+			return []Payload{
+				{Seq: 10, Kind: "text", Content: "missed-1"},
+				{Seq: 11, Kind: "text", Content: "missed-2"},
+			}
+		},
+	})
+	if err := svcB.Start(); err != nil {
+		t.Fatalf("start B: %v", err)
+	}
+	defer svcB.Stop()
+
+	svcA := NewService(Config{
+		Port:              0,
+		DiscoveryBindAddr: "127.0.0.1:0",
+		DiscoveryTargets:  []string{svcB.DiscoveryAddr()},
+		DeviceID:          "dev-a",
+		DeviceName:        "Win-A",
+		OnCatchUpReceive:  func(p Payload) { caughtUp <- p },
+		OnDiscovered:      func(dp DiscoveredPeer) { discovered <- dp },
+	})
+	if err := svcA.Start(); err != nil {
+		t.Fatalf("start A: %v", err)
+	}
+	defer svcA.Stop()
+
+	// 1. Open pairing on B and trigger event-driven discovery from A.
+	code, _, err := svcB.StartPairing(DefaultPairingTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcA.TriggerDiscovery()
+	select {
+	case dp := <-discovered:
+		if dp.DeviceID != "dev-b" || !dp.Pairing || dp.DeviceName != "Mac-B" {
+			t.Fatalf("unexpected discovered peer: %+v", dp)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for UDP discovery")
+	}
+
+	// 2. Pair A with B, then simulate DHCP IP change by setting a stale address on A.
+	peerB, err := svcA.PairWithPeer(svcB.Addr(), code)
+	if err != nil {
+		t.Fatalf("PairWithPeer: %v", err)
+	}
+	peerB.Addr = "127.0.0.1:1" // stale unreachable address
+	peerB.LastSeq = 9
+	svcA.UpsertTrustedPeer(peerB)
+
+	// 3. Configure B to announce back to A's discovery port; A should verify via HMAC ping,
+	// refresh B's address, and pull seq 10 & 11 via catch-up callback.
+	svcB.mu.Lock()
+	svcB.cfg.DiscoveryTargets = []string{svcA.DiscoveryAddr()}
+	svcB.mu.Unlock()
+	svcB.AnnounceOnline()
+
+	got := make([]Payload, 0, 2)
+	deadline := time.After(3 * time.Second)
+	for len(got) < 2 {
+		select {
+		case p := <-caughtUp:
+			got = append(got, p)
+		case <-deadline:
+			t.Fatalf("timed out waiting for catch-up items, got %d: %+v", len(got), got)
+		}
+	}
+	if got[0].Seq != 10 || got[0].Content != "missed-1" || got[1].Seq != 11 || got[1].Content != "missed-2" {
+		t.Fatalf("unexpected catch-up sequence: %+v", got)
+	}
+
+	// Verify A refreshed B's IP address after HMAC verification.
+	wantRefreshed := net.JoinHostPort("127.0.0.1", strconv.Itoa(svcB.ListenPort()))
+	peers := svcA.TrustedPeers()
+	if len(peers) != 1 || peers[0].Addr != wantRefreshed {
+		t.Fatalf("expected refreshed addr %q, got %+v", wantRefreshed, peers)
 	}
 }

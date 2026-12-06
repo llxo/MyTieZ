@@ -104,14 +104,16 @@ func (a *clipApp) lanSyncConfig() lansync.Config {
 		port = lansync.DefaultPort
 	}
 	return lansync.Config{
-		Port:         port,
-		DeviceID:     a.settings.LanSyncDeviceID,
-		TrustedPeers: storePeersToService(a.settings.LanSyncTrustedPeers),
-		OnReceive:    a.onLanSyncReceive,
-		OnPaired:     a.onLanSyncPaired,
-		OnPeerSeen:   a.onLanSyncPeerSeen,
-		OnListSince:  a.onLanSyncListSince,
-		OnLatestSeq:  a.onLanSyncLatestSeq,
+		Port:             port,
+		DeviceID:         a.settings.LanSyncDeviceID,
+		TrustedPeers:     storePeersToService(a.settings.LanSyncTrustedPeers),
+		OnReceive:        a.onLanSyncReceive,
+		OnCatchUpReceive: a.onLanSyncCatchUpReceive,
+		OnPaired:         a.onLanSyncPaired,
+		OnPeerSeen:       a.onLanSyncPeerSeen,
+		OnDiscovered:     a.onLanSyncDiscovered,
+		OnListSince:      a.onLanSyncListSince,
+		OnLatestSeq:      a.onLanSyncLatestSeq,
 	}
 }
 
@@ -346,6 +348,27 @@ func (a *clipApp) pushItemToLanSyncWithMode(id int64, fromHistory bool) {
 
 func (a *clipApp) onLanSyncReceive(p lansync.Payload) {
 	a.handleLanSyncPayload(p, true)
+}
+
+func (a *clipApp) onLanSyncCatchUpReceive(p lansync.Payload) {
+	// Catch-up sync only persists to history and never overwrites the local system clipboard.
+	a.handleLanSyncPayload(p, false)
+}
+
+func (a *clipApp) onLanSyncDiscovered(_ lansync.DiscoveredPeer) {
+	if a.panel != nil && a.panel.IsVisible() && a.showSettings {
+		a.panel.Invalidate()
+	}
+}
+
+func (a *clipApp) refreshLanSyncDiscovery() {
+	if a.lanSync.svc == nil || !a.lanSync.svc.Running() {
+		return
+	}
+	go func() {
+		a.lanSync.svc.TriggerDiscovery()
+		a.lanSync.svc.CatchUpAllPeers()
+	}()
 }
 
 func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bool) {

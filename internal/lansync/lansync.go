@@ -90,41 +90,53 @@ type pairingWindow struct {
 
 // Config configures a LAN sync Service.
 type Config struct {
-	Port         int
-	DeviceID     string
-	DeviceName   string
-	TrustedPeers []TrustedPeer
-	OnReceive    func(Payload)
-	OnPaired     func(TrustedPeer)
-	OnPeerSeen   func(deviceID, addr string, lastSeen int64)
-	OnListSince  func(afterSeq int64, limit int) []Payload
-	OnLatestSeq  func() int64
+	Port              int
+	DiscoveryPort     int // 0 = DefaultDiscoveryPort, -1 = disabled, >0 = custom port
+	DiscoveryBindAddr string
+	DiscoveryTargets  []string
+	DeviceID          string
+	DeviceName        string
+	TrustedPeers      []TrustedPeer
+	OnReceive         func(Payload)
+	OnCatchUpReceive  func(Payload)
+	OnPaired          func(TrustedPeer)
+	OnPeerSeen        func(deviceID, addr string, lastSeen int64)
+	OnDiscovered      func(DiscoveredPeer)
+	OnListSince       func(afterSeq int64, limit int) []Payload
+	OnLatestSeq       func() int64
 }
 
 // Service runs an event-driven encrypted HTTP listener for LAN clipboard synchronization.
 type Service struct {
-	mu      sync.RWMutex
-	cfg     Config
-	trusted map[string]TrustedPeer
-	keys    map[string][]byte
-	pairing *pairingWindow
-	nonces  *nonceCache
-	ln      net.Listener
-	srv     *http.Server
-	client  *http.Client
-	running bool
-	nowFn   func() time.Time
+	mu         sync.RWMutex
+	cfg        Config
+	trusted    map[string]TrustedPeer
+	keys       map[string][]byte
+	discovered map[string]DiscoveredPeer
+	pairing    *pairingWindow
+	nonces     *nonceCache
+	ln         net.Listener
+	srv        *http.Server
+	udpConn    *net.UDPConn
+	client     *http.Client
+	running    bool
+	nowFn      func() time.Time
+
+	catchUpMu  sync.Mutex
+	catchingUp map[string]bool
 }
 
 // NewService creates a stopped LAN sync Service.
 func NewService(cfg Config) *Service {
 	s := &Service{
-		cfg:     normalizeConfig(cfg),
-		trusted: make(map[string]TrustedPeer),
-		keys:    make(map[string][]byte),
-		nonces:  newNonceCache(),
-		client:  &http.Client{Timeout: pushTimeout},
-		nowFn:   time.Now,
+		cfg:        normalizeConfig(cfg),
+		trusted:    make(map[string]TrustedPeer),
+		keys:       make(map[string][]byte),
+		discovered: make(map[string]DiscoveredPeer),
+		catchingUp: make(map[string]bool),
+		nonces:     newNonceCache(),
+		client:     &http.Client{Timeout: pushTimeout},
+		nowFn:      time.Now,
 	}
 	s.applyTrustedPeersLocked(cfg.TrustedPeers)
 	return s
@@ -197,10 +209,15 @@ func (s *Service) Start() error {
 	s.ln = ln
 	s.srv = srv
 	s.running = true
+	s.startDiscoveryLocked()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			_ = err
 		}
+	}()
+	go func() {
+		s.AnnounceOnline()
+		s.CatchUpAllPeers()
 	}()
 	return nil
 }
@@ -213,6 +230,7 @@ func (s *Service) Stop() {
 	s.ln = nil
 	s.running = false
 	s.pairing = nil
+	s.stopDiscoveryLocked()
 	s.mu.Unlock()
 
 	if srv != nil {
