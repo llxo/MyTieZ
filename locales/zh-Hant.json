@@ -414,5 +414,12 @@
   "settingsLanSyncPairInvalidCode": "配對碼不正確",
   "settingsLanSyncTrustedTitle": "已配對裝置",
   "settingsLanSyncTrustedEmpty": "尚無已配對裝置，可產生配對碼或輸入對方位址配對",
-  "settingsLanSyncRemoveBtn": "移除"
+  "settingsLanSyncRemoveBtn": "移除",
+  "settingsLanSyncDiscoveredTitle": "已發現裝置",
+  "settingsLanSyncScanBtn": "掃描裝置",
+  "settingsLanSyncDiscoveredEmpty": "暫未發現其他區域網路裝置，點擊「掃描裝置」觸發一次探測",
+  "settingsLanSyncPairingBadge": "等待配對",
+  "settingsLanSyncFillPairBtn": "填入配對",
+  "settingsLanSyncLastSeen": "最近上線：{time}",
+  "settingsLanSyncJustNow": "剛剛"
 }

@@ -570,5 +570,17 @@
   "settingsLanSyncPairInvalidCode": "配对码不正确",
   "settingsLanSyncTrustedTitle": "已配对设备",
   "settingsLanSyncTrustedEmpty": "暂无已配对设备，可生成配对码或输入对方地址配对",
-  "settingsLanSyncRemoveBtn": "移除"
+  "settingsLanSyncRemoveBtn": "移除",
+  "settingsLanSyncDiscoveredTitle": "已发现设备",
+  "settingsLanSyncScanBtn": "扫描设备",
+  "settingsLanSyncDiscoveredEmpty": "暂未发现其他局域网设备，点击「扫描设备」触发一次局域网探测",
+  "settingsLanSyncPairingBadge": "等待配对",
+  "settingsLanSyncFillPairBtn": "填入配对",
+  "settingsLanSyncLastSeen": "最近在线：{time}",
+  "@settingsLanSyncLastSeen": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "settingsLanSyncJustNow": "刚刚"
 }

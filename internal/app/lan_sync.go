@@ -39,6 +39,7 @@ type lanSyncState struct {
 	pairCodeBuf   string
 	pairingBusy   bool
 	testingPeerID string
+	lastAutoScan  time.Time
 
 	mu           sync.Mutex
 	recentRemote []recentHashEntry
@@ -553,9 +554,25 @@ func (a *clipApp) testTrustedPeer(p store.LanTrustedPeer) {
 	}()
 }
 
+func (a *clipApp) formatLanSyncLastSeen(ms int64, msgs locales.Messages) string {
+	if ms <= 0 {
+		return ""
+	}
+	t := time.UnixMilli(ms)
+	diff := time.Since(t)
+	if diff < time.Minute {
+		return msgs.SettingsLanSyncLastSeen(msgs.SettingsLanSyncJustNow())
+	}
+	return msgs.SettingsLanSyncLastSeen(t.Local().Format("01-02 15:04"))
+}
+
 func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 	t := c.Theme()
 	m := a.themeMetrics()
+	if a.settings.LanSyncEnabled && a.lanSync.svc != nil && a.lanSync.svc.Running() && time.Since(a.lanSync.lastAutoScan) > 15*time.Second {
+		a.lanSync.lastAutoScan = time.Now()
+		a.refreshLanSyncDiscovery()
+	}
 	a.renderSwitchRow(c, msgs.SettingsLanSync(), msgs.SettingsLanSyncDesc(), &a.settings.LanSyncEnabled, func(bool) {
 		a.persistSettings()
 		a.syncLanSyncConfig()
@@ -685,6 +702,67 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 			})
 		})
 
+		// Discovered peers section (event-driven, one-shot scan)
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, msgs.SettingsLanSyncDiscoveredTitle()).FontSize(13).FontWeight(600).TextColor(t.Text).Grow(1)
+				scanBtn := ui.ButtonBase(c).Padding(4, 10).Height(28).Center().Radius(m.ControlRadius(28)).
+					Label(msgs.SettingsLanSyncScanBtn()).Background(surfaceBg(t, false)).Border(1, t.Border)
+				if scanBtn.Hovered() {
+					scanBtn.Background(t.SurfaceHover)
+				}
+				scanBtn.OnClick(func() {
+					a.lanSync.lastAutoScan = time.Now()
+					a.refreshLanSyncDiscovery()
+				}).Children(func() {
+					ui.Text(c, msgs.SettingsLanSyncScanBtn()).FontSize(12).FontWeight(500).TextColor(t.Text)
+				})
+			})
+			var discovered []lansync.DiscoveredPeer
+			if a.lanSync.svc != nil {
+				for _, dp := range a.lanSync.svc.DiscoveredPeers() {
+					alreadyTrusted := slices.ContainsFunc(a.settings.LanSyncTrustedPeers, func(tp store.LanTrustedPeer) bool {
+						return tp.DeviceID == dp.DeviceID
+					})
+					if !alreadyTrusted {
+						discovered = append(discovered, dp)
+					}
+				}
+			}
+			if len(discovered) == 0 {
+				ui.Text(c, msgs.SettingsLanSyncDiscoveredEmpty()).FontSize(11.5).TextColor(t.TextMuted).Wrap()
+			} else {
+				for _, dp := range discovered {
+					d := dp
+					ui.Row(c).Key("discovered-"+d.DeviceID).FillWidth().AlignItems(ui.Center).
+						Padding(6, 10).Gap(8).Radius(m.RadiusControl).
+						Background(surfaceBg(t, false)).Border(1, t.Border).Children(func() {
+						ui.Column(c).Grow(1).Gap(2).Children(func() {
+							name := d.DeviceName
+							if name == "" {
+								name = d.DeviceID
+							}
+							if d.Pairing {
+								name += " · " + msgs.SettingsLanSyncPairingBadge()
+							}
+							ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(t.Text).SingleLine()
+							ui.Text(c, d.Addr).FontSize(11).TextColor(t.TextMuted).SingleLine()
+						})
+						fillBtn := ui.ButtonBase(c).Padding(3, 8).Height(26).Center().Radius(m.ControlRadius(26)).
+							Label(msgs.SettingsLanSyncFillPairBtn()).Background(t.Background).Border(1, t.Border)
+						if fillBtn.Hovered() {
+							fillBtn.Background(t.SurfaceHover)
+						}
+						fillBtn.OnClick(func() {
+							a.lanSync.pairAddrBuf = d.Addr
+						}).Children(func() {
+							ui.Text(c, msgs.SettingsLanSyncFillPairBtn()).FontSize(11.5).TextColor(t.Text)
+						})
+					})
+				}
+			}
+		})
+
 		// Trusted peers list
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Text(c, msgs.SettingsLanSyncTrustedTitle()).FontSize(13).FontWeight(600).TextColor(t.Text)
@@ -702,7 +780,11 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 								name = p.DeviceID
 							}
 							ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(t.Text).SingleLine()
-							ui.Text(c, p.Addr).FontSize(11).TextColor(t.TextMuted).SingleLine()
+							meta := p.Addr
+							if seen := a.formatLanSyncLastSeen(p.LastSeen, msgs); seen != "" {
+								meta += " · " + seen
+							}
+							ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
 						})
 						testBtn := ui.ButtonBase(c).Padding(3, 8).Height(26).Center().Radius(m.ControlRadius(26)).
 							Label(msgs.SettingsLanSyncTestBtn()).Background(t.Background).Border(1, t.Border)

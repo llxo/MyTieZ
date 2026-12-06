@@ -4109,3 +4109,79 @@ func SettingsLanSyncRemoveBtn() string { return In(i18n.Locale()).SettingsLanSyn
 func (msgs Messages) SettingsLanSyncRemoveBtn() string {
 	return Catalog.Format(msgs.locale, "settingsLanSyncRemoveBtn", nil)
 }
+
+// SettingsLanSyncDiscoveredTitle says "已发现设备"
+// in the language the app shows.
+func SettingsLanSyncDiscoveredTitle() string {
+	return In(i18n.Locale()).SettingsLanSyncDiscoveredTitle()
+}
+
+// SettingsLanSyncDiscoveredTitle says "已发现设备"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncDiscoveredTitle() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncDiscoveredTitle", nil)
+}
+
+// SettingsLanSyncScanBtn says "扫描设备"
+// in the language the app shows.
+func SettingsLanSyncScanBtn() string { return In(i18n.Locale()).SettingsLanSyncScanBtn() }
+
+// SettingsLanSyncScanBtn says "扫描设备"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncScanBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncScanBtn", nil)
+}
+
+// SettingsLanSyncDiscoveredEmpty says "暂未发现其他局域网设备，点击「扫描设备」触发一次局域网探测"
+// in the language the app shows.
+func SettingsLanSyncDiscoveredEmpty() string {
+	return In(i18n.Locale()).SettingsLanSyncDiscoveredEmpty()
+}
+
+// SettingsLanSyncDiscoveredEmpty says "暂未发现其他局域网设备，点击「扫描设备」触发一次局域网探测"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncDiscoveredEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncDiscoveredEmpty", nil)
+}
+
+// SettingsLanSyncPairingBadge says "等待配对"
+// in the language the app shows.
+func SettingsLanSyncPairingBadge() string { return In(i18n.Locale()).SettingsLanSyncPairingBadge() }
+
+// SettingsLanSyncPairingBadge says "等待配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairingBadge() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairingBadge", nil)
+}
+
+// SettingsLanSyncFillPairBtn says "填入配对"
+// in the language the app shows.
+func SettingsLanSyncFillPairBtn() string { return In(i18n.Locale()).SettingsLanSyncFillPairBtn() }
+
+// SettingsLanSyncFillPairBtn says "填入配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncFillPairBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncFillPairBtn", nil)
+}
+
+// SettingsLanSyncLastSeen says "最近在线：{time}"
+// in the language the app shows.
+func SettingsLanSyncLastSeen(time_ string) string {
+	return In(i18n.Locale()).SettingsLanSyncLastSeen(time_)
+}
+
+// SettingsLanSyncLastSeen says "最近在线：{time}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncLastSeen(time_ string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncLastSeen", map[string]any{"time": time_})
+}
+
+// SettingsLanSyncJustNow says "刚刚"
+// in the language the app shows.
+func SettingsLanSyncJustNow() string { return In(i18n.Locale()).SettingsLanSyncJustNow() }
+
+// SettingsLanSyncJustNow says "刚刚"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncJustNow() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncJustNow", nil)
+}

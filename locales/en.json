@@ -414,5 +414,12 @@
   "settingsLanSyncPairInvalidCode": "Invalid pairing code",
   "settingsLanSyncTrustedTitle": "Paired Devices",
   "settingsLanSyncTrustedEmpty": "No paired devices yet. Generate a code or enter a peer address to pair.",
-  "settingsLanSyncRemoveBtn": "Remove"
+  "settingsLanSyncRemoveBtn": "Remove",
+  "settingsLanSyncDiscoveredTitle": "Discovered Devices",
+  "settingsLanSyncScanBtn": "Scan",
+  "settingsLanSyncDiscoveredEmpty": "No other LAN devices found yet. Click Scan to send a one-shot discovery probe.",
+  "settingsLanSyncPairingBadge": "Pairing",
+  "settingsLanSyncFillPairBtn": "Select",
+  "settingsLanSyncLastSeen": "Last seen: {time}",
+  "settingsLanSyncJustNow": "just now"
 }
