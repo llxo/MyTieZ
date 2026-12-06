@@ -489,6 +489,9 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 			a.releaseImagePasteMemory()
 		}
 	}
+	if item.ID > 0 {
+		a.pushHistoryItemToLanSync(item.ID)
+	}
 	copyOnly := a.settings.ClickCopyOnly && !opts.forcePaste
 	if !copyOnly && a.settings.DeleteAfterPaste && a.store != nil && item.ID > 0 {
 		if err := a.store.Delete(item.ID); err != nil {

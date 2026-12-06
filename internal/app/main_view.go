@@ -593,8 +593,13 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 					ui.Icon(c, kindIcon).FontSize(13).TextColor(t.TextMuted)
 				}
 				sourceName := item.SourceApp
-				if sourceName == "" {
+				if item.OriginDeviceName != "" {
+					sourceName = item.OriginDeviceName
+				} else if sourceName == "" {
 					sourceName = "Unknown"
+				}
+				if item.OriginDeviceName != "" {
+					ui.Icon(c, iconLanSync).FontSize(12).TextColor(t.Accent)
 				}
 				ui.Text(c, sourceName).FontSize(11.5).FontWeight(700).TextColor(t.TextMuted).SingleLine()
 

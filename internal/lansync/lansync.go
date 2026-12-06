@@ -326,13 +326,49 @@ func NormalizePeerAddr(raw string, defaultPort int) string {
 	return net.JoinHostPort(strings.Trim(s, "[]"), fmt.Sprintf("%d", defaultPort))
 }
 
-// LocalIPv4Addrs returns non-loopback local IPv4 addresses for display in settings.
+// NormalizeText normalizes line endings to LF so Windows and macOS peers compute identical content hashes.
+func NormalizeText(s string) string {
+	if !strings.ContainsRune(s, '\r') {
+		return s
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\r", "\n")
+}
+
+func isVirtualInterfaceName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" {
+		return false
+	}
+	for _, kw := range []string{
+		"docker", "wsl", "vethernet", "hyper-v", "virtualbox", "vbox",
+		"vmware", "vmnet", "utun", "tun", "tap", "tailscale", "zerotier",
+		"clash", "mihomo", "meta", "wireguard", "wg", "loopback", "bridge",
+		"npcap", "teredo", "isatap", "hamachi",
+	} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsPrivateOrLocalIP reports whether ip is a loopback, link-local, or private (RFC1918 / RFC4193) address.
+func IsPrivateOrLocalIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+}
+
+// LocalIPv4Addrs returns non-loopback local IPv4 addresses for display in settings,
+// filtering out common virtual/VPN adapters and prioritizing RFC1918 private LAN addresses.
 func LocalIPv4Addrs() []string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var preferred, fallback []string
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
@@ -341,6 +377,7 @@ func LocalIPv4Addrs() []string {
 		if err != nil {
 			continue
 		}
+		virtual := isVirtualInterfaceName(iface.Name)
 		for _, addr := range addrs {
 			ipNet, ok := addr.(*net.IPNet)
 			if !ok {
@@ -350,8 +387,16 @@ func LocalIPv4Addrs() []string {
 			if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() {
 				continue
 			}
-			out = append(out, ip4.String())
+			s := ip4.String()
+			if !virtual && ip4.IsPrivate() {
+				preferred = append(preferred, s)
+			} else if ip4.IsPrivate() {
+				fallback = append(fallback, s)
+			}
 		}
 	}
-	return out
+	if len(preferred) > 0 {
+		return preferred
+	}
+	return fallback
 }

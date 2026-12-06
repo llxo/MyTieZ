@@ -113,6 +113,8 @@ func (s *Store) save(item ClipItem, opts SaveOptions) (ClipItem, error) {
 		sourceApp = "Unknown"
 	}
 	sourcePath := strings.TrimSpace(opts.SourcePath)
+	originDeviceID := strings.TrimSpace(opts.OriginDeviceID)
+	originDeviceName := strings.TrimSpace(opts.OriginDeviceName)
 
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -124,16 +126,18 @@ func (s *Store) save(item ClipItem, opts SaveOptions) (ClipItem, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	saved := ClipItem{
-		Kind:       item.Kind,
-		Hash:       item.Hash,
-		Text:       item.Text,
-		HTML:       item.HTML,
-		ImagePath:  item.ImagePath,
-		Preview:    item.Preview,
-		SourceApp:  sourceApp,
-		SourcePath: sourcePath,
-		ByteSize:   item.ByteSize,
-		UpdatedAt:  time.UnixMilli(now),
+		Kind:             item.Kind,
+		Hash:             item.Hash,
+		Text:             item.Text,
+		HTML:             item.HTML,
+		ImagePath:        item.ImagePath,
+		Preview:          item.Preview,
+		SourceApp:        sourceApp,
+		SourcePath:       sourcePath,
+		OriginDeviceID:   originDeviceID,
+		OriginDeviceName: originDeviceName,
+		ByteSize:         item.ByteSize,
+		UpdatedAt:        time.UnixMilli(now),
 	}
 	if len(item.Files) > 0 {
 		saved.Files = append([]string(nil), item.Files...)
@@ -143,14 +147,18 @@ func (s *Store) save(item ClipItem, opts SaveOptions) (ClipItem, error) {
 	if opts.Deduplicate {
 		var existingID, existingCreatedMs, existingLastUsedMs int64
 		var existingPinned, existingUseCount int
-		var existingApp, existingPath, existingTagsJSON string
+		var existingApp, existingPath, existingOriginID, existingOriginName, existingTagsJSON string
 		err := tx.QueryRow(`
-SELECT id, source_app, source_path, tags_json, created_at, pinned, use_count, last_used_at FROM clip_items WHERE kind = ? AND content_hash = ? ORDER BY updated_at DESC, id DESC LIMIT 1
-`, string(item.Kind), item.Hash).Scan(&existingID, &existingApp, &existingPath, &existingTagsJSON, &existingCreatedMs, &existingPinned, &existingUseCount, &existingLastUsedMs)
+SELECT id, source_app, source_path, origin_device_id, origin_device_name, tags_json, created_at, pinned, use_count, last_used_at FROM clip_items WHERE kind = ? AND content_hash = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+`, string(item.Kind), item.Hash).Scan(&existingID, &existingApp, &existingPath, &existingOriginID, &existingOriginName, &existingTagsJSON, &existingCreatedMs, &existingPinned, &existingUseCount, &existingLastUsedMs)
 		if err == nil {
 			keepApp, keepPath := sourceApp, sourcePath
 			if keepPath == "" && existingPath != "" {
 				keepApp, keepPath = existingApp, existingPath
+			}
+			keepOriginID, keepOriginName := originDeviceID, originDeviceName
+			if keepOriginID == "" && existingOriginID != "" {
+				keepOriginID, keepOriginName = existingOriginID, existingOriginName
 			}
 			mergedTagsJSON := existingTagsJSON
 			var mergedTags []string
@@ -169,15 +177,17 @@ SELECT id, source_app, source_path, tags_json, created_at, pinned, use_count, la
 			}
 			if _, err := tx.Exec(`
 UPDATE clip_items
-SET text_content = ?, html_content = ?, image_path = ?, files_json = ?, preview = ?, source_app = ?, source_path = ?, byte_size = ?, tags_json = ?, updated_at = ?, use_count = use_count + 1
+SET text_content = ?, html_content = ?, image_path = ?, files_json = ?, preview = ?, source_app = ?, source_path = ?, origin_device_id = ?, origin_device_name = ?, byte_size = ?, tags_json = ?, updated_at = ?, use_count = use_count + 1
 WHERE id = ?
-`, storeText, storeHTML, item.ImagePath, filesJSON, storePreview, keepApp, keepPath, item.ByteSize, mergedTagsJSON, now, existingID); err != nil {
+`, storeText, storeHTML, item.ImagePath, filesJSON, storePreview, keepApp, keepPath, keepOriginID, keepOriginName, item.ByteSize, mergedTagsJSON, now, existingID); err != nil {
 				return ClipItem{}, err
 			}
 			targetID = existingID
 			saved.ID = existingID
 			saved.SourceApp = keepApp
 			saved.SourcePath = keepPath
+			saved.OriginDeviceID = keepOriginID
+			saved.OriginDeviceName = keepOriginName
 			saved.Pinned = existingPinned != 0
 			saved.UseCount = existingUseCount + 1
 			saved.CreatedAt = time.UnixMilli(existingCreatedMs)
@@ -205,9 +215,9 @@ WHERE id = ?
 			return ClipItem{}, err
 		}
 		res, err := tx.Exec(`
-INSERT INTO clip_items (kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-`, string(item.Kind), item.Hash, storeText, storeHTML, item.ImagePath, filesJSON, storePreview, sourceApp, sourcePath, item.ByteSize, tagsJSON, now, now)
+INSERT INTO clip_items (kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+`, string(item.Kind), item.Hash, storeText, storeHTML, item.ImagePath, filesJSON, storePreview, sourceApp, sourcePath, originDeviceID, originDeviceName, item.ByteSize, tagsJSON, now, now)
 		if err != nil {
 			return ClipItem{}, err
 		}
@@ -243,7 +253,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
 // GetByID returns the full clipboard item for id, including complete text and HTML.
 func (s *Store) GetByID(id int64) (ClipItem, error) {
 	row := s.db.QueryRow(`
-SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
 FROM clip_items WHERE id = ?
 `, id)
 	return scanItem(row)
@@ -252,12 +262,43 @@ FROM clip_items WHERE id = ?
 // LatestItem returns the most recently updated clipboard item regardless of pin state.
 func (s *Store) LatestItem() (ClipItem, error) {
 	row := s.db.QueryRow(`
-SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
 FROM clip_items
 ORDER BY updated_at DESC, id DESC
 LIMIT 1
 `)
 	return scanItem(row)
+}
+
+// ListLocalSinceID returns up to limit locally-originated items with id > afterID in ascending ID order.
+// Items synced from remote LAN peers (origin_device_id != '') are excluded to prevent relay loops.
+func (s *Store) ListLocalSinceID(afterID int64, limit int) ([]ClipItem, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	rows, err := s.db.Query(`
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
+FROM clip_items
+WHERE id > ? AND origin_device_id = ''
+ORDER BY id ASC
+LIMIT ?
+`, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ClipItem
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) List(query string, kind ClipKind, limit int) ([]ClipItem, error) {
@@ -327,14 +368,14 @@ func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, 
 		args = append(args, limit)
 	}
 
-	cols := "id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
+	cols := "id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
 	if summary {
 		textCol := "CASE WHEN text_content LIKE 'dpapi:%' OR length(text_content) <= 1024 THEN text_content ELSE '' END"
 		if pinyinSearch || kw != "" {
 			// 关键词/拼音搜索时加密字段需完整取出以便解密后匹配，未加密字段限制在 8192 字符以内
 			textCol = "CASE WHEN text_content LIKE 'dpapi:%' THEN text_content ELSE substr(text_content, 1, 8192) END"
 		}
-		cols = "id, kind, content_hash, " + textCol + ", CASE WHEN kind = 'rich_text' THEN (CASE WHEN html_content LIKE 'dpapi:%' THEN html_content ELSE substr(html_content, 1, 8192) END) ELSE '' END, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
+		cols = "id, kind, content_hash, " + textCol + ", CASE WHEN kind = 'rich_text' THEN (CASE WHEN html_content LIKE 'dpapi:%' THEN html_content ELSE substr(html_content, 1, 8192) END) ELSE '' END, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
 	}
 
 	rows, err := s.db.Query(`

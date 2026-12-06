@@ -27,6 +27,7 @@ func (a *clipApp) buildSettingsGroups(c *ui.Context, msgs locales.Messages, sear
 		a.buildWindowSettingsGroup(c, msgs),
 		a.buildShortcutsSettingsGroup(c, msgs),
 		a.buildClipboardSettingsGroup(c, msgs),
+		a.buildLanSyncSettingsGroup(c, msgs),
 		a.buildPrivacySettingsGroup(c, msgs, searching),
 		a.buildAppearanceSettingsGroup(c, msgs),
 		a.buildListLayoutSettingsGroup(c, msgs),
@@ -338,10 +339,30 @@ func (a *clipApp) buildClipboardSettingsGroup(c *ui.Context, msgs locales.Messag
 					})
 				},
 			},
+		},
+	}
+}
+
+// 5. 局域网同步（一级目录）
+func (a *clipApp) buildLanSyncSettingsGroup(c *ui.Context, msgs locales.Messages) settingGroupDef {
+	return settingGroupDef{
+		key:      "lan-sync",
+		title:    msgs.SettingsGroupLanSync(),
+		icon:     iconLanSync,
+		expanded: &a.expanded.lanSync,
+		entries: []settingEntry{
 			{
-				section:  msgs.SettingsLanSync(),
-				keywords: []string{msgs.SettingsLanSync(), msgs.SettingsLanSyncDesc(), msgs.SettingsLanSyncPeers(), "lan sync 局域网 同步"},
-				render:   func() { a.renderLanSyncSettings(c, msgs) },
+				keywords: []string{
+					msgs.SettingsGroupLanSync(),
+					msgs.SettingsLanSync(),
+					msgs.SettingsLanSyncDesc(),
+					msgs.SettingsLanSyncWriteClip(),
+					msgs.SettingsLanSyncImages(),
+					msgs.SettingsLanSyncListen(),
+					msgs.SettingsLanSyncPeers(),
+					"lan sync pair device wifi 局域网 同步 配对 设备",
+				},
+				render: func() { a.renderLanSyncSettings(c, msgs) },
 			},
 		},
 	}

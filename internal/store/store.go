@@ -59,9 +59,11 @@ type ClipItem struct {
 	ImagePath  string
 	Files      []string
 	Preview    string
-	SourceApp  string
-	SourcePath string
-	ByteSize   int64
+	SourceApp        string
+	SourcePath       string
+	OriginDeviceID   string
+	OriginDeviceName string
+	ByteSize         int64
 	Pinned     bool
 	Tags       []string
 	UseCount   int
@@ -73,9 +75,11 @@ type ClipItem struct {
 type SaveOptions struct {
 	Deduplicate bool
 	MaxHistory  int
-	SourceApp   string
-	SourcePath  string
-	HTML        string
+	SourceApp        string
+	SourcePath       string
+	OriginDeviceID   string
+	OriginDeviceName string
+	HTML             string
 	Tags        []string
 }
 
@@ -234,6 +238,8 @@ CREATE TABLE IF NOT EXISTS clip_items (
 	preview TEXT NOT NULL DEFAULT '',
 	source_app TEXT NOT NULL DEFAULT '',
 	source_path TEXT NOT NULL DEFAULT '',
+	origin_device_id TEXT NOT NULL DEFAULT '',
+	origin_device_name TEXT NOT NULL DEFAULT '',
 	byte_size INTEGER NOT NULL DEFAULT 0,
 	pinned INTEGER NOT NULL DEFAULT 0,
 	pin_order INTEGER NOT NULL DEFAULT 0,
@@ -261,6 +267,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
 		return err
 	}
 	if err := ensureColumn(db, "clip_items", "last_used_at", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "clip_items", "origin_device_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "clip_items", "origin_device_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	const indexes = `
@@ -345,6 +357,8 @@ func scanRawItem(r rowScanner) (ClipItem, error) {
 		&it.Preview,
 		&it.SourceApp,
 		&it.SourcePath,
+		&it.OriginDeviceID,
+		&it.OriginDeviceName,
 		&it.ByteSize,
 		&pinnedInt,
 		&tagsJSON,

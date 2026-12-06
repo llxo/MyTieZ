@@ -19,6 +19,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type recentHashEntry struct {
+	hash  string
+	until time.Time
+}
+
+const (
+	lanSyncRecentHashLimit = 32
+	lanSyncRecentHashTTL   = 5 * time.Second
+)
+
 type lanSyncState struct {
 	svc         *lansync.Service
 	peersBuf    string
@@ -27,28 +37,44 @@ type lanSyncState struct {
 	portLoaded  bool
 	testing     bool
 
-	mu              sync.Mutex
-	lastRemoteHash  string
-	lastRemoteUntil time.Time
+	mu           sync.Mutex
+	recentRemote []recentHashEntry
 }
 
 func (s *lanSyncState) markReceived(h string) {
 	if h == "" {
 		return
 	}
+	now := time.Now()
+	until := now.Add(lanSyncRecentHashTTL)
 	s.mu.Lock()
-	s.lastRemoteHash = h
-	s.lastRemoteUntil = time.Now().Add(5 * time.Second)
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	kept := s.recentRemote[:0]
+	for _, e := range s.recentRemote {
+		if now.Before(e.until) && e.hash != h {
+			kept = append(kept, e)
+		}
+	}
+	kept = append(kept, recentHashEntry{hash: h, until: until})
+	if len(kept) > lanSyncRecentHashLimit {
+		kept = kept[len(kept)-lanSyncRecentHashLimit:]
+	}
+	s.recentRemote = kept
 }
 
 func (s *lanSyncState) wasRecentlyReceived(h string) bool {
 	if h == "" {
 		return false
 	}
+	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lastRemoteHash != "" && h == s.lastRemoteHash && time.Now().Before(s.lastRemoteUntil)
+	for _, e := range s.recentRemote {
+		if e.hash == h && now.Before(e.until) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *clipApp) lanSyncConfig() lansync.Config {
@@ -98,29 +124,46 @@ func (a *clipApp) stopLanSync() {
 }
 
 func (a *clipApp) pushItemToLanSync(id int64) {
-	if !a.settings.LanSyncEnabled || a.lanSync.svc == nil || a.store == nil || id <= 0 {
+	a.pushItemToLanSyncWithMode(id, false)
+}
+
+func (a *clipApp) pushHistoryItemToLanSync(id int64) {
+	a.pushItemToLanSyncWithMode(id, true)
+}
+
+func (a *clipApp) pushItemToLanSyncWithMode(id int64, fromHistory bool) {
+	if !a.settings.LanSyncEnabled || a.clipWatch.paused || a.lanSync.svc == nil || a.store == nil || id <= 0 {
 		return
 	}
 	item, err := a.store.GetByID(id)
 	if err != nil {
 		return
 	}
-	if a.lanSync.wasRecentlyReceived(item.Hash) {
-		return
+	if !fromHistory {
+		if item.OriginDeviceID != "" {
+			return
+		}
+		if a.lanSync.wasRecentlyReceived(item.Hash) {
+			return
+		}
+		if item.Kind != store.KindImage && a.lanSync.wasRecentlyReceived(store.TextContentHash(lansync.NormalizeText(item.Text), lansync.NormalizeText(item.HTML))) {
+			return
+		}
 	}
 	var payload lansync.Payload
 	switch item.Kind {
 	case store.KindText, store.KindRichText, store.KindURL, store.KindCode:
-		if strings.TrimSpace(item.Text) == "" {
+		normText := lansync.NormalizeText(item.Text)
+		if strings.TrimSpace(normText) == "" {
 			return
 		}
 		payload = lansync.Payload{
 			Kind:        string(item.Kind),
-			Content:     item.Text,
-			HTMLContent: item.HTML,
+			Content:     normText,
+			HTMLContent: lansync.NormalizeText(item.HTML),
 		}
 	case store.KindImage:
-		if item.ImagePath == "" {
+		if !a.settings.LanSyncImages || item.ImagePath == "" {
 			return
 		}
 		raw, err := os.ReadFile(item.ImagePath)
@@ -138,19 +181,28 @@ func (a *clipApp) pushItemToLanSync(id int64) {
 }
 
 func (a *clipApp) onLanSyncReceive(p lansync.Payload) {
+	a.handleLanSyncPayload(p, true)
+}
+
+func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bool) {
 	if a.store == nil {
 		return
 	}
 	opts := store.SaveOptions{
-		Deduplicate: a.settings.Deduplicate,
-		MaxHistory:  a.settings.MaxHistory,
-		SourceApp:   p.OriginName,
+		Deduplicate:      a.settings.Deduplicate,
+		MaxHistory:       a.settings.MaxHistory,
+		SourceApp:        p.OriginName,
+		OriginDeviceID:   p.OriginDeviceID,
+		OriginDeviceName: p.OriginName,
 	}
 	var item store.ClipItem
 	var err error
 
 	switch store.ClipKind(p.Kind) {
 	case store.KindImage:
+		if !a.settings.LanSyncImages {
+			return
+		}
 		raw, decErr := base64.StdEncoding.DecodeString(p.ImageBase64)
 		if decErr != nil || len(raw) == 0 {
 			return
@@ -159,12 +211,14 @@ func (a *clipApp) onLanSyncReceive(p lansync.Payload) {
 		a.lanSync.markReceived(hex.EncodeToString(sum[:]))
 		item, err = a.store.SaveImage(raw, opts)
 	default:
-		if strings.TrimSpace(p.Content) == "" {
+		normText := lansync.NormalizeText(p.Content)
+		normHTML := lansync.NormalizeText(p.HTMLContent)
+		if strings.TrimSpace(normText) == "" {
 			return
 		}
-		opts.HTML = p.HTMLContent
-		a.lanSync.markReceived(store.TextContentHash(p.Content, p.HTMLContent))
-		item, err = a.store.SaveText(p.Content, opts)
+		opts.HTML = normHTML
+		a.lanSync.markReceived(store.TextContentHash(normText, normHTML))
+		item, err = a.store.SaveText(normText, opts)
 	}
 	if err != nil {
 		log.Printf("lan sync save received item: %v", err)
@@ -173,12 +227,15 @@ func (a *clipApp) onLanSyncReceive(p lansync.Payload) {
 	a.lanSync.markReceived(item.Hash)
 
 	applyReceived := func() {
-		a.clipWatch.markSelfCopyHash(item.Hash)
-		if mygo.App.IsReady() || writeClipItemFn != nil {
-			if err := writeClipItemFn(item, false); err != nil {
-				log.Printf("lan sync write clipboard: %v", err)
-			} else {
-				a.clipWatch.captureIgnoreSeq()
+		shouldWriteClip := allowWriteClipboard && a.settings.LanSyncWriteClip && !a.clipWatch.paused
+		if shouldWriteClip {
+			a.clipWatch.markSelfCopyHash(item.Hash)
+			if mygo.App.IsReady() || writeClipItemFn != nil {
+				if err := writeClipItemFn(item, false); err != nil {
+					log.Printf("lan sync write clipboard: %v", err)
+				} else {
+					a.clipWatch.captureIgnoreSeq()
+				}
 			}
 		}
 		if a.panel != nil && a.panel.IsVisible() {
@@ -256,6 +313,12 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 		a.persistSettings()
 		a.syncLanSyncConfig()
 	})
+	a.renderSwitchRow(c, msgs.SettingsLanSyncWriteClip(), msgs.SettingsLanSyncWriteClipDesc(), &a.settings.LanSyncWriteClip, func(bool) {
+		a.persistSettings()
+	})
+	a.renderSwitchRow(c, msgs.SettingsLanSyncImages(), msgs.SettingsLanSyncImagesDesc(), &a.settings.LanSyncImages, func(bool) {
+		a.persistSettings()
+	})
 	if !a.lanSync.portLoaded {
 		a.lanSync.portBuf = strconv.Itoa(a.settings.LanSyncPort)
 		a.lanSync.portLoaded = true
@@ -290,9 +353,20 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 						a.activatePanelForInput()
 					}
 				})
-			if portBox.Changed() {
+			if portBox.Submitted() {
 				a.applyLanSyncPortFromInput(a.lanSync.portBuf)
 			}
+			applyBtn := ui.ButtonBase(c).Padding(4, 10).Height(30).Center().Radius(m.ControlRadius(30)).
+				Label(msgs.SettingsLanSyncPortApply()).
+				Background(surfaceBg(t, false)).Border(1, t.Border)
+			if applyBtn.Hovered() {
+				applyBtn.Background(t.SurfaceHover)
+			}
+			applyBtn.OnClick(func() {
+				a.applyLanSyncPortFromInput(a.lanSync.portBuf)
+			}).Children(func() {
+				ui.Text(c, msgs.SettingsLanSyncPortApply()).FontSize(12).FontWeight(500).TextColor(t.Text)
+			})
 		})
 
 		ui.Column(c).FillWidth().Gap(4).Children(func() {

@@ -3764,24 +3764,74 @@ func (msgs Messages) SettingsGroupAbout() string {
 	return Catalog.Format(msgs.locale, "settingsGroupAbout", nil)
 }
 
-// SettingsLanSync says "局域网同步（原型）"
+// SettingsGroupLanSync says "局域网同步"
+// in the language the app shows.
+func SettingsGroupLanSync() string { return In(i18n.Locale()).SettingsGroupLanSync() }
+
+// SettingsGroupLanSync says "局域网同步"
+// in the language of msgs.
+func (msgs Messages) SettingsGroupLanSync() string {
+	return Catalog.Format(msgs.locale, "settingsGroupLanSync", nil)
+}
+
+// SettingsLanSync says "启用局域网同步"
 // in the language the app shows.
 func SettingsLanSync() string { return In(i18n.Locale()).SettingsLanSync() }
 
-// SettingsLanSync says "局域网同步（原型）"
+// SettingsLanSync says "启用局域网同步"
 // in the language of msgs.
 func (msgs Messages) SettingsLanSync() string {
 	return Catalog.Format(msgs.locale, "settingsLanSync", nil)
 }
 
-// SettingsLanSyncDesc says "在同网段设备间实时同步文本、富文本与图片（暂未加密）"
+// SettingsLanSyncDesc says "在同网段设备间同步文本、富文本与图片"
 // in the language the app shows.
 func SettingsLanSyncDesc() string { return In(i18n.Locale()).SettingsLanSyncDesc() }
 
-// SettingsLanSyncDesc says "在同网段设备间实时同步文本、富文本与图片（暂未加密）"
+// SettingsLanSyncDesc says "在同网段设备间同步文本、富文本与图片"
 // in the language of msgs.
 func (msgs Messages) SettingsLanSyncDesc() string {
 	return Catalog.Format(msgs.locale, "settingsLanSyncDesc", nil)
+}
+
+// SettingsLanSyncWriteClip says "实时写入系统剪贴板"
+// in the language the app shows.
+func SettingsLanSyncWriteClip() string { return In(i18n.Locale()).SettingsLanSyncWriteClip() }
+
+// SettingsLanSyncWriteClip says "实时写入系统剪贴板"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncWriteClip() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncWriteClip", nil)
+}
+
+// SettingsLanSyncWriteClipDesc says "关闭后，收到的远端记录仅写入历史列表，不覆盖当前系统剪贴板"
+// in the language the app shows.
+func SettingsLanSyncWriteClipDesc() string { return In(i18n.Locale()).SettingsLanSyncWriteClipDesc() }
+
+// SettingsLanSyncWriteClipDesc says "关闭后，收到的远端记录仅写入历史列表，不覆盖当前系统剪贴板"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncWriteClipDesc() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncWriteClipDesc", nil)
+}
+
+// SettingsLanSyncImages says "同步图片"
+// in the language the app shows.
+func SettingsLanSyncImages() string { return In(i18n.Locale()).SettingsLanSyncImages() }
+
+// SettingsLanSyncImages says "同步图片"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncImages() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncImages", nil)
+}
+
+// SettingsLanSyncImagesDesc says "关闭后仅同步纯文本、富文本、链接与代码"
+// in the language the app shows.
+func SettingsLanSyncImagesDesc() string { return In(i18n.Locale()).SettingsLanSyncImagesDesc() }
+
+// SettingsLanSyncImagesDesc says "关闭后仅同步纯文本、富文本、链接与代码"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncImagesDesc() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncImagesDesc", nil)
 }
 
 // SettingsLanSyncListen says "本机监听端口"
@@ -3792,6 +3842,16 @@ func SettingsLanSyncListen() string { return In(i18n.Locale()).SettingsLanSyncLi
 // in the language of msgs.
 func (msgs Messages) SettingsLanSyncListen() string {
 	return Catalog.Format(msgs.locale, "settingsLanSyncListen", nil)
+}
+
+// SettingsLanSyncPortApply says "应用"
+// in the language the app shows.
+func SettingsLanSyncPortApply() string { return In(i18n.Locale()).SettingsLanSyncPortApply() }
+
+// SettingsLanSyncPortApply says "应用"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPortApply() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPortApply", nil)
 }
 
 // SettingsLanSyncLocalIPs says "本机局域网地址"

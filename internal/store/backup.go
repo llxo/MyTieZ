@@ -58,9 +58,11 @@ type BackupItem struct {
 	ImageFile  string    `json:"image_file,omitempty"`
 	Files      []string  `json:"files,omitempty"`
 	Preview    string    `json:"preview,omitempty"`
-	SourceApp  string    `json:"source_app,omitempty"`
-	SourcePath string    `json:"source_path,omitempty"`
-	ByteSize   int64     `json:"byte_size,omitempty"`
+	SourceApp        string    `json:"source_app,omitempty"`
+	SourcePath       string    `json:"source_path,omitempty"`
+	OriginDeviceID   string    `json:"origin_device_id,omitempty"`
+	OriginDeviceName string    `json:"origin_device_name,omitempty"`
+	ByteSize         int64     `json:"byte_size,omitempty"`
 	Pinned     bool      `json:"pinned,omitempty"`
 	Tags       []string  `json:"tags,omitempty"`
 	UseCount   int       `json:"use_count,omitempty"`
@@ -430,9 +432,9 @@ func (s *Store) applyImportedBackup(items []BackupItem, imageEntries map[string]
 		useCount := max(0, bi.UseCount)
 
 		if _, err := tx.Exec(`
-INSERT INTO clip_items (kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, use_count, created_at, updated_at, last_used_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`, string(bi.Kind), bi.Hash, storeText, storeHTML, imagePath, filesJSON, storePreview, bi.SourceApp, bi.SourcePath, bi.ByteSize, pinnedVal, tagsJSON, useCount, createdMs, updatedMs, lastUsedMs); err != nil {
+INSERT INTO clip_items (kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, use_count, created_at, updated_at, last_used_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`, string(bi.Kind), bi.Hash, storeText, storeHTML, imagePath, filesJSON, storePreview, bi.SourceApp, bi.SourcePath, bi.OriginDeviceID, bi.OriginDeviceName, bi.ByteSize, pinnedVal, tagsJSON, useCount, createdMs, updatedMs, lastUsedMs); err != nil {
 			return ImportResult{}, err
 		}
 		res.Imported++
@@ -450,7 +452,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
 func (s *Store) loadAllItemsForBackup() ([]ClipItem, error) {
 	rows, err := s.db.Query(`
-SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, origin_device_id, origin_device_name, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
 FROM clip_items
 ORDER BY updated_at ASC, id ASC
 `)
