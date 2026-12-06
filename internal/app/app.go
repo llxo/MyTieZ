@@ -120,6 +120,7 @@ func newClipApp(st *store.Store, iconPNG []byte) *clipApp {
 		thumbs:     newBitmapCacheWithBudget(1, maxThumbCacheBytes),
 		appIcons:   newBitmapCacheWithBudget(2, maxAppIconCacheBytes),
 	}
+	a.refreshLanSyncRuntimeOpts()
 	return a
 }
 

@@ -31,6 +31,12 @@ const (
 	lanSyncRecentHashTTL   = 5 * time.Second
 )
 
+type lanSyncRuntimeOpts struct {
+	deduplicate bool
+	maxHistory  int
+	syncImages  bool
+}
+
 type lanSyncState struct {
 	svc           *lansync.Service
 	portBuf       string
@@ -40,9 +46,29 @@ type lanSyncState struct {
 	pairingBusy   bool
 	testingPeerID string
 	lastAutoScan  time.Time
+	localIPs      []string
+	localIPsAt    time.Time
 
 	mu           sync.Mutex
 	recentRemote []recentHashEntry
+	opts         lanSyncRuntimeOpts
+}
+
+func (a *clipApp) refreshLanSyncRuntimeOpts() {
+	a.lanSync.mu.Lock()
+	a.lanSync.opts = lanSyncRuntimeOpts{
+		deduplicate: a.settings.Deduplicate,
+		maxHistory:  a.settings.MaxHistory,
+		syncImages:  a.settings.LanSyncImages,
+	}
+	a.lanSync.mu.Unlock()
+}
+
+func (s *lanSyncState) runtimeOpts() lanSyncRuntimeOpts {
+	s.mu.Lock()
+	opts := s.opts
+	s.mu.Unlock()
+	return opts
 }
 
 func (s *lanSyncState) markReceived(h string) {
@@ -252,11 +278,11 @@ func (a *clipApp) onLanSyncLatestSeq() int64 {
 	if a.store == nil {
 		return 0
 	}
-	item, err := a.store.LatestItem()
+	id, err := a.store.LatestLocalID()
 	if err != nil {
 		return 0
 	}
-	return item.ID
+	return id
 }
 
 func (a *clipApp) onLanSyncListSince(afterSeq int64, limit int) []lansync.Payload {
@@ -267,9 +293,10 @@ func (a *clipApp) onLanSyncListSince(afterSeq int64, limit int) []lansync.Payloa
 	if err != nil || len(items) == 0 {
 		return nil
 	}
+	syncImages := a.lanSync.runtimeOpts().syncImages
 	out := make([]lansync.Payload, 0, len(items))
 	for _, it := range items {
-		p, ok := a.buildLanSyncPayload(it)
+		p, ok := buildLanSyncPayload(it, syncImages)
 		if !ok {
 			continue
 		}
@@ -278,7 +305,7 @@ func (a *clipApp) onLanSyncListSince(afterSeq int64, limit int) []lansync.Payloa
 	return out
 }
 
-func (a *clipApp) buildLanSyncPayload(item store.ClipItem) (lansync.Payload, bool) {
+func buildLanSyncPayload(item store.ClipItem, syncImages bool) (lansync.Payload, bool) {
 	switch item.Kind {
 	case store.KindText, store.KindRichText, store.KindURL, store.KindCode:
 		normText := lansync.NormalizeText(item.Text)
@@ -293,7 +320,7 @@ func (a *clipApp) buildLanSyncPayload(item store.ClipItem) (lansync.Payload, boo
 			CreatedAt:   item.CreatedAt.UnixMilli(),
 		}, true
 	case store.KindImage:
-		if !a.settings.LanSyncImages || item.ImagePath == "" {
+		if !syncImages || item.ImagePath == "" {
 			return lansync.Payload{}, false
 		}
 		raw, err := os.ReadFile(item.ImagePath)
@@ -338,7 +365,7 @@ func (a *clipApp) pushItemToLanSyncWithMode(id int64, fromHistory bool) {
 			return
 		}
 	}
-	payload, ok := a.buildLanSyncPayload(item)
+	payload, ok := buildLanSyncPayload(item, a.settings.LanSyncImages)
 	if !ok {
 		return
 	}
@@ -357,9 +384,14 @@ func (a *clipApp) onLanSyncCatchUpReceive(p lansync.Payload) {
 }
 
 func (a *clipApp) onLanSyncDiscovered(_ lansync.DiscoveredPeer) {
-	if a.panel != nil && a.panel.IsVisible() && a.showSettings {
-		a.panel.Invalidate()
+	if a.panel == nil {
+		return
 	}
+	a.panel.Update(func() {
+		if a.panel.IsVisible() && a.showSettings {
+			a.panel.Invalidate()
+		}
+	})
 }
 
 func (a *clipApp) refreshLanSyncDiscovery() {
@@ -376,9 +408,10 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 	if a.store == nil {
 		return
 	}
+	rtOpts := a.lanSync.runtimeOpts()
 	opts := store.SaveOptions{
-		Deduplicate:      a.settings.Deduplicate,
-		MaxHistory:       a.settings.MaxHistory,
+		Deduplicate:      rtOpts.deduplicate,
+		MaxHistory:       rtOpts.maxHistory,
 		SourceApp:        p.OriginName,
 		OriginDeviceID:   p.OriginDeviceID,
 		OriginDeviceName: p.OriginName,
@@ -388,7 +421,7 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 
 	switch store.ClipKind(p.Kind) {
 	case store.KindImage:
-		if !a.settings.LanSyncImages {
+		if !rtOpts.syncImages {
 			return
 		}
 		raw := p.ImageBytes
@@ -589,7 +622,11 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 	}
 
 	ui.Column(c).FillWidth().Padding(2, 16, 10, 16).Gap(10).Children(func() {
-		if ips := lansync.LocalIPv4Addrs(); len(ips) > 0 {
+		if a.lanSync.localIPsAt.IsZero() || time.Since(a.lanSync.localIPsAt) > 15*time.Second {
+			a.lanSync.localIPs = lansync.LocalIPv4Addrs()
+			a.lanSync.localIPsAt = time.Now()
+		}
+		if ips := a.lanSync.localIPs; len(ips) > 0 {
 			port := a.settings.LanSyncPort
 			if port <= 0 {
 				port = lansync.DefaultPort
@@ -631,15 +668,15 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 
 		// Pairing section
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			var pairCode string
+			var pairActive bool
+			if a.lanSync.svc != nil {
+				pairCode, _, pairActive = a.lanSync.svc.PairingStatus()
+			}
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, msgs.SettingsLanSyncPairSection()).FontSize(13).FontWeight(600).TextColor(t.Text).Grow(1)
-				var code string
-				var active bool
-				if a.lanSync.svc != nil {
-					code, _, active = a.lanSync.svc.PairingStatus()
-				}
 				btnLabel := msgs.SettingsLanSyncGenCodeBtn()
-				if active {
+				if pairActive {
 					btnLabel = msgs.SettingsLanSyncStopCodeBtn()
 				}
 				genBtn := ui.ButtonBase(c).Padding(4, 10).Height(28).Center().Radius(m.ControlRadius(28)).
@@ -648,7 +685,7 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 					genBtn.Background(t.SurfaceHover)
 				}
 				genBtn.OnClick(func() {
-					if active && a.lanSync.svc != nil {
+					if pairActive && a.lanSync.svc != nil {
 						a.lanSync.svc.StopPairing()
 					} else {
 						a.startLanSyncPairing()
@@ -656,16 +693,13 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 				}).Children(func() {
 					ui.Text(c, btnLabel).FontSize(12).FontWeight(500).TextColor(t.Text)
 				})
-				_ = code
 			})
 
-			if a.lanSync.svc != nil {
-				if code, _, active := a.lanSync.svc.PairingStatus(); active {
-					ui.Box(c).FillWidth().Padding(8, 10).Radius(m.RadiusControl).
-						Background(t.SurfaceHover).Border(1, t.Accent).Children(func() {
-						ui.Text(c, msgs.SettingsLanSyncCodeHint(code)).FontSize(12.5).FontWeight(600).TextColor(t.Accent).Wrap()
-					})
-				}
+			if pairActive {
+				ui.Box(c).FillWidth().Padding(8, 10).Radius(m.RadiusControl).
+					Background(t.SurfaceHover).Border(1, t.Accent).Children(func() {
+					ui.Text(c, msgs.SettingsLanSyncCodeHint(pairCode)).FontSize(12.5).FontWeight(600).TextColor(t.Accent).Wrap()
+				})
 			}
 
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
@@ -713,6 +747,7 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 				}
 				scanBtn.OnClick(func() {
 					a.lanSync.lastAutoScan = time.Now()
+					a.lanSync.localIPsAt = time.Time{}
 					a.refreshLanSyncDiscovery()
 				}).Children(func() {
 					ui.Text(c, msgs.SettingsLanSyncScanBtn()).FontSize(12).FontWeight(500).TextColor(t.Text)

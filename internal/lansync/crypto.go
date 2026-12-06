@@ -144,22 +144,27 @@ func decodePayloadBinary(raw []byte) (Payload, error) {
 }
 
 func encodePayloadBatchBinary(items []Payload) ([]byte, error) {
-	var out []byte
+	out := make([]byte, 4)
 	var hdr [4]byte
-	binary.BigEndian.PutUint32(hdr[:], uint32(len(items)))
-	out = append(out, hdr[:]...)
+	written := 0
 	for _, it := range items {
 		frame, err := encodePayloadBinary(it)
 		if err != nil {
 			continue
 		}
 		if len(out)+4+len(frame) > maxPayloadBytes {
+			if written == 0 {
+				// Skip an individual item that cannot fit in a single batch frame so catch-up does not stall forever.
+				continue
+			}
 			break
 		}
 		binary.BigEndian.PutUint32(hdr[:], uint32(len(frame)))
 		out = append(out, hdr[:]...)
 		out = append(out, frame...)
+		written++
 	}
+	binary.BigEndian.PutUint32(out[0:4], uint32(written))
 	return out, nil
 }
 
@@ -281,6 +286,19 @@ func computeRequestSig(key []byte, method, path, deviceID, ts, nonce string) str
 	mac.Write([]byte(ts))
 	mac.Write([]byte("|"))
 	mac.Write([]byte(nonce))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func computePingRespSig(key []byte, deviceID, reqNonce, respTS string, latestSeq int64) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("ping-resp|"))
+	mac.Write([]byte(deviceID))
+	mac.Write([]byte("|"))
+	mac.Write([]byte(reqNonce))
+	mac.Write([]byte("|"))
+	mac.Write([]byte(respTS))
+	mac.Write([]byte("|"))
+	mac.Write([]byte(strconv.FormatInt(latestSeq, 10)))
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 

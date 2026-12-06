@@ -25,7 +25,8 @@ const (
 
 	protocolVersion = "mytiez-lan-v2"
 	maxPayloadBytes = 16 << 20
-	pushTimeout     = 4 * time.Second
+	controlTimeout  = 4 * time.Second
+	transferTimeout = 15 * time.Second
 )
 
 // TrustedPeer represents a paired remote peer with its own independent AES-256 key.
@@ -119,6 +120,7 @@ type Service struct {
 	srv        *http.Server
 	udpConn    *net.UDPConn
 	client     *http.Client
+	dataClient *http.Client
 	running    bool
 	nowFn      func() time.Time
 
@@ -135,7 +137,8 @@ func NewService(cfg Config) *Service {
 		discovered: make(map[string]DiscoveredPeer),
 		catchingUp: make(map[string]bool),
 		nonces:     newNonceCache(),
-		client:     &http.Client{Timeout: pushTimeout},
+		client:     &http.Client{Timeout: controlTimeout},
+		dataClient: &http.Client{Timeout: transferTimeout},
 		nowFn:      time.Now,
 	}
 	s.applyTrustedPeersLocked(cfg.TrustedPeers)
@@ -205,6 +208,9 @@ func (s *Service) Start() error {
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      20 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	s.ln = ln
 	s.srv = srv
@@ -302,6 +308,20 @@ func (s *Service) UpsertTrustedPeer(peer TrustedPeer) {
 	peer.Addr = NormalizePeerAddr(peer.Addr, DefaultPort)
 	s.mu.Lock()
 	if peer.DeviceID != s.cfg.DeviceID {
+		if existing, ok := s.trusted[peer.DeviceID]; ok {
+			if peer.DeviceName == "" {
+				peer.DeviceName = existing.DeviceName
+			}
+			if peer.Addr == "" {
+				peer.Addr = existing.Addr
+			}
+			if peer.LastSeen < existing.LastSeen {
+				peer.LastSeen = existing.LastSeen
+			}
+			if peer.LastSeq < existing.LastSeq {
+				peer.LastSeq = existing.LastSeq
+			}
+		}
 		s.trusted[peer.DeviceID] = peer
 		s.keys[peer.DeviceID] = key
 	}
@@ -530,7 +550,7 @@ func (s *Service) postEncryptedPush(addr, selfID string, key, plainFrame []byte)
 	req.Header.Set(headerDeviceID, selfID)
 	req.Header.Set(headerTimestamp, ts)
 	req.Header.Set(headerNonce, nonceB64)
-	resp, err := s.client.Do(req)
+	resp, err := s.dataClient.Do(req)
 	if err != nil {
 		return
 	}
@@ -609,6 +629,15 @@ func (s *Service) PingPeer(peer TrustedPeer) (PingResponse, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&out); err != nil {
 		return PingResponse{}, err
 	}
+	respTS := strings.TrimSpace(resp.Header.Get(headerTimestamp))
+	respSig := strings.TrimSpace(resp.Header.Get(headerSignature))
+	if respTS == "" || respSig == "" || !isTimestampWithinWindow(respTS, s.now()) {
+		return PingResponse{}, ErrUnauthorized
+	}
+	expectedSig := computePingRespSig(key, out.DeviceID, nonceB64, respTS, out.LatestSeq)
+	if !hmac.Equal([]byte(respSig), []byte(expectedSig)) {
+		return PingResponse{}, ErrUnauthorized
+	}
 	return out, nil
 }
 
@@ -646,7 +675,7 @@ func (s *Service) FetchSince(peer TrustedPeer, afterSeq int64, limit int) ([]Pay
 	req.Header.Set(headerNonce, nonceB64)
 	req.Header.Set(headerSignature, computeRequestSig(key, http.MethodGet, path, selfID, ts, nonceB64))
 
-	resp, err := s.client.Do(req)
+	resp, err := s.dataClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -708,25 +737,6 @@ func (s *Service) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	now := s.now()
-	s.mu.Lock()
-	pw := s.pairing
-	if pw == nil || !now.Before(pw.expiresAt) {
-		s.pairing = nil
-		s.mu.Unlock()
-		http.Error(w, "pairing closed", http.StatusForbidden)
-		return
-	}
-	code := pw.code
-	selfID := s.cfg.DeviceID
-	selfName := s.cfg.DeviceName
-	onPaired := s.cfg.OnPaired
-	s.mu.Unlock()
-
-	if req.DeviceID == "" || req.DeviceID == selfID {
-		http.Error(w, "invalid device id", http.StatusBadRequest)
-		return
-	}
 	cPubBytes, err := base64.StdEncoding.DecodeString(req.PubKey)
 	if err != nil {
 		http.Error(w, "invalid public key", http.StatusBadRequest)
@@ -742,25 +752,43 @@ func (s *Service) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid proof", http.StatusBadRequest)
 		return
 	}
-	expected := computePairProof(code, "pair-req", cPubBytes, req.DeviceID, cNonce)
-	if !hmac.Equal(cProof, expected) {
-		s.mu.Lock()
-		if s.pairing != nil && s.pairing.code == code {
-			s.pairing.failures++
-			if s.pairing.failures >= maxPairingFailures {
-				s.pairing = nil
-			}
-		}
-		s.mu.Unlock()
-		http.Error(w, "invalid pairing code", http.StatusUnauthorized)
-		return
-	}
-
 	cPub, err := ecdh.X25519().NewPublicKey(cPubBytes)
 	if err != nil {
 		http.Error(w, "invalid public key", http.StatusBadRequest)
 		return
 	}
+
+	now := s.now()
+	s.mu.Lock()
+	pw := s.pairing
+	if pw == nil || !now.Before(pw.expiresAt) {
+		s.pairing = nil
+		s.mu.Unlock()
+		http.Error(w, "pairing closed", http.StatusForbidden)
+		return
+	}
+	selfID := s.cfg.DeviceID
+	selfName := s.cfg.DeviceName
+	onPaired := s.cfg.OnPaired
+	if req.DeviceID == "" || req.DeviceID == selfID {
+		s.mu.Unlock()
+		http.Error(w, "invalid device id", http.StatusBadRequest)
+		return
+	}
+	code := pw.code
+	expected := computePairProof(code, "pair-req", cPubBytes, req.DeviceID, cNonce)
+	if !hmac.Equal(cProof, expected) {
+		pw.failures++
+		if pw.failures >= maxPairingFailures {
+			s.pairing = nil
+		}
+		s.mu.Unlock()
+		http.Error(w, "invalid pairing code", http.StatusUnauthorized)
+		return
+	}
+	// Atomically consume the one-time pairing window inside the lock so concurrent requests cannot reuse it.
+	s.pairing = nil
+	s.mu.Unlock()
 	hPriv, err := newX25519Key()
 	if err != nil {
 		http.Error(w, "key error", http.StatusInternalServerError)
@@ -801,8 +829,6 @@ func (s *Service) handlePair(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	// One-time code: close pairing window upon successful handshake.
-	s.pairing = nil
 	s.trusted[peer.DeviceID] = peer
 	s.keys[peer.DeviceID] = key
 	s.mu.Unlock()
@@ -859,11 +885,12 @@ func (s *Service) handlePing(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	senderID, _, ok := s.authenticateHMACRequest(r)
+	senderID, key, ok := s.authenticateHMACRequest(r)
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	reqNonce := strings.TrimSpace(r.Header.Get(headerNonce))
 	s.mu.RLock()
 	cfg := s.cfg
 	s.mu.RUnlock()
@@ -872,10 +899,15 @@ func (s *Service) handlePing(w http.ResponseWriter, r *http.Request) {
 	if cfg.OnLatestSeq != nil {
 		latestSeq = cfg.OnLatestSeq()
 	}
+	now := s.now()
 	if cfg.OnPeerSeen != nil {
-		cfg.OnPeerSeen(senderID, "", s.now().UnixMilli())
+		cfg.OnPeerSeen(senderID, "", now.UnixMilli())
 	}
+	respTS := strconv.FormatInt(now.UnixMilli(), 10)
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerVersion, "2")
+	w.Header().Set(headerTimestamp, respTS)
+	w.Header().Set(headerSignature, computePingRespSig(key, cfg.DeviceID, reqNonce, respTS, latestSeq))
 	_ = json.NewEncoder(w).Encode(PingResponse{
 		DeviceID:   cfg.DeviceID,
 		DeviceName: cfg.DeviceName,

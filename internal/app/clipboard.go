@@ -315,6 +315,7 @@ func (a *clipApp) clearAll() {
 }
 
 func (a *clipApp) persistSettings() {
+	a.refreshLanSyncRuntimeOpts()
 	if a.persist.timer != nil {
 		a.persist.timer.Stop()
 		a.persist.timer = nil
@@ -329,6 +330,7 @@ func (a *clipApp) persistSettings() {
 }
 
 func (a *clipApp) schedulePersistSettings() {
+	a.refreshLanSyncRuntimeOpts()
 	a.persist.pending = true
 	if a.persist.timer != nil {
 		a.persist.timer.Reset(300 * time.Millisecond)

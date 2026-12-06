@@ -270,6 +270,13 @@ LIMIT 1
 	return scanItem(row)
 }
 
+// LatestLocalID returns the highest ID among locally-originated items, or 0 if none exist.
+func (s *Store) LatestLocalID() (int64, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM clip_items WHERE origin_device_id = ''`).Scan(&id)
+	return id, err
+}
+
 // ListLocalSinceID returns up to limit locally-originated items with id > afterID in ascending ID order.
 // Items synced from remote LAN peers (origin_device_id != '') are excluded to prevent relay loops.
 func (s *Store) ListLocalSinceID(afterID int64, limit int) ([]ClipItem, error) {

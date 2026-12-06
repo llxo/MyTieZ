@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -346,5 +348,73 @@ func TestDiscoveryIPRefreshAndCatchUp(t *testing.T) {
 	peers := svcA.TrustedPeers()
 	if len(peers) != 1 || peers[0].Addr != wantRefreshed {
 		t.Fatalf("expected refreshed addr %q, got %+v", wantRefreshed, peers)
+	}
+}
+
+func TestPingRejectsUnauthenticatedServerResponse(t *testing.T) {
+	// Simulate a rogue LAN server spoofing /sync/ping without knowing the shared key.
+	rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"device_id":"dev-b","device_name":"Fake-B","protocol":"mytiez-lan-v2","latest_seq":999}`))
+	}))
+	defer rogue.Close()
+
+	key, _ := randomBytes(aes256KeySize)
+	svc := NewService(Config{DeviceID: "dev-a"})
+	peer := TrustedPeer{
+		DeviceID:  "dev-b",
+		Addr:      rogue.Listener.Addr().String(),
+		KeyBase64: base64.StdEncoding.EncodeToString(key),
+	}
+	if _, err := svc.PingPeer(peer); err != ErrUnauthorized {
+		t.Fatalf("expected ErrUnauthorized for unsigned ping response, got %v", err)
+	}
+}
+
+func TestConcurrentPairConsumesWindowOnce(t *testing.T) {
+	host := NewService(Config{Port: 0, DiscoveryPort: -1, DeviceID: "host", DeviceName: "Host"})
+	if err := host.Start(); err != nil {
+		t.Fatalf("start host: %v", err)
+	}
+	defer host.Stop()
+
+	code, _, err := host.StartPairing(DefaultPairingTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var successes atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			cli := NewService(Config{DeviceID: "cli-" + strconv.Itoa(idx), DeviceName: "Cli"})
+			if _, err := cli.PairWithPeer(host.Addr(), code); err == nil {
+				successes.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if got := successes.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 successful pairing from concurrent attempts, got %d", got)
+	}
+}
+
+func TestEncodePayloadBatchSkipsOversizeAndUpdatesCount(t *testing.T) {
+	oversize := make([]byte, maxPayloadBytes+64)
+	batch, err := encodePayloadBatchBinary([]Payload{
+		{Seq: 1, Kind: "image", ImageBytes: oversize},
+		{Seq: 2, Kind: "text", Content: "ok-after-oversize"},
+	})
+	if err != nil {
+		t.Fatalf("encodePayloadBatchBinary: %v", err)
+	}
+	decoded, err := decodePayloadBatchBinary(batch)
+	if err != nil {
+		t.Fatalf("decodePayloadBatchBinary: %v", err)
+	}
+	if len(decoded) != 1 || decoded[0].Seq != 2 || decoded[0].Content != "ok-after-oversize" {
+		t.Fatalf("unexpected decoded batch: %+v", decoded)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -15,6 +16,8 @@ const (
 
 	discoveryMaxPacketBytes = 1024
 	discoveryCatchUpLimit   = 20
+	discoveryPeerTTL        = 5 * time.Minute
+	discoveryMaxPeers       = 64
 )
 
 // DiscoveredPeer describes a peer observed via LAN UDP discovery.
@@ -79,12 +82,15 @@ func (s *Service) DiscoveryAddr() string {
 
 // DiscoveredPeers returns recently discovered LAN peers sorted by LastSeen descending.
 func (s *Service) DiscoveredPeers() []DiscoveredPeer {
+	cutoff := s.now().Add(-discoveryPeerTTL).UnixMilli()
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	out := make([]DiscoveredPeer, 0, len(s.discovered))
 	for _, p := range s.discovered {
-		out = append(out, p)
+		if p.LastSeen >= cutoff {
+			out = append(out, p)
+		}
 	}
+	s.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].LastSeen != out[j].LastSeen {
 			return out[i].LastSeen > out[j].LastSeen
@@ -209,12 +215,33 @@ func (s *Service) handleDiscoveryPacket(conn *net.UDPConn, raw []byte, from *net
 		LastSeen:   nowMs,
 	}
 
+	cutoff := s.now().Add(-discoveryPeerTTL).UnixMilli()
 	s.mu.Lock()
 	if existing, ok := s.discovered[dp.DeviceID]; ok && dp.DeviceName == "" {
 		dp.DeviceName = existing.DeviceName
 	}
 	if tp, ok := s.trusted[dp.DeviceID]; ok && dp.DeviceName == "" {
 		dp.DeviceName = tp.DeviceName
+	}
+	if len(s.discovered) >= discoveryMaxPeers {
+		for id, cur := range s.discovered {
+			if cur.LastSeen < cutoff {
+				delete(s.discovered, id)
+			}
+		}
+		if len(s.discovered) >= discoveryMaxPeers {
+			var oldestID string
+			var oldestSeen int64
+			for id, cur := range s.discovered {
+				if oldestID == "" || cur.LastSeen < oldestSeen {
+					oldestID = id
+					oldestSeen = cur.LastSeen
+				}
+			}
+			if oldestID != "" {
+				delete(s.discovered, oldestID)
+			}
+		}
 	}
 	s.discovered[dp.DeviceID] = dp
 	s.mu.Unlock()

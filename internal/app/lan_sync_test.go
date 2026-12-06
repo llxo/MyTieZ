@@ -143,6 +143,23 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 		t.Fatalf("expected catch-up item saved in history, got %d items", len(itemsAfterCatchUp))
 	}
 
+	// Verify onLanSyncLatestSeq tracks highest local ID even after older item dedup or remote insert.
+	itemA2, err := stA.SaveText("lan synced note 2", store.SaveOptions{Deduplicate: true, MaxHistory: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Re-save older itemA so its updated_at becomes newer than itemA2.
+	if _, err := stA.SaveText("lan synced note", store.SaveOptions{Deduplicate: true, MaxHistory: 50}); err != nil {
+		t.Fatal(err)
+	}
+	// Insert a remote-origin item with an even larger ID; LatestSeq must still be itemA2.ID.
+	if _, err := stA.SaveText("from-remote", store.SaveOptions{Deduplicate: true, MaxHistory: 50, OriginDeviceID: "app-b", OriginDeviceName: "App-B"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.onLanSyncLatestSeq(); got != itemA2.ID {
+		t.Fatalf("onLanSyncLatestSeq() = %d, want %d", got, itemA2.ID)
+	}
+
 	// Verify Settings UI renders LAN sync top-level group cleanly with paired device list.
 	a.showSettings = true
 	a.expanded.lanSync = true
