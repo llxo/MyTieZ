@@ -540,5 +540,35 @@
     "placeholders": {
       "err": { "type": "String" }
     }
-  }
+  },
+  "settingsLanSyncOversize": "内容超过 16 MiB 上限，未通过局域网同步",
+  "settingsLanSyncPairSection": "设备配对",
+  "settingsLanSyncGenCodeBtn": "生成配对码",
+  "settingsLanSyncStopCodeBtn": "关闭配对",
+  "settingsLanSyncCodeHint": "60 秒内有效，在另一台设备输入此配对码：{code}",
+  "@settingsLanSyncCodeHint": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "settingsLanSyncPairAddrPlaceholder": "对方地址，如 192.168.1.20:19847",
+  "settingsLanSyncPairCodePlaceholder": "6 位配对码",
+  "settingsLanSyncPairBtn": "配对",
+  "settingsLanSyncPairOK": "已配对设备：{name}",
+  "@settingsLanSyncPairOK": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "settingsLanSyncPairErr": "配对失败：{err}",
+  "@settingsLanSyncPairErr": {
+    "placeholders": {
+      "err": { "type": "String" }
+    }
+  },
+  "settingsLanSyncPairClosed": "对方未开启配对窗口或已超时",
+  "settingsLanSyncPairInvalidCode": "配对码不正确",
+  "settingsLanSyncTrustedTitle": "已配对设备",
+  "settingsLanSyncTrustedEmpty": "暂无已配对设备，可生成配对码或输入对方地址配对",
+  "settingsLanSyncRemoveBtn": "移除"
 }

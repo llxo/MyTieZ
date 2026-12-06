@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"log"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,12 +32,13 @@ const (
 )
 
 type lanSyncState struct {
-	svc         *lansync.Service
-	peersBuf    string
-	peersLoaded bool
-	portBuf     string
-	portLoaded  bool
-	testing     bool
+	svc           *lansync.Service
+	portBuf       string
+	portLoaded    bool
+	pairAddrBuf   string
+	pairCodeBuf   string
+	pairingBusy   bool
+	testingPeerID string
 
 	mu           sync.Mutex
 	recentRemote []recentHashEntry
@@ -77,16 +80,38 @@ func (s *lanSyncState) wasRecentlyReceived(h string) bool {
 	return false
 }
 
+func storePeersToService(in []store.LanTrustedPeer) []lansync.TrustedPeer {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]lansync.TrustedPeer, len(in))
+	for i, p := range in {
+		out[i] = lansync.TrustedPeer{
+			DeviceID:   p.DeviceID,
+			DeviceName: p.DeviceName,
+			Addr:       p.Addr,
+			KeyBase64:  p.KeyBase64,
+			LastSeen:   p.LastSeen,
+			LastSeq:    p.LastSeq,
+		}
+	}
+	return out
+}
+
 func (a *clipApp) lanSyncConfig() lansync.Config {
 	port := a.settings.LanSyncPort
 	if port <= 0 || port > 65535 {
 		port = lansync.DefaultPort
 	}
 	return lansync.Config{
-		Port:      port,
-		DeviceID:  a.settings.LanSyncDeviceID,
-		Peers:     lansync.ParsePeers(a.settings.LanSyncPeers, port),
-		OnReceive: a.onLanSyncReceive,
+		Port:         port,
+		DeviceID:     a.settings.LanSyncDeviceID,
+		TrustedPeers: storePeersToService(a.settings.LanSyncTrustedPeers),
+		OnReceive:    a.onLanSyncReceive,
+		OnPaired:     a.onLanSyncPaired,
+		OnPeerSeen:   a.onLanSyncPeerSeen,
+		OnListSince:  a.onLanSyncListSince,
+		OnLatestSeq:  a.onLanSyncLatestSeq,
 	}
 }
 
@@ -123,6 +148,166 @@ func (a *clipApp) stopLanSync() {
 	}
 }
 
+func (a *clipApp) upsertTrustedPeer(peer lansync.TrustedPeer) {
+	sp := store.LanTrustedPeer{
+		DeviceID:   peer.DeviceID,
+		DeviceName: peer.DeviceName,
+		Addr:       peer.Addr,
+		KeyBase64:  peer.KeyBase64,
+		LastSeen:   peer.LastSeen,
+		LastSeq:    peer.LastSeq,
+	}
+	idx := slices.IndexFunc(a.settings.LanSyncTrustedPeers, func(p store.LanTrustedPeer) bool {
+		return p.DeviceID == sp.DeviceID
+	})
+	if idx >= 0 {
+		if sp.LastSeq == 0 {
+			sp.LastSeq = a.settings.LanSyncTrustedPeers[idx].LastSeq
+		}
+		a.settings.LanSyncTrustedPeers[idx] = sp
+	} else {
+		a.settings.LanSyncTrustedPeers = append(a.settings.LanSyncTrustedPeers, sp)
+	}
+	if a.lanSync.svc != nil {
+		a.lanSync.svc.UpsertTrustedPeer(peer)
+	}
+	a.persistSettings()
+}
+
+func (a *clipApp) removeTrustedPeer(deviceID string) {
+	a.settings.LanSyncTrustedPeers = slices.DeleteFunc(a.settings.LanSyncTrustedPeers, func(p store.LanTrustedPeer) bool {
+		return p.DeviceID == deviceID
+	})
+	if a.lanSync.svc != nil {
+		a.lanSync.svc.RemoveTrustedPeer(deviceID)
+	}
+	a.persistSettings()
+}
+
+func (a *clipApp) updatePeerProgress(deviceID, addr string, lastSeen, seq int64) {
+	idx := slices.IndexFunc(a.settings.LanSyncTrustedPeers, func(p store.LanTrustedPeer) bool {
+		return p.DeviceID == deviceID
+	})
+	if idx < 0 {
+		return
+	}
+	changed := false
+	p := a.settings.LanSyncTrustedPeers[idx]
+	if addr != "" && addr != p.Addr {
+		p.Addr = addr
+		changed = true
+	}
+	if lastSeen > p.LastSeen {
+		p.LastSeen = lastSeen
+		changed = true
+	}
+	if seq > p.LastSeq {
+		p.LastSeq = seq
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	a.settings.LanSyncTrustedPeers[idx] = p
+	if a.lanSync.svc != nil {
+		a.lanSync.svc.UpsertTrustedPeer(lansync.TrustedPeer{
+			DeviceID:   p.DeviceID,
+			DeviceName: p.DeviceName,
+			Addr:       p.Addr,
+			KeyBase64:  p.KeyBase64,
+			LastSeen:   p.LastSeen,
+			LastSeq:    p.LastSeq,
+		})
+	}
+	a.schedulePersistSettings()
+}
+
+func (a *clipApp) onLanSyncPaired(peer lansync.TrustedPeer) {
+	apply := func() {
+		a.upsertTrustedPeer(peer)
+		a.setStatus(locales.SettingsLanSyncPairOK(peer.DeviceName))
+	}
+	if a.panel != nil {
+		a.panel.Update(apply)
+	} else {
+		apply()
+	}
+}
+
+func (a *clipApp) onLanSyncPeerSeen(deviceID, addr string, lastSeen int64) {
+	apply := func() {
+		a.updatePeerProgress(deviceID, addr, lastSeen, 0)
+	}
+	if a.panel != nil {
+		a.panel.Update(apply)
+	} else {
+		apply()
+	}
+}
+
+func (a *clipApp) onLanSyncLatestSeq() int64 {
+	if a.store == nil {
+		return 0
+	}
+	item, err := a.store.LatestItem()
+	if err != nil {
+		return 0
+	}
+	return item.ID
+}
+
+func (a *clipApp) onLanSyncListSince(afterSeq int64, limit int) []lansync.Payload {
+	if a.store == nil {
+		return nil
+	}
+	items, err := a.store.ListLocalSinceID(afterSeq, limit)
+	if err != nil || len(items) == 0 {
+		return nil
+	}
+	out := make([]lansync.Payload, 0, len(items))
+	for _, it := range items {
+		p, ok := a.buildLanSyncPayload(it)
+		if !ok {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func (a *clipApp) buildLanSyncPayload(item store.ClipItem) (lansync.Payload, bool) {
+	switch item.Kind {
+	case store.KindText, store.KindRichText, store.KindURL, store.KindCode:
+		normText := lansync.NormalizeText(item.Text)
+		if strings.TrimSpace(normText) == "" {
+			return lansync.Payload{}, false
+		}
+		return lansync.Payload{
+			Seq:         item.ID,
+			Kind:        string(item.Kind),
+			Content:     normText,
+			HTMLContent: lansync.NormalizeText(item.HTML),
+			CreatedAt:   item.CreatedAt.UnixMilli(),
+		}, true
+	case store.KindImage:
+		if !a.settings.LanSyncImages || item.ImagePath == "" {
+			return lansync.Payload{}, false
+		}
+		raw, err := os.ReadFile(item.ImagePath)
+		if err != nil || len(raw) == 0 {
+			return lansync.Payload{}, false
+		}
+		return lansync.Payload{
+			Seq:        item.ID,
+			Kind:       string(store.KindImage),
+			ImageBytes: raw,
+			CreatedAt:  item.CreatedAt.UnixMilli(),
+		}, true
+	default:
+		return lansync.Payload{}, false
+	}
+}
+
 func (a *clipApp) pushItemToLanSync(id int64) {
 	a.pushItemToLanSyncWithMode(id, false)
 }
@@ -150,34 +335,13 @@ func (a *clipApp) pushItemToLanSyncWithMode(id int64, fromHistory bool) {
 			return
 		}
 	}
-	var payload lansync.Payload
-	switch item.Kind {
-	case store.KindText, store.KindRichText, store.KindURL, store.KindCode:
-		normText := lansync.NormalizeText(item.Text)
-		if strings.TrimSpace(normText) == "" {
-			return
-		}
-		payload = lansync.Payload{
-			Kind:        string(item.Kind),
-			Content:     normText,
-			HTMLContent: lansync.NormalizeText(item.HTML),
-		}
-	case store.KindImage:
-		if !a.settings.LanSyncImages || item.ImagePath == "" {
-			return
-		}
-		raw, err := os.ReadFile(item.ImagePath)
-		if err != nil || len(raw) == 0 {
-			return
-		}
-		payload = lansync.Payload{
-			Kind:        string(store.KindImage),
-			ImageBase64: base64.StdEncoding.EncodeToString(raw),
-		}
-	default:
+	payload, ok := a.buildLanSyncPayload(item)
+	if !ok {
 		return
 	}
-	a.lanSync.svc.Push(payload)
+	if err := a.lanSync.svc.Push(payload); errors.Is(err, lansync.ErrPayloadTooLarge) {
+		a.setStatus(locales.SettingsLanSyncOversize())
+	}
 }
 
 func (a *clipApp) onLanSyncReceive(p lansync.Payload) {
@@ -203,8 +367,11 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 		if !a.settings.LanSyncImages {
 			return
 		}
-		raw, decErr := base64.StdEncoding.DecodeString(p.ImageBase64)
-		if decErr != nil || len(raw) == 0 {
+		raw := p.ImageBytes
+		if len(raw) == 0 && p.ImageBase64 != "" {
+			raw, _ = base64.StdEncoding.DecodeString(p.ImageBase64)
+		}
+		if len(raw) == 0 {
 			return
 		}
 		sum := sha256.Sum256(raw)
@@ -227,6 +394,9 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 	a.lanSync.markReceived(item.Hash)
 
 	applyReceived := func() {
+		if p.OriginDeviceID != "" {
+			a.updatePeerProgress(p.OriginDeviceID, "", time.Now().UnixMilli(), p.Seq)
+		}
 		shouldWriteClip := allowWriteClipboard && a.settings.LanSyncWriteClip && !a.clipWatch.paused
 		if shouldWriteClip {
 			a.clipWatch.markSelfCopyHash(item.Hash)
@@ -250,12 +420,6 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 	}
 }
 
-func (a *clipApp) applyLanSyncPeersFromInput(raw string) {
-	a.settings.LanSyncPeers = strings.TrimSpace(raw)
-	a.persistSettings()
-	a.syncLanSyncConfig()
-}
-
 func (a *clipApp) applyLanSyncPortFromInput(raw string) {
 	port, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || port <= 0 || port > 65535 {
@@ -270,38 +434,98 @@ func (a *clipApp) applyLanSyncPortFromInput(raw string) {
 	a.syncLanSyncConfig()
 }
 
-func (a *clipApp) testLanSyncPeers() {
-	if a.lanSync.testing {
+func (a *clipApp) startLanSyncPairing() {
+	if !a.settings.LanSyncEnabled {
+		a.settings.LanSyncEnabled = true
+		a.persistSettings()
+		a.syncLanSyncConfig()
+	}
+	if a.lanSync.svc == nil || !a.lanSync.svc.Running() {
+		return
+	}
+	if _, _, err := a.lanSync.svc.StartPairing(lansync.DefaultPairingTTL); err != nil {
+		a.setStatus(locales.SettingsLanSyncPairErr(err.Error()))
+	}
+}
+
+func (a *clipApp) pairWithLanPeer(addr, code string) {
+	if a.lanSync.pairingBusy {
+		return
+	}
+	addr = strings.TrimSpace(addr)
+	code = strings.TrimSpace(code)
+	if addr == "" {
+		a.setStatus(locales.SettingsLanSyncTestEmpty())
+		return
+	}
+	if len(code) != 6 {
+		a.setStatus(locales.SettingsLanSyncPairInvalidCode())
 		return
 	}
 	if a.lanSync.svc == nil {
 		a.lanSync.svc = lansync.NewService(a.lanSyncConfig())
 	}
-	peers := lansync.ParsePeers(a.settings.LanSyncPeers, a.settings.LanSyncPort)
-	if len(peers) == 0 {
-		a.setStatus(locales.SettingsLanSyncTestEmpty())
-		return
-	}
-	a.lanSync.testing = true
+	a.lanSync.pairingBusy = true
 	svc := a.lanSync.svc
 	go func() {
-		var msg string
-		for _, peer := range peers {
-			res, err := svc.CheckPeer(peer)
+		peer, err := svc.PairWithPeer(addr, code)
+		done := func() {
+			a.lanSync.pairingBusy = false
 			if err != nil {
-				msg = locales.SettingsLanSyncTestErr(peer, err.Error())
-				break
+				switch {
+				case errors.Is(err, lansync.ErrPairingClosed):
+					a.setStatus(locales.SettingsLanSyncPairClosed())
+				case errors.Is(err, lansync.ErrInvalidCode):
+					a.setStatus(locales.SettingsLanSyncPairInvalidCode())
+				default:
+					a.setStatus(locales.SettingsLanSyncPairErr(err.Error()))
+				}
+				return
 			}
-			msg = locales.SettingsLanSyncTestOK(peer, res.DeviceName)
+			a.lanSync.pairCodeBuf = ""
+			a.upsertTrustedPeer(peer)
+			a.setStatus(locales.SettingsLanSyncPairOK(peer.DeviceName))
 		}
 		if a.panel != nil {
-			a.panel.Update(func() {
-				a.lanSync.testing = false
-				a.setStatus(msg)
-			})
+			a.panel.Update(done)
 		} else {
-			a.lanSync.testing = false
-			a.setStatus(msg)
+			done()
+		}
+	}()
+}
+
+func (a *clipApp) testTrustedPeer(p store.LanTrustedPeer) {
+	if a.lanSync.testingPeerID != "" {
+		return
+	}
+	if a.lanSync.svc == nil {
+		a.lanSync.svc = lansync.NewService(a.lanSyncConfig())
+	}
+	a.lanSync.testingPeerID = p.DeviceID
+	svc := a.lanSync.svc
+	tp := lansync.TrustedPeer{
+		DeviceID:   p.DeviceID,
+		DeviceName: p.DeviceName,
+		Addr:       p.Addr,
+		KeyBase64:  p.KeyBase64,
+		LastSeen:   p.LastSeen,
+		LastSeq:    p.LastSeq,
+	}
+	go func() {
+		res, err := svc.PingPeer(tp)
+		done := func() {
+			a.lanSync.testingPeerID = ""
+			if err != nil {
+				a.setStatus(locales.SettingsLanSyncTestErr(p.Addr, err.Error()))
+				return
+			}
+			a.updatePeerProgress(p.DeviceID, "", time.Now().UnixMilli(), 0)
+			a.setStatus(locales.SettingsLanSyncTestOK(p.Addr, res.DeviceName))
+		}
+		if a.panel != nil {
+			a.panel.Update(done)
+		} else {
+			done()
 		}
 	}()
 }
@@ -323,12 +547,8 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 		a.lanSync.portBuf = strconv.Itoa(a.settings.LanSyncPort)
 		a.lanSync.portLoaded = true
 	}
-	if !a.lanSync.peersLoaded {
-		a.lanSync.peersBuf = a.settings.LanSyncPeers
-		a.lanSync.peersLoaded = true
-	}
 
-	ui.Column(c).FillWidth().Padding(2, 16, 10, 16).Gap(8).Children(func() {
+	ui.Column(c).FillWidth().Padding(2, 16, 10, 16).Gap(10).Children(func() {
 		if ips := lansync.LocalIPv4Addrs(); len(ips) > 0 {
 			port := a.settings.LanSyncPort
 			if port <= 0 {
@@ -369,35 +589,120 @@ func (a *clipApp) renderLanSyncSettings(c *ui.Context, msgs locales.Messages) {
 			})
 		})
 
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
+		// Pairing section
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, msgs.SettingsLanSyncPeers()).FontSize(13).TextColor(t.Text).Grow(1)
-				btn := ui.ButtonBase(c).Padding(4, 10).Height(28).Center().Radius(m.ControlRadius(28)).
-					Label(msgs.SettingsLanSyncTestBtn()).
-					Background(surfaceBg(t, false)).Border(1, t.Border)
-				if btn.Hovered() {
-					btn.Background(t.SurfaceHover)
+				ui.Text(c, msgs.SettingsLanSyncPairSection()).FontSize(13).FontWeight(600).TextColor(t.Text).Grow(1)
+				var code string
+				var active bool
+				if a.lanSync.svc != nil {
+					code, _, active = a.lanSync.svc.PairingStatus()
 				}
-				btn.OnClick(func() {
-					a.testLanSyncPeers()
+				btnLabel := msgs.SettingsLanSyncGenCodeBtn()
+				if active {
+					btnLabel = msgs.SettingsLanSyncStopCodeBtn()
+				}
+				genBtn := ui.ButtonBase(c).Padding(4, 10).Height(28).Center().Radius(m.ControlRadius(28)).
+					Label(btnLabel).Background(surfaceBg(t, false)).Border(1, t.Border)
+				if genBtn.Hovered() {
+					genBtn.Background(t.SurfaceHover)
+				}
+				genBtn.OnClick(func() {
+					if active && a.lanSync.svc != nil {
+						a.lanSync.svc.StopPairing()
+					} else {
+						a.startLanSyncPairing()
+					}
 				}).Children(func() {
-					ui.Text(c, msgs.SettingsLanSyncTestBtn()).FontSize(12).FontWeight(500).TextColor(t.Text)
+					ui.Text(c, btnLabel).FontSize(12).FontWeight(500).TextColor(t.Text)
+				})
+				_ = code
+			})
+
+			if a.lanSync.svc != nil {
+				if code, _, active := a.lanSync.svc.PairingStatus(); active {
+					ui.Box(c).FillWidth().Padding(8, 10).Radius(m.RadiusControl).
+						Background(t.SurfaceHover).Border(1, t.Accent).Children(func() {
+						ui.Text(c, msgs.SettingsLanSyncCodeHint(code)).FontSize(12.5).FontWeight(600).TextColor(t.Accent).Wrap()
+					})
+				}
+			}
+
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.TextInputBase(c, &a.lanSync.pairAddrBuf).
+					Grow(1).Height(30).Padding(4, 8).Radius(m.RadiusGroup).
+					FontSize(12).Background(t.Background).Border(1, t.Border).
+					Placeholder(msgs.SettingsLanSyncPairAddrPlaceholder()).
+					Label(msgs.SettingsLanSyncPairAddrPlaceholder()).
+					ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown {
+							a.activatePanelForInput()
+						}
+					})
+				codeBox := ui.TextInputBase(c, &a.lanSync.pairCodeBuf).
+					Width(84).Height(30).Padding(4, 8).Radius(m.RadiusGroup).
+					FontSize(12).Background(t.Background).Border(1, t.Border).
+					Placeholder(msgs.SettingsLanSyncPairCodePlaceholder()).
+					Label(msgs.SettingsLanSyncPairCodePlaceholder()).
+					ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown {
+							a.activatePanelForInput()
+						}
+					})
+				if codeBox.Submitted() {
+					a.pairWithLanPeer(a.lanSync.pairAddrBuf, a.lanSync.pairCodeBuf)
+				}
+				pairBtn := ui.ButtonBase(c).Padding(4, 10).Height(30).Center().Radius(m.ControlRadius(30)).
+					Label(msgs.SettingsLanSyncPairBtn()).Background(t.Accent).Border(1, t.Accent)
+				pairBtn.OnClick(func() {
+					a.pairWithLanPeer(a.lanSync.pairAddrBuf, a.lanSync.pairCodeBuf)
+				}).Children(func() {
+					ui.Text(c, msgs.SettingsLanSyncPairBtn()).FontSize(12).FontWeight(500).TextColor(t.AccentText)
 				})
 			})
-			ui.Text(c, msgs.SettingsLanSyncPeersDesc()).FontSize(11.5).TextColor(t.TextMuted).Wrap()
-			peersBox := ui.TextArea(c, &a.lanSync.peersBuf).
-				FillWidth().Height(60).Padding(8, 10).Radius(m.RadiusControl).
-				FontSize(12.5).Background(t.Background).Border(1, t.Border).
-				NoWrap().
-				Placeholder(msgs.SettingsLanSyncPeersPlaceholder()).
-				Label(msgs.SettingsLanSyncPeers()).
-				ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputPointerDown {
-						a.activatePanelForInput()
-					}
-				})
-			if peersBox.Changed() {
-				a.applyLanSyncPeersFromInput(a.lanSync.peersBuf)
+		})
+
+		// Trusted peers list
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Text(c, msgs.SettingsLanSyncTrustedTitle()).FontSize(13).FontWeight(600).TextColor(t.Text)
+			if len(a.settings.LanSyncTrustedPeers) == 0 {
+				ui.Text(c, msgs.SettingsLanSyncTrustedEmpty()).FontSize(11.5).TextColor(t.TextMuted).Wrap()
+			} else {
+				for _, peer := range a.settings.LanSyncTrustedPeers {
+					p := peer
+					ui.Row(c).Key("trusted-"+p.DeviceID).FillWidth().AlignItems(ui.Center).
+						Padding(6, 10).Gap(8).Radius(m.RadiusControl).
+						Background(surfaceBg(t, false)).Border(1, t.Border).Children(func() {
+						ui.Column(c).Grow(1).Gap(2).Children(func() {
+							name := p.DeviceName
+							if name == "" {
+								name = p.DeviceID
+							}
+							ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(t.Text).SingleLine()
+							ui.Text(c, p.Addr).FontSize(11).TextColor(t.TextMuted).SingleLine()
+						})
+						testBtn := ui.ButtonBase(c).Padding(3, 8).Height(26).Center().Radius(m.ControlRadius(26)).
+							Label(msgs.SettingsLanSyncTestBtn()).Background(t.Background).Border(1, t.Border)
+						if testBtn.Hovered() {
+							testBtn.Background(t.SurfaceHover)
+						}
+						testBtn.OnClick(func() {
+							a.testTrustedPeer(p)
+						}).Children(func() {
+							ui.Text(c, msgs.SettingsLanSyncTestBtn()).FontSize(11.5).TextColor(t.Text)
+						})
+						rmBtn := ui.ButtonBase(c).Padding(3, 8).Height(26).Center().Radius(m.ControlRadius(26)).
+							Label(msgs.SettingsLanSyncRemoveBtn()).Background(t.Background).Border(1, t.Border)
+						if rmBtn.Hovered() {
+							rmBtn.Background(t.SurfaceHover)
+						}
+						rmBtn.OnClick(func() {
+							a.removeTrustedPeer(p.DeviceID)
+						}).Children(func() {
+							ui.Text(c, msgs.SettingsLanSyncRemoveBtn()).FontSize(11.5).TextColor(t.Danger)
+						})
+					})
+				}
 			}
 		})
 	})

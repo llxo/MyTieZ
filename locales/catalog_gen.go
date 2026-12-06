@@ -3951,3 +3951,161 @@ func SettingsLanSyncStartErr(err string) string {
 func (msgs Messages) SettingsLanSyncStartErr(err string) string {
 	return Catalog.Format(msgs.locale, "settingsLanSyncStartErr", map[string]any{"err": err})
 }
+
+// SettingsLanSyncOversize says "内容超过 16 MiB 上限，未通过局域网同步"
+// in the language the app shows.
+func SettingsLanSyncOversize() string { return In(i18n.Locale()).SettingsLanSyncOversize() }
+
+// SettingsLanSyncOversize says "内容超过 16 MiB 上限，未通过局域网同步"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncOversize() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncOversize", nil)
+}
+
+// SettingsLanSyncPairSection says "设备配对"
+// in the language the app shows.
+func SettingsLanSyncPairSection() string { return In(i18n.Locale()).SettingsLanSyncPairSection() }
+
+// SettingsLanSyncPairSection says "设备配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairSection() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairSection", nil)
+}
+
+// SettingsLanSyncGenCodeBtn says "生成配对码"
+// in the language the app shows.
+func SettingsLanSyncGenCodeBtn() string { return In(i18n.Locale()).SettingsLanSyncGenCodeBtn() }
+
+// SettingsLanSyncGenCodeBtn says "生成配对码"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncGenCodeBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncGenCodeBtn", nil)
+}
+
+// SettingsLanSyncStopCodeBtn says "关闭配对"
+// in the language the app shows.
+func SettingsLanSyncStopCodeBtn() string { return In(i18n.Locale()).SettingsLanSyncStopCodeBtn() }
+
+// SettingsLanSyncStopCodeBtn says "关闭配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncStopCodeBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncStopCodeBtn", nil)
+}
+
+// SettingsLanSyncCodeHint says "60 秒内有效，在另一台设备输入此配对码：{code}"
+// in the language the app shows.
+func SettingsLanSyncCodeHint(code string) string {
+	return In(i18n.Locale()).SettingsLanSyncCodeHint(code)
+}
+
+// SettingsLanSyncCodeHint says "60 秒内有效，在另一台设备输入此配对码：{code}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncCodeHint(code string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncCodeHint", map[string]any{"code": code})
+}
+
+// SettingsLanSyncPairAddrPlaceholder says "对方地址，如 192.168.1.20:19847"
+// in the language the app shows.
+func SettingsLanSyncPairAddrPlaceholder() string {
+	return In(i18n.Locale()).SettingsLanSyncPairAddrPlaceholder()
+}
+
+// SettingsLanSyncPairAddrPlaceholder says "对方地址，如 192.168.1.20:19847"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairAddrPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairAddrPlaceholder", nil)
+}
+
+// SettingsLanSyncPairCodePlaceholder says "6 位配对码"
+// in the language the app shows.
+func SettingsLanSyncPairCodePlaceholder() string {
+	return In(i18n.Locale()).SettingsLanSyncPairCodePlaceholder()
+}
+
+// SettingsLanSyncPairCodePlaceholder says "6 位配对码"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairCodePlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairCodePlaceholder", nil)
+}
+
+// SettingsLanSyncPairBtn says "配对"
+// in the language the app shows.
+func SettingsLanSyncPairBtn() string { return In(i18n.Locale()).SettingsLanSyncPairBtn() }
+
+// SettingsLanSyncPairBtn says "配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairBtn", nil)
+}
+
+// SettingsLanSyncPairOK says "已配对设备：{name}"
+// in the language the app shows.
+func SettingsLanSyncPairOK(name string) string { return In(i18n.Locale()).SettingsLanSyncPairOK(name) }
+
+// SettingsLanSyncPairOK says "已配对设备：{name}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairOK(name string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairOK", map[string]any{"name": name})
+}
+
+// SettingsLanSyncPairErr says "配对失败：{err}"
+// in the language the app shows.
+func SettingsLanSyncPairErr(err string) string { return In(i18n.Locale()).SettingsLanSyncPairErr(err) }
+
+// SettingsLanSyncPairErr says "配对失败：{err}"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairErr(err string) string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairErr", map[string]any{"err": err})
+}
+
+// SettingsLanSyncPairClosed says "对方未开启配对窗口或已超时"
+// in the language the app shows.
+func SettingsLanSyncPairClosed() string { return In(i18n.Locale()).SettingsLanSyncPairClosed() }
+
+// SettingsLanSyncPairClosed says "对方未开启配对窗口或已超时"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairClosed() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairClosed", nil)
+}
+
+// SettingsLanSyncPairInvalidCode says "配对码不正确"
+// in the language the app shows.
+func SettingsLanSyncPairInvalidCode() string {
+	return In(i18n.Locale()).SettingsLanSyncPairInvalidCode()
+}
+
+// SettingsLanSyncPairInvalidCode says "配对码不正确"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncPairInvalidCode() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncPairInvalidCode", nil)
+}
+
+// SettingsLanSyncTrustedTitle says "已配对设备"
+// in the language the app shows.
+func SettingsLanSyncTrustedTitle() string { return In(i18n.Locale()).SettingsLanSyncTrustedTitle() }
+
+// SettingsLanSyncTrustedTitle says "已配对设备"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTrustedTitle() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTrustedTitle", nil)
+}
+
+// SettingsLanSyncTrustedEmpty says "暂无已配对设备，可生成配对码或输入对方地址配对"
+// in the language the app shows.
+func SettingsLanSyncTrustedEmpty() string { return In(i18n.Locale()).SettingsLanSyncTrustedEmpty() }
+
+// SettingsLanSyncTrustedEmpty says "暂无已配对设备，可生成配对码或输入对方地址配对"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncTrustedEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncTrustedEmpty", nil)
+}
+
+// SettingsLanSyncRemoveBtn says "移除"
+// in the language the app shows.
+func SettingsLanSyncRemoveBtn() string { return In(i18n.Locale()).SettingsLanSyncRemoveBtn() }
+
+// SettingsLanSyncRemoveBtn says "移除"
+// in the language of msgs.
+func (msgs Messages) SettingsLanSyncRemoveBtn() string {
+	return Catalog.Format(msgs.locale, "settingsLanSyncRemoveBtn", nil)
+}

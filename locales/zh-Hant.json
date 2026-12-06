@@ -399,5 +399,20 @@
   "settingsLanSyncTestEmpty": "請先填寫對端裝置位址",
   "settingsLanSyncTestOK": "連線成功：{peer}（{name}）",
   "settingsLanSyncTestErr": "連線失敗（{peer}）：{err}",
-  "settingsLanSyncStartErr": "區域網路同步啟動失敗：{err}"
+  "settingsLanSyncStartErr": "區域網路同步啟動失敗：{err}",
+  "settingsLanSyncOversize": "內容超過 16 MiB 上限，未透過區域網路同步",
+  "settingsLanSyncPairSection": "裝置配對",
+  "settingsLanSyncGenCodeBtn": "產生配對碼",
+  "settingsLanSyncStopCodeBtn": "關閉配對",
+  "settingsLanSyncCodeHint": "60 秒內有效，在另一台裝置輸入此配對碼：{code}",
+  "settingsLanSyncPairAddrPlaceholder": "對方位址，如 192.168.1.20:19847",
+  "settingsLanSyncPairCodePlaceholder": "6 位配對碼",
+  "settingsLanSyncPairBtn": "配對",
+  "settingsLanSyncPairOK": "已配對裝置：{name}",
+  "settingsLanSyncPairErr": "配對失敗：{err}",
+  "settingsLanSyncPairClosed": "對方未開啟配對視窗或已逾時",
+  "settingsLanSyncPairInvalidCode": "配對碼不正確",
+  "settingsLanSyncTrustedTitle": "已配對裝置",
+  "settingsLanSyncTrustedEmpty": "尚無已配對裝置，可產生配對碼或輸入對方位址配對",
+  "settingsLanSyncRemoveBtn": "移除"
 }

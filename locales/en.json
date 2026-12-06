@@ -399,5 +399,20 @@
   "settingsLanSyncTestEmpty": "Enter at least one peer address first",
   "settingsLanSyncTestOK": "Connected: {peer} ({name})",
   "settingsLanSyncTestErr": "Connection failed ({peer}): {err}",
-  "settingsLanSyncStartErr": "Failed to start LAN sync: {err}"
+  "settingsLanSyncStartErr": "Failed to start LAN sync: {err}",
+  "settingsLanSyncOversize": "Item exceeds 16 MiB limit and was not synced over LAN",
+  "settingsLanSyncPairSection": "Device Pairing",
+  "settingsLanSyncGenCodeBtn": "Generate Code",
+  "settingsLanSyncStopCodeBtn": "Cancel",
+  "settingsLanSyncCodeHint": "Valid for 60s. Enter this code on the other device: {code}",
+  "settingsLanSyncPairAddrPlaceholder": "Peer address, e.g. 192.168.1.20:19847",
+  "settingsLanSyncPairCodePlaceholder": "6-digit code",
+  "settingsLanSyncPairBtn": "Pair",
+  "settingsLanSyncPairOK": "Paired with {name}",
+  "settingsLanSyncPairErr": "Pairing failed: {err}",
+  "settingsLanSyncPairClosed": "Peer pairing window is closed or expired",
+  "settingsLanSyncPairInvalidCode": "Invalid pairing code",
+  "settingsLanSyncTrustedTitle": "Paired Devices",
+  "settingsLanSyncTrustedEmpty": "No paired devices yet. Generate a code or enter a peer address to pair.",
+  "settingsLanSyncRemoveBtn": "Remove"
 }

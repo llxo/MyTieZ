@@ -30,16 +30,25 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 	b.settings.LanSyncEnabled = true
 	b.settings.LanSyncDeviceID = "app-b"
 
-	// Bind ephemeral ports for test isolation.
 	a.lanSync.svc = lansync.NewService(lansync.Config{
-		Port:      0,
-		DeviceID:  a.settings.LanSyncDeviceID,
-		OnReceive: a.onLanSyncReceive,
+		Port:        0,
+		DeviceID:    a.settings.LanSyncDeviceID,
+		DeviceName:  "App-A",
+		OnReceive:   a.onLanSyncReceive,
+		OnPaired:    a.onLanSyncPaired,
+		OnPeerSeen:  a.onLanSyncPeerSeen,
+		OnListSince: a.onLanSyncListSince,
+		OnLatestSeq: a.onLanSyncLatestSeq,
 	})
 	b.lanSync.svc = lansync.NewService(lansync.Config{
-		Port:      0,
-		DeviceID:  b.settings.LanSyncDeviceID,
-		OnReceive: b.onLanSyncReceive,
+		Port:        0,
+		DeviceID:    b.settings.LanSyncDeviceID,
+		DeviceName:  "App-B",
+		OnReceive:   b.onLanSyncReceive,
+		OnPaired:    b.onLanSyncPaired,
+		OnPeerSeen:  b.onLanSyncPeerSeen,
+		OnListSince: b.onLanSyncListSince,
+		OnLatestSeq: b.onLanSyncLatestSeq,
 	})
 	if err := a.lanSync.svc.Start(); err != nil {
 		t.Fatalf("start a: %v", err)
@@ -50,22 +59,16 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 	}
 	defer b.stopLanSync()
 
-	if err := a.lanSync.svc.UpdateConfig(lansync.Config{
-		Port:      0,
-		DeviceID:  a.settings.LanSyncDeviceID,
-		Peers:     []string{b.lanSync.svc.Addr()},
-		OnReceive: a.onLanSyncReceive,
-	}); err != nil {
-		t.Fatal(err)
+	// Pair A with B using 6-digit one-time pairing code.
+	code, _, err := b.lanSync.svc.StartPairing(lansync.DefaultPairingTTL)
+	if err != nil {
+		t.Fatalf("start pairing: %v", err)
 	}
-	if err := b.lanSync.svc.UpdateConfig(lansync.Config{
-		Port:      0,
-		DeviceID:  b.settings.LanSyncDeviceID,
-		Peers:     []string{a.lanSync.svc.Addr()},
-		OnReceive: b.onLanSyncReceive,
-	}); err != nil {
-		t.Fatal(err)
+	peerB, err := a.lanSync.svc.PairWithPeer(b.lanSync.svc.Addr(), code)
+	if err != nil {
+		t.Fatalf("pair A->B: %v", err)
 	}
+	a.upsertTrustedPeer(peerB)
 
 	itemA, err := stA.SaveText("lan synced note", store.SaveOptions{Deduplicate: true, MaxHistory: 50})
 	if err != nil {
@@ -99,7 +102,7 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 		t.Fatalf("expected both burst hashes to remain tracked in TTL set")
 	}
 
-	// Verify paused watcher stops outgoing push but still allows background receive.
+	// Verify paused watcher stops outgoing push.
 	a.clipWatch.paused = true
 	itemPaused, err := stA.SaveText("paused-not-pushed", store.SaveOptions{Deduplicate: true, MaxHistory: 50})
 	if err != nil {
@@ -112,7 +115,7 @@ func TestLanSyncAppRoundTripAndSettingsUI(t *testing.T) {
 	}
 	a.clipWatch.paused = false
 
-	// Verify Settings UI renders LAN sync as a top-level group cleanly.
+	// Verify Settings UI renders LAN sync top-level group cleanly with paired device list.
 	a.showSettings = true
 	a.expanded.lanSync = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
