@@ -67,13 +67,6 @@ func encodePayloadBinary(p Payload) ([]byte, error) {
 	textBytes := []byte(NormalizeText(p.Content))
 	htmlBytes := []byte(NormalizeText(p.HTMLContent))
 	imgBytes := p.ImageBytes
-	if len(imgBytes) == 0 && p.ImageBase64 != "" {
-		dec, err := base64.StdEncoding.DecodeString(p.ImageBase64)
-		if err != nil {
-			return nil, fmt.Errorf("decode legacy base64 image: %w", err)
-		}
-		imgBytes = dec
-	}
 	meta := binaryPayloadMeta{
 		Seq:            p.Seq,
 		OriginDeviceID: p.OriginDeviceID,

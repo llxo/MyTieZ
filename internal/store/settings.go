@@ -81,7 +81,6 @@ type Settings struct {
 	LanSyncEnabled      bool             `json:"lan_sync_enabled"`
 	LanSyncDeviceID     string           `json:"lan_sync_device_id"`
 	LanSyncPort         int              `json:"lan_sync_port"`
-	LanSyncPeers        string           `json:"lan_sync_peers"`
 	LanSyncImages       bool             `json:"lan_sync_images"`
 	LanSyncWriteClip    bool             `json:"lan_sync_write_clip"`
 	LanSyncTrustedPeers []LanTrustedPeer `json:"lan_sync_trusted_peers,omitempty"`
@@ -279,7 +278,6 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if cfg.LanSyncPort <= 0 || cfg.LanSyncPort > 65535 {
 		cfg.LanSyncPort = 19847
 	}
-	cfg.LanSyncPeers = strings.TrimSpace(cfg.LanSyncPeers)
 	cfg.LanSyncTrustedPeers = normalizeLanTrustedPeers(cfg.LanSyncTrustedPeers)
 	return cfg, nil
 }

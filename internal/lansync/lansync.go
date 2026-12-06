@@ -48,7 +48,6 @@ type Payload struct {
 	Content        string `json:"content,omitempty"`
 	HTMLContent    string `json:"html_content,omitempty"`
 	ImageBytes     []byte `json:"-"`
-	ImageBase64    string `json:"image_base64,omitempty"`
 	CreatedAt      int64  `json:"created_at"`
 }
 
@@ -558,31 +557,6 @@ func (s *Service) postEncryptedPush(addr, selfID string, key, plainFrame []byte)
 	_ = resp.Body.Close()
 }
 
-// CheckHealth queries unauthenticated GET /health (returns protocol version and pairing state only).
-func (s *Service) CheckHealth(peer string) (HealthResponse, error) {
-	target := NormalizePeerAddr(peer, DefaultPort)
-	if target == "" {
-		return HealthResponse{}, errors.New("empty peer address")
-	}
-	req, err := http.NewRequest(http.MethodGet, "http://"+target+"/health", nil)
-	if err != nil {
-		return HealthResponse{}, err
-	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return HealthResponse{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return HealthResponse{}, fmt.Errorf("unexpected status %d", resp.StatusCode)
-	}
-	var out HealthResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&out); err != nil {
-		return HealthResponse{}, err
-	}
-	return out, nil
-}
-
 // PingPeer sends an authenticated GET /sync/ping to verify connectivity with a paired peer.
 func (s *Service) PingPeer(peer TrustedPeer) (PingResponse, error) {
 	target := NormalizePeerAddr(peer.Addr, DefaultPort)
@@ -1054,30 +1028,6 @@ func (s *Service) handleSince(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(headerTimestamp, respTS)
 	w.Header().Set(headerNonce, respNonceB64)
 	_, _ = w.Write(ct)
-}
-
-// ParsePeers splits raw peer input (comma, semicolon, or newline separated) into normalized host:port entries.
-func ParsePeers(raw string, defaultPort int) []string {
-	if defaultPort <= 0 {
-		defaultPort = DefaultPort
-	}
-	fields := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == ';' || r == '\n' || r == '\r' || r == ' ' || r == '\t'
-	})
-	seen := make(map[string]struct{}, len(fields))
-	out := make([]string, 0, len(fields))
-	for _, f := range fields {
-		norm := NormalizePeerAddr(f, defaultPort)
-		if norm == "" {
-			continue
-		}
-		if _, ok := seen[norm]; ok {
-			continue
-		}
-		seen[norm] = struct{}{}
-		out = append(out, norm)
-	}
-	return out
 }
 
 // NormalizePeerAddr normalizes a peer address into host:port form.

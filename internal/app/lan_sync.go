@@ -2,7 +2,6 @@ package app
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"log"
@@ -425,9 +424,6 @@ func (a *clipApp) handleLanSyncPayload(p lansync.Payload, allowWriteClipboard bo
 			return
 		}
 		raw := p.ImageBytes
-		if len(raw) == 0 && p.ImageBase64 != "" {
-			raw, _ = base64.StdEncoding.DecodeString(p.ImageBase64)
-		}
 		if len(raw) == 0 {
 			return
 		}

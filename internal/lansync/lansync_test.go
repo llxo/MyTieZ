@@ -3,6 +3,7 @@ package lansync
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,15 +14,16 @@ import (
 	"time"
 )
 
-func TestParsePeersAndNormalize(t *testing.T) {
-	got := ParsePeers("192.168.1.10, http://192.168.1.11:20000/\n192.168.1.10:19847; 10.0.0.5", DefaultPort)
-	want := []string{"192.168.1.10:19847", "192.168.1.11:20000", "10.0.0.5:19847"}
-	if len(got) != len(want) {
-		t.Fatalf("ParsePeers length = %d, want %d (%v)", len(got), len(want), got)
+func TestNormalizePeerAddr(t *testing.T) {
+	cases := [][2]string{
+		{"192.168.1.10", "192.168.1.10:19847"},
+		{"http://192.168.1.11:20000/", "192.168.1.11:20000"},
+		{"10.0.0.5:19847", "10.0.0.5:19847"},
+		{"", ""},
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("ParsePeers[%d] = %q, want %q", i, got[i], want[i])
+	for _, tc := range cases {
+		if got := NormalizePeerAddr(tc[0], DefaultPort); got != tc[1] {
+			t.Fatalf("NormalizePeerAddr(%q) = %q, want %q", tc[0], got, tc[1])
 		}
 	}
 }
@@ -84,9 +86,15 @@ func TestPairingEncryptedPushAndSecurity(t *testing.T) {
 	defer svcB.Stop()
 
 	// 1. /health exposes only protocol and pairing state (no hostname/device_id).
-	h, err := svcA.CheckHealth(svcB.Addr())
+	resp, err := http.Get("http://" + svcB.Addr() + "/health")
 	if err != nil {
-		t.Fatalf("CheckHealth: %v", err)
+		t.Fatalf("GET /health: %v", err)
+	}
+	var h HealthResponse
+	err = json.NewDecoder(resp.Body).Decode(&h)
+	_ = resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("decode /health (status=%d): %v", resp.StatusCode, err)
 	}
 	if h.Protocol != protocolVersion || h.Pairing {
 		t.Fatalf("unexpected health response: %+v", h)

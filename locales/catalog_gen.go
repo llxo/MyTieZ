@@ -3864,38 +3864,6 @@ func (msgs Messages) SettingsLanSyncLocalIPs() string {
 	return Catalog.Format(msgs.locale, "settingsLanSyncLocalIPs", nil)
 }
 
-// SettingsLanSyncPeers says "对端设备地址"
-// in the language the app shows.
-func SettingsLanSyncPeers() string { return In(i18n.Locale()).SettingsLanSyncPeers() }
-
-// SettingsLanSyncPeers says "对端设备地址"
-// in the language of msgs.
-func (msgs Messages) SettingsLanSyncPeers() string {
-	return Catalog.Format(msgs.locale, "settingsLanSyncPeers", nil)
-}
-
-// SettingsLanSyncPeersDesc says "填写对方 IP:端口，多个地址用逗号或换行分隔"
-// in the language the app shows.
-func SettingsLanSyncPeersDesc() string { return In(i18n.Locale()).SettingsLanSyncPeersDesc() }
-
-// SettingsLanSyncPeersDesc says "填写对方 IP:端口，多个地址用逗号或换行分隔"
-// in the language of msgs.
-func (msgs Messages) SettingsLanSyncPeersDesc() string {
-	return Catalog.Format(msgs.locale, "settingsLanSyncPeersDesc", nil)
-}
-
-// SettingsLanSyncPeersPlaceholder says "例如 192.168.1.20:19847"
-// in the language the app shows.
-func SettingsLanSyncPeersPlaceholder() string {
-	return In(i18n.Locale()).SettingsLanSyncPeersPlaceholder()
-}
-
-// SettingsLanSyncPeersPlaceholder says "例如 192.168.1.20:19847"
-// in the language of msgs.
-func (msgs Messages) SettingsLanSyncPeersPlaceholder() string {
-	return Catalog.Format(msgs.locale, "settingsLanSyncPeersPlaceholder", nil)
-}
-
 // SettingsLanSyncTestBtn says "测试连通"
 // in the language the app shows.
 func SettingsLanSyncTestBtn() string { return In(i18n.Locale()).SettingsLanSyncTestBtn() }
