@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"image"
 	"os"
 	"path/filepath"
@@ -72,13 +71,13 @@ func TestBuildCardDragDataAllKinds(t *testing.T) {
 		t.Fatalf("expected Text representation, got %q err=%v", string(txt), err)
 	}
 
-	// 4. Image offers FileList (CF_HDROP) + URIList + lazy PNG.
+	// 4. Image offers FileList (CF_HDROP) + URIList without a duplicate PNG blob.
 	imgItem := saveTestImage(t, st)
 	imgData, status := a.buildCardDragData(imgItem)
 	if status != "" {
 		t.Fatalf("unexpected status for image: %q", status)
 	}
-	wantFormats := []transfer.Format{transfer.FileList, transfer.URIList, transfer.PNG}
+	wantFormats := []transfer.Format{transfer.FileList, transfer.URIList}
 	if got := imgData.Formats(); !slices.Equal(got, wantFormats) {
 		t.Fatalf("expected image formats %v, got %v", wantFormats, got)
 	}
@@ -86,11 +85,6 @@ func TestBuildCardDragDataAllKinds(t *testing.T) {
 	wantAbsImg, _ := filepath.Abs(imgItem.ImagePath)
 	if err != nil || !slices.Equal(imgFiles, []string{wantAbsImg}) {
 		t.Fatalf("expected image file path [%q], got %v err=%v", wantAbsImg, imgFiles, err)
-	}
-	wantPNG, _ := os.ReadFile(imgItem.ImagePath)
-	gotPNG, err := imgData.Read(transfer.PNG)
-	if err != nil || !bytes.Equal(gotPNG, wantPNG) {
-		t.Fatalf("expected lazy PNG bytes match (%d vs %d), err=%v", len(gotPNG), len(wantPNG), err)
 	}
 
 	// Missing image returns empty data and missing status.

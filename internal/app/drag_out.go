@@ -70,9 +70,9 @@ func (a *clipApp) buildCardDragData(raw store.ClipItem) (transfer.Data, string) 
 	}
 }
 
-// buildImageDragData exposes an image item simultaneously as a local file
-// (CF_HDROP / FileList + URIList, expected by WeChat, browsers, Explorer) and
-// as a lazy PNG representation (for image/rich editors).
+// buildImageDragData exposes an image item as a local file (CF_HDROP / FileList
+// + URIList, expected by WeChat, browsers, Explorer) without an extra PNG blob
+// that causes Firefox to synthesize a second duplicate file on drop.
 func buildImageDragData(imgPath string) (transfer.Data, string) {
 	if strings.TrimSpace(imgPath) == "" {
 		return transfer.Data{}, locales.StatusImgMissing()
@@ -88,21 +88,7 @@ func buildImageDragData(imgPath string) (transfer.Data, string) {
 	if err != nil {
 		return transfer.Data{}, locales.StatusImgMissing()
 	}
-	fileListBytes, err := fileData.Read(transfer.FileList)
-	if err != nil {
-		return transfer.Data{}, locales.StatusImgMissing()
-	}
-	uriListBytes, err := fileData.Read(transfer.URIList)
-	if err != nil {
-		return transfer.Data{}, locales.StatusImgMissing()
-	}
-	return transfer.New(transfer.NewItem(
-		transfer.Bytes(transfer.FileList, fileListBytes),
-		transfer.Bytes(transfer.URIList, uriListBytes),
-		transfer.Lazy(transfer.PNG, func() ([]byte, error) {
-			return os.ReadFile(absPath)
-		}),
-	)), ""
+	return fileData, ""
 }
 
 func buildFilesDragData(rawFiles []string) (transfer.Data, string) {
