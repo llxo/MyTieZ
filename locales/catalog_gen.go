@@ -1210,21 +1210,21 @@ func (msgs Messages) SettingsAnchorVerticalCenter() string {
 	return Catalog.Format(msgs.locale, "settingsAnchorVerticalCenter", nil)
 }
 
-// SettingsNoFocusMode says "不抢焦点 (实验性)"
+// SettingsNoFocusMode says "不抢焦点"
 // in the language the app shows.
 func SettingsNoFocusMode() string { return In(i18n.Locale()).SettingsNoFocusMode() }
 
-// SettingsNoFocusMode says "不抢焦点 (实验性)"
+// SettingsNoFocusMode says "不抢焦点"
 // in the language of msgs.
 func (msgs Messages) SettingsNoFocusMode() string {
 	return Catalog.Format(msgs.locale, "settingsNoFocusMode", nil)
 }
 
-// SettingsNoFocusModeDesc says "呼出、搜索、点选与拖拽均不抢占焦点（无输入法，中文可用拼音搜索；标签编辑时聚焦）"
+// SettingsNoFocusModeDesc says "…"
 // in the language the app shows.
 func SettingsNoFocusModeDesc() string { return In(i18n.Locale()).SettingsNoFocusModeDesc() }
 
-// SettingsNoFocusModeDesc says "呼出、搜索、点选与拖拽均不抢占焦点（无输入法，中文可用拼音搜索；标签编辑时聚焦）"
+// SettingsNoFocusModeDesc says "…"
 // in the language of msgs.
 func (msgs Messages) SettingsNoFocusModeDesc() string {
 	return Catalog.Format(msgs.locale, "settingsNoFocusModeDesc", nil)

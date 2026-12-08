@@ -708,7 +708,7 @@ func TestNoFocusModeAndRoutedSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
-	if err := tt.Click("切换不抢焦点 (实验性)"); err != nil {
+	if err := tt.Click("切换不抢焦点"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.NoFocusMode || !a.noActivate.active {
