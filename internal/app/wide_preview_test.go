@@ -279,6 +279,21 @@ func TestWidePreviewTextSelectableAndEditBoundary(t *testing.T) {
 	if !tt.HasText("粘贴选中") {
 		t.Fatalf("expected primary button label to switch to '粘贴选中' when text selected, got texts: %q", tt.Texts())
 	}
+
+	// 点击右侧预览文本下方的空白区域应取消选区，主按钮回退为「粘贴」
+	tt.ClickAt(previewRect.X+previewRect.W/2, previewRect.Y+previewRect.H+40)
+	if tt.HasText("粘贴选中") || !tt.HasText("粘贴") || a.widePreview.selectedText != "" {
+		t.Fatalf("expected clicking blank preview area to revert button to '粘贴', selected=%q texts=%q", a.widePreview.selectedText, tt.Texts())
+	}
+
+	// 重新选中后再点击「粘贴选中」，应仅粘贴选中片段且不误删原记录
+	tt.Press(previewRect.X+4, cy)
+	tt.Move(previewRect.X+previewRect.W-4, cy)
+	tt.Release(previewRect.X+previewRect.W-4, cy)
+	tt.Frame()
+	if !tt.HasText("粘贴选中") {
+		t.Fatalf("expected primary button label to switch to '粘贴选中' on re-selection, got texts: %q", tt.Texts())
+	}
 	if err := tt.Click("粘贴选中"); err != nil {
 		t.Fatalf("click paste selection button: %v", err)
 	}

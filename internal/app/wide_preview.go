@@ -97,6 +97,13 @@ func (s *widePreviewState) setActiveID(id int64) {
 	s.clearSelection()
 }
 
+func activeSelectedText(selBox ui.Element) string {
+	if !selBox.FocusWithin() {
+		return ""
+	}
+	return extractSelectedText(selBox.SelectedTexts())
+}
+
 func extractSelectedText(parts []ui.SelectedText) string {
 	if len(parts) == 0 {
 		return ""
@@ -488,7 +495,7 @@ func (a *clipApp) renderWidePreviewContent(c *ui.Context, item store.ClipItem, b
 					})
 				}
 			})
-		return extractSelectedText(selBox.SelectedTexts())
+		return activeSelectedText(selBox)
 
 	case store.KindURL, store.KindRichText, store.KindText, store.KindCode:
 		selBox := ui.Column(c.Key(fmt.Sprintf("wide-preview-text-%d", item.ID))).FillWidth().
@@ -527,7 +534,7 @@ func (a *clipApp) renderWidePreviewContent(c *ui.Context, item store.ClipItem, b
 					}
 				}
 			})
-		return extractSelectedText(selBox.SelectedTexts())
+		return activeSelectedText(selBox)
 	}
 	return ""
 }
