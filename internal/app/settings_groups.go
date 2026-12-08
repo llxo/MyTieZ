@@ -58,12 +58,12 @@ func (a *clipApp) restartAsAdmin(msgs locales.Messages) {
 	if !supportsRestartAdmin() {
 		return
 	}
-	if a.quitting || a.restartingAdmin {
+	if a.quitting || a.adminOps.restarting {
 		return
 	}
-	a.restartingAdmin = true
+	a.adminOps.restarting = true
 	if err := sys.RestartAsAdmin(); err != nil {
-		a.restartingAdmin = false
+		a.adminOps.restarting = false
 		a.setStatus(msgs.SettingsRestartAdminErr(err.Error()))
 		return
 	}

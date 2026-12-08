@@ -93,7 +93,7 @@ func TestElevatedAutoStartMutualExclusionAndRollback(t *testing.T) {
 	if a.settings.ElevatedAutoStart || !a.settings.AutoStart {
 		t.Fatalf("expected rollback ElevatedAutoStart=false and AutoStart=true, got elev=%v std=%v", a.settings.ElevatedAutoStart, a.settings.AutoStart)
 	}
-	if a.pickingApp || a.elevatedAutoStartBusy {
+	if a.panelWin.pickingApp || a.adminOps.autoStartBusy {
 		t.Fatalf("expected busy flags cleared after error")
 	}
 

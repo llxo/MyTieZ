@@ -360,9 +360,9 @@ func (a *clipApp) pickOpenApp(title string, dst *string) {
 		return
 	}
 	defaultPath, filters := appPickerDialogConfig()
-	a.pickingApp = true
+	a.panelWin.pickingApp = true
 	defer func() {
-		a.pickingApp = false
+		a.panelWin.pickingApp = false
 	}()
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Parent:      a.panel,

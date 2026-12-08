@@ -9,6 +9,11 @@ import (
 	"github.com/egoist/mygo"
 )
 
+type adminOpsState struct {
+	autoStartBusy bool
+	restarting    bool
+}
+
 var (
 	openAtLoginFn                = func() bool { return mygo.App.OpenAtLogin() }
 	setOpenAtLoginFn             = func(on bool) error { return mygo.App.SetOpenAtLogin(on) }
@@ -30,7 +35,7 @@ func (a *clipApp) syncAutoStartOnReady() {
 			return
 		}
 		panel.Update(func() {
-			if a.elevatedAutoStartBusy {
+			if a.adminOps.autoStartBusy {
 				return
 			}
 			a.settings.ElevatedAutoStart = enabled
@@ -39,7 +44,7 @@ func (a *clipApp) syncAutoStartOnReady() {
 }
 
 func (a *clipApp) setAutoStartMode(mode string) {
-	if a.elevatedAutoStartBusy {
+	if a.adminOps.autoStartBusy {
 		return
 	}
 	switch mode {
@@ -72,7 +77,7 @@ func (a *clipApp) setAutoStartMode(mode string) {
 }
 
 func (a *clipApp) setStandardAutoStart(on bool) {
-	if a.elevatedAutoStartBusy {
+	if a.adminOps.autoStartBusy {
 		a.settings.AutoStart = !on
 		return
 	}
@@ -89,12 +94,12 @@ func (a *clipApp) setStandardAutoStart(on bool) {
 	// Switching from elevated autostart to standard autostart: remove the elevated task first
 	// so both startup paths are never active at the same time.
 	panel := a.panel
-	a.elevatedAutoStartBusy = true
-	a.pickingApp = true
+	a.adminOps.autoStartBusy = true
+	a.panelWin.pickingApp = true
 
 	apply := func(removeErr error) {
-		a.elevatedAutoStartBusy = false
-		a.pickingApp = false
+		a.adminOps.autoStartBusy = false
+		a.panelWin.pickingApp = false
 		if removeErr != nil {
 			log.Printf("disable elevated auto start: %v", removeErr)
 			a.settings.AutoStart = false
@@ -129,18 +134,18 @@ func (a *clipApp) setElevatedAutoStart(on bool) {
 		a.settings.ElevatedAutoStart = false
 		return
 	}
-	if a.elevatedAutoStartBusy {
+	if a.adminOps.autoStartBusy {
 		a.settings.ElevatedAutoStart = !on
 		return
 	}
 
 	panel := a.panel
-	a.elevatedAutoStartBusy = true
-	a.pickingApp = true
+	a.adminOps.autoStartBusy = true
+	a.panelWin.pickingApp = true
 
 	apply := func(err error) {
-		a.elevatedAutoStartBusy = false
-		a.pickingApp = false
+		a.adminOps.autoStartBusy = false
+		a.panelWin.pickingApp = false
 		if err != nil {
 			log.Printf("set elevated auto start: %v", err)
 			a.settings.ElevatedAutoStart = !on

@@ -129,15 +129,15 @@ func (a *clipApp) beginCardDrag(item store.ClipItem) transfer.Data {
 		}
 		return transfer.Data{}
 	}
-	a.draggingOut = true
+	a.panelWin.draggingOut = true
 	a.stopOutsideClickWatch()
 	a.stopKeyRouting()
 	return data
 }
 
 func (a *clipApp) onCardDragDone(item store.ClipItem, res transfer.Result) {
-	wasDragging := a.draggingOut
-	a.draggingOut = false
+	wasDragging := a.panelWin.draggingOut
+	a.panelWin.draggingOut = false
 	a.syncOutsideClickWatch()
 	a.syncKeyRouter()
 

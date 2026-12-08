@@ -199,10 +199,10 @@ func (a *clipApp) removeTagFromItem(item store.ClipItem, target string) {
 func (a *clipApp) filterByTag(tag string) {
 	a.stopSearchTimer()
 	target := "#" + tag
-	if strings.TrimSpace(a.query) == target {
-		a.query = ""
+	if strings.TrimSpace(a.search.query) == target {
+		a.search.query = ""
 	} else {
-		a.query = target
+		a.search.query = target
 	}
 	a.selected = -1
 	a.resetScrollToTop()
@@ -485,7 +485,7 @@ func (a *clipApp) renderTagEditorInline(c *ui.Context, t *ui.Theme, item store.C
 }
 
 func (a *clipApp) renderSearchTagPopover(c *ui.Context, t *ui.Theme) {
-	if !a.searchHandle.Focused(c) || a.scrollUI.controlsCollapsed || a.sortMenu.open || strings.TrimSpace(a.query) != "" || len(a.tags.all) == 0 {
+	if !a.search.handle.Focused(c) || a.scrollUI.controlsCollapsed || a.sortMenu.open || strings.TrimSpace(a.search.query) != "" || len(a.tags.all) == 0 {
 		return
 	}
 	tags := a.tags.all

@@ -331,7 +331,7 @@ func (a *clipApp) deleteAppCopyRule(ruleID string) {
 }
 
 func (a *clipApp) pickAppCopyRuleExe() {
-	if a.pickingApp {
+	if a.panelWin.pickingApp {
 		return
 	}
 	defaultPath, filters := appPickerDialogConfig()
@@ -342,10 +342,10 @@ func (a *clipApp) pickAppCopyRuleExe() {
 		DefaultPath: defaultPath,
 		Filters:     filters,
 	}
-	a.pickingApp = true
+	a.panelWin.pickingApp = true
 
 	apply := func(paths []string, err error) {
-		a.pickingApp = false
+		a.panelWin.pickingApp = false
 		if err != nil {
 			a.setStatus(locales.OpenAppPickErr(err.Error()))
 			return

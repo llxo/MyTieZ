@@ -34,11 +34,11 @@ func (a *clipApp) startExportBackup() {
 }
 
 func (a *clipApp) startImportBackup() {
-	if a.backup.busy || a.store == nil || a.pickingApp {
+	if a.backup.busy || a.store == nil || a.panelWin.pickingApp {
 		return
 	}
 	panel := a.panel
-	a.pickingApp = true
+	a.panelWin.pickingApp = true
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent: panel,
@@ -51,7 +51,7 @@ func (a *clipApp) startImportBackup() {
 			return
 		}
 		panel.Update(func() {
-			a.pickingApp = false
+			a.panelWin.pickingApp = false
 			if err != nil {
 				a.setStatus(locales.SettingsImportErr(err.Error()))
 				return
@@ -96,11 +96,11 @@ func (a *clipApp) confirmBackupDialog() {
 }
 
 func (a *clipApp) pickAndExportBackup(password string) {
-	if a.backup.busy || a.store == nil || a.pickingApp {
+	if a.backup.busy || a.store == nil || a.panelWin.pickingApp {
 		return
 	}
 	panel := a.panel
-	a.pickingApp = true
+	a.panelWin.pickingApp = true
 	defaultName := fmt.Sprintf("mytiez-backup-%s.zip", time.Now().Format("20060102-150405"))
 	go func() {
 		dstPath, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -116,19 +116,19 @@ func (a *clipApp) pickAndExportBackup(password string) {
 		}
 		if err != nil {
 			panel.Update(func() {
-				a.pickingApp = false
+				a.panelWin.pickingApp = false
 				a.setStatus(locales.SettingsExportErr(err.Error()))
 			})
 			return
 		}
 		if strings.TrimSpace(dstPath) == "" {
 			panel.Update(func() {
-				a.pickingApp = false
+				a.panelWin.pickingApp = false
 			})
 			return
 		}
 		panel.Update(func() {
-			a.pickingApp = false
+			a.panelWin.pickingApp = false
 			a.backup.busy = true
 		})
 

@@ -141,7 +141,7 @@ func TestCardDragGestureLifecycleAndClickCoexistence(t *testing.T) {
 	// 1. Dragging >= 4 DIPs starts native drag without triggering click-to-paste.
 	tt.Press(rect.X+20, rect.Y+rect.H/2)
 	tt.Move(rect.X+60, rect.Y+rect.H/2)
-	if !a.draggingOut {
+	if !a.panelWin.draggingOut {
 		t.Fatalf("expected draggingOut=true once drag starts")
 	}
 	if len(*writes) != 0 {
@@ -150,7 +150,7 @@ func TestCardDragGestureLifecycleAndClickCoexistence(t *testing.T) {
 
 	// 2. Escape cancels native drag and clears draggingOut via Done callback.
 	tt.Key(0, ui.KeyEscape)
-	if a.draggingOut {
+	if a.panelWin.draggingOut {
 		t.Fatalf("expected draggingOut=false after Escape cancels drag")
 	}
 
@@ -167,7 +167,7 @@ func TestCardDragGestureLifecycleAndClickCoexistence(t *testing.T) {
 	tt.Press(rect.X+20, rect.Y+rect.H/2)
 	tt.Move(rect.X+60, rect.Y+rect.H/2)
 	tt.Release(rect.X+60, rect.Y+rect.H/2)
-	if a.draggingOut {
+	if a.panelWin.draggingOut {
 		t.Fatalf("expected multi-select mode not to start native drag-out")
 	}
 }
@@ -182,9 +182,9 @@ func TestOnCardDragDoneUpdatesTouchAndGuardsInternalDrop(t *testing.T) {
 	a.reload()
 
 	// Canceled drag does nothing.
-	a.draggingOut = true
+	a.panelWin.draggingOut = true
 	a.onCardDragDone(first, transfer.Result{Canceled: true})
-	if a.draggingOut || a.items[0].ID == first.ID {
+	if a.panelWin.draggingOut || a.items[0].ID == first.ID {
 		t.Fatalf("canceled drag should not touch item or stay dragging")
 	}
 
@@ -195,17 +195,17 @@ func TestOnCardDragDoneUpdatesTouchAndGuardsInternalDrop(t *testing.T) {
 	dragPanelBoundsFn = func(*clipApp) (mygo.Rectangle, bool) { return panelRect, true }
 	t.Cleanup(func() { dragPanelBoundsFn = origBoundsFn })
 
-	a.draggingOut = true
+	a.panelWin.draggingOut = true
 	a.onCardDragDone(first, transfer.Result{Operation: transfer.Copy, Point: image.Pt(250, 300)})
-	if a.draggingOut || a.items[0].ID == first.ID {
+	if a.panelWin.draggingOut || a.items[0].ID == first.ID {
 		t.Fatalf("in-panel drop should not trigger external MoveToTopOnPaste")
 	}
 
 	// Successful external copy touches item (MoveToTopOnPaste) and keeps item intact.
 	time.Sleep(5 * time.Millisecond)
-	a.draggingOut = true
+	a.panelWin.draggingOut = true
 	a.onCardDragDone(first, transfer.Result{Operation: transfer.Copy, Point: image.Pt(900, 400)})
-	if a.draggingOut {
+	if a.panelWin.draggingOut {
 		t.Fatalf("expected draggingOut cleared")
 	}
 	if len(a.items) != 2 || a.items[0].ID != first.ID {

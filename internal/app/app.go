@@ -37,15 +37,11 @@ type clipApp struct {
 	clipWatch      clipWatchState
 	hotkeys        globalHotkeysState
 	items          []store.ClipItem
-	searchHits     []store.ClipItem
-	query          string
+	search         searchState
 	filterIdx      int // 0: 全部, 1: 文本, 2: 图片, 3: 文件, 4: 链接, 5: 代码, 6: 富文本
 	selected       int
-	list           ui.ListState
-	listHandle     ui.Handle
-	listScroll     ui.ScrollState
+	listUI         historyListUIState
 	settingsScroll ui.ScrollState
-	searchHandle   ui.Handle
 	tags           tagState
 	loaded         loadedHistoryState
 	sortMenu       sortMenuState
@@ -58,19 +54,15 @@ type clipApp struct {
 	extEdit           externalEditState
 	cardMenu          cardMenuState
 
-	panelWin              panelWindowState
-	noActivate            noActivateState
-	edgeDock              edgeDockState
-	panelSize             panelSizeState
-	pickingApp            bool
-	draggingOut           bool
-	elevatedAutoStartBusy bool
-	restartingAdmin       bool
-	quitting              bool
-	searchTimer           *time.Timer
-	persist               settingsPersistState
-	memTrim               memTrimState
-	updater               updaterState
+	panelWin     panelWindowState
+	noActivate   noActivateState
+	edgeDock     edgeDockState
+	panelSize    panelSizeState
+	adminOps     adminOpsState
+	quitting     bool
+	persist      settingsPersistState
+	memTrim      memTrimState
+	updater      updaterState
 
 	showSettings   bool
 	confirm        confirmDialogState
@@ -311,7 +303,7 @@ func (a *clipApp) unloadHiddenIdleState() {
 		a.appIcons.clear()
 	}
 	a.richCache.clear()
-	a.searchHits = nil
+	a.search.hits = nil
 	a.items = nil
 	a.selected = -1
 	a.loaded.revision = 0
@@ -337,8 +329,8 @@ func (a *clipApp) unloadHiddenIdleState() {
 // immediately evict warm caches or thrash OS working set pages.
 func (a *clipApp) releaseHiddenMemory() {
 	a.cardMenu.clearStatCache()
-	if strings.TrimSpace(a.query) == "" {
-		a.searchHits = nil
+	if strings.TrimSpace(a.search.query) == "" {
+		a.search.hits = nil
 	}
 	if a.thumbs != nil {
 		a.thumbs.setActiveKeys(map[string]struct{}{})
@@ -441,7 +433,7 @@ func (a *clipApp) ready() {
 	})
 	a.panel.OnBlur(func() {
 		a.cancelHotkeyRecording()
-		if !a.panelWin.pinned && !a.pickingApp && !a.draggingOut && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
+		if !a.panelWin.pinned && !a.panelWin.blocksBlur() && !(supportsEdgeDocking() && a.settings.EdgeDocking && a.isNearDockEdge()) {
 			if a.panel != nil && a.panel.IsVisible() {
 				a.panelWin.lastOutsideHide = time.Now()
 			}

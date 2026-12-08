@@ -12,11 +12,17 @@ import (
 
 type panelWindowState struct {
 	pinned          bool
+	pickingApp      bool
+	draggingOut     bool
 	lastShowAt      time.Time
 	lastOutsideHide time.Time
 	hasShownOnce    bool
 	resizeTimer     *time.Timer
 	stopTrack       func()
+}
+
+func (s *panelWindowState) blocksBlur() bool {
+	return s.pickingApp || s.draggingOut
 }
 
 func (a *clipApp) resetHiddenListPresentation() {
@@ -25,7 +31,7 @@ func (a *clipApp) resetHiddenListPresentation() {
 	a.filterIdx = 0
 	a.resetScrollToTop()
 	a.scrollUI.topReachedAt = time.Time{}
-	a.listScroll = ui.ScrollState{}
+	a.listUI.scroll = ui.ScrollState{}
 	a.scrollUI.listResetPending = true
 	a.scrollUI.snapNextFrame = true
 }
@@ -39,7 +45,7 @@ func (a *clipApp) consumePendingListReset() {
 	if !a.scrollUI.listResetPending {
 		return
 	}
-	a.list = ui.ListState{}
+	a.listUI.list = ui.ListState{}
 	a.scrollUI.listResetPending = false
 }
 

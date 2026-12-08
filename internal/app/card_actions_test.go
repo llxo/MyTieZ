@@ -67,7 +67,7 @@ func TestSaveImageAsContextMenuAction(t *testing.T) {
 	if !bytes.Equal(srcBytes, dstBytes) {
 		t.Fatalf("saved PNG bytes mismatch")
 	}
-	if a.pickingApp {
+	if a.panelWin.pickingApp {
 		t.Fatalf("expected pickingApp reset after save")
 	}
 

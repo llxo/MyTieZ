@@ -616,7 +616,7 @@ func TestQuickTagToggleOffUnderActiveSearchDoesNotPanic(t *testing.T) {
 	_, _ = st.UpdateTags(first.ID, []string{"work"})
 	_, _ = st.UpdateTags(second.ID, []string{"work"})
 
-	a.query = "#work"
+	a.search.query = "#work"
 	a.reload()
 	if len(a.items) != 2 {
 		t.Fatalf("expected 2 items matching #work, got %d", len(a.items))

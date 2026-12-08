@@ -76,6 +76,12 @@ func (a *clipApp) renderWindowActionButtons(c *ui.Context) {
 	})
 }
 
+type historyListUIState struct {
+	list   ui.ListState
+	handle ui.Handle
+	scroll ui.ScrollState
+}
+
 type scrollRevealState struct {
 	controlsCollapsed bool
 	atTop             bool
@@ -188,7 +194,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 			a.tags.closeEditor()
 		} else if a.multiSelect.active && c.Shortcut(0, ui.KeyEscape) {
 			a.exitMultiSelect()
-		} else if a.query != "" && c.Shortcut(0, ui.KeyEscape) {
+		} else if a.search.query != "" && c.Shortcut(0, ui.KeyEscape) {
 			a.clearSearch(c)
 		} else if a.selected >= 0 && c.Shortcut(0, ui.KeyEscape) {
 			a.selected = -1
@@ -201,7 +207,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 			if a.noActivate.active {
 				a.onSearchBoxPointerDown()
 			} else {
-				a.searchHandle.Focus(c)
+				a.search.handle.Focus(c)
 			}
 		}
 		if c.Shortcut(0, ui.KeyDown) {
@@ -262,7 +268,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 		if p > 0 {
 			ctrlWrap.Padding(2, 16, 8, 16).Gap(8).Children(func() {
 				searchBorder := t.Border
-				if (!a.noActivate.active && a.searchHandle.Focused(c)) || (a.noActivate.active && a.noActivate.routedSearch) {
+				if (!a.noActivate.active && a.search.handle.Focused(c)) || (a.noActivate.active && a.noActivate.routedSearch) {
 					searchBorder = t.Accent
 				}
 				ui.Row(c).Height(m.SearchBoxHeight).Padding(0, 9, 0, 12).Gap(6).AlignItems(ui.Center).Radius(m.SearchRadius()).
@@ -276,19 +282,19 @@ func (a *clipApp) mainView(c *ui.Context) {
 							}).
 							Children(func() {
 								ui.Icon(c, iconSearch).FontSize(18).TextColor(t.TextMuted)
-								searchIn := ui.TextInputBase(c, &a.query).Bind(&a.searchHandle).
+								searchIn := ui.TextInputBase(c, &a.search.query).Bind(&a.search.handle).
 									Grow(1).FontSize(14).FontWeight(500).
 									Placeholder(msgs.SearchPlaceholder()).Label(msgs.SearchLabel())
 								if a.noActivate.routedCaret {
 									a.noActivate.routedCaret = false
-									n := utf8.RuneCountInString(a.query)
+									n := utf8.RuneCountInString(a.search.query)
 									searchIn.SetTextSelection(n, n)
 								}
 								if searchIn.Changed() && !searchIn.Composing() {
 									a.scheduleSearchReload()
 								}
 							})
-						if a.query != "" {
+						if a.search.query != "" {
 							ui.ButtonBase(c).Size(24, 24).Center().Radius(m.RadiusMicro).Label(msgs.SearchClear()).OnClick(func() {
 								a.clearSearch(c)
 							}).Children(func() {
@@ -353,12 +359,12 @@ func (a *clipApp) mainView(c *ui.Context) {
 		for pinnedCount < len(items) && items[pinnedCount].Pinned {
 			pinnedCount++
 		}
-		a.list.Selected = nil
-		a.list.KeepOffset = true
-		a.list.MoveAnimation = mo.ListMove
-		a.list.Reorder = nil
-		a.list.Key = func(i int) any { return items[i].ID }
-		a.list.Label = func(i int) string {
+		a.listUI.list.Selected = nil
+		a.listUI.list.KeepOffset = true
+		a.listUI.list.MoveAnimation = mo.ListMove
+		a.listUI.list.Reorder = nil
+		a.listUI.list.Key = func(i int) any { return items[i].ID }
+		a.listUI.list.Label = func(i int) string {
 			it := items[i]
 			if store.HasSensitiveTag(it.Tags) && !a.revealedSensitive[it.ID] {
 				return msgs.CardSensitiveHidden()
@@ -396,7 +402,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales.Messages, items []store.ClipItem, pinnedCount int, enterPressed, wideMode bool, paneWidth float32) {
 	ui.Column(c).Grow(1).Fill().HandleInput(a.handleListWheel).Children(func() {
 		firstVisible, lastVisible := len(items), -1
-		list := ui.List(c, &a.list, len(items)).Bind(&a.listHandle).TrackScroll(&a.listScroll).
+		list := ui.List(c, &a.listUI.list, len(items)).Bind(&a.listUI.handle).TrackScroll(&a.listUI.scroll).
 			Grow(1).Padding(10, 16, 12, 16).Gap(4).
 			Rows(func(row ui.ListRow) {
 				if row.Index < firstVisible {
@@ -801,18 +807,18 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, text string,
 
 func (a *clipApp) clearSearch(c *ui.Context) {
 	a.stopSearchTimer()
-	a.query = ""
+	a.search.query = ""
 	a.selected = -1
 	a.resetScrollPosition()
 	a.reload()
 	a.scrollListToTop()
 	if c != nil {
-		a.listHandle.Focus(c)
+		a.listUI.handle.Focus(c)
 	}
 }
 
 func (a *clipApp) canAutoCollapseControls() bool {
-	return len(a.items) > 0 && strings.TrimSpace(a.query) == ""
+	return len(a.items) > 0 && strings.TrimSpace(a.search.query) == ""
 }
 
 func (a *clipApp) handleQuickPasteShortcut(c *ui.Context) {
@@ -843,7 +849,7 @@ func (a *clipApp) handleQuickPasteShortcut(c *ui.Context) {
 }
 
 func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
-	if !a.settings.ScrollTopButton || a.listScroll.Y <= 120 {
+	if !a.settings.ScrollTopButton || a.listUI.scroll.Y <= 120 {
 		return
 	}
 	st := a.themeScrollTop()
@@ -867,12 +873,12 @@ func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {
 	}
 	btn.Transition(a.themeMotion().Color).
 		OnClick(func() {
-			a.listScroll.Y = 0
+			a.listUI.scroll.Y = 0
 			a.scrollUI.atTop = true
 			a.scrollUI.controlsCollapsed = a.defaultControlsCollapsed()
 			a.scrollUI.upScrollAccum = 0
 			if len(a.items) > 0 {
-				a.list.ScrollTo(0, ui.Start)
+				a.listUI.list.ScrollTo(0, ui.Start)
 			}
 		}).
 		Children(func() {
@@ -887,7 +893,7 @@ func (a *clipApp) updateControlsCollapse(c *ui.Context) {
 		a.scrollUI.upScrollAccum = 0
 		return
 	}
-	offset := a.listScroll.Y
+	offset := a.listUI.scroll.Y
 	nowAtTop := offset <= atTopEpsilon
 	if !a.scrollUI.atTop && nowAtTop {
 		// 刚滑回顶部：记下到达时间进入短暂冷却，避免惯性余波立刻弹出搜索栏
@@ -910,14 +916,14 @@ func (a *clipApp) handleListWheel(ev ui.InputEvent) bool {
 		return false
 	}
 
-	offset := a.listScroll.Y
+	offset := a.listUI.scroll.Y
 	atTop := offset <= atTopEpsilon
 	scrollingDown := ev.DY > 0
 	scrollingUp := ev.DY < 0
 
 	// 向下滚动且搜索栏当前展开：立即收起；若还在顶部，拦截本次滚动以免列表同时下跳
 	if scrollingDown && !a.scrollUI.controlsCollapsed {
-		if !atTop || a.listScroll.MaxY > 0 {
+		if !atTop || a.listUI.scroll.MaxY > 0 {
 			a.scrollUI.controlsCollapsed = true
 			a.closeSortMenu()
 			a.scrollUI.upScrollAccum = 0
@@ -944,7 +950,7 @@ func (a *clipApp) handleListWheel(ev ui.InputEvent) bool {
 				a.scrollUI.controlsCollapsed = false
 				a.scrollUI.upScrollAccum = 0
 				if offset > 0 {
-					a.listScroll.Y = 0
+					a.listUI.scroll.Y = 0
 				}
 			}
 			return true
@@ -1187,7 +1193,7 @@ func (a *clipApp) syncThumbWindow(items []store.ClipItem, firstVisible, lastVisi
 		touchActive(i)
 	}
 	coreStart, coreEnd := firstVisible, lastVisible
-	if visFirst, visLast := a.list.Visible(); visLast >= visFirst && visFirst < len(items) {
+	if visFirst, visLast := a.listUI.list.Visible(); visLast >= visFirst && visFirst < len(items) {
 		overlapStart := max(firstVisible, visFirst)
 		overlapEnd := min(lastVisible, visLast)
 		if overlapStart <= overlapEnd {

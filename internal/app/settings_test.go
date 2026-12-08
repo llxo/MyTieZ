@@ -213,8 +213,8 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.listScroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed {
-		t.Fatalf("expected scrolled back to top with controls expanded, scrollY=%v atTop=%v collapsed=%v", a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
+	if a.listUI.scroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed {
+		t.Fatalf("expected scrolled back to top with controls expanded, scrollY=%v atTop=%v collapsed=%v", a.listUI.scroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 
 	secondText := a.items[1].Text
@@ -943,8 +943,8 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 	if a.themeMetrics().RadiusCard != theme.ByID("mochi").Metrics.RadiusCard || !a.themeMetrics().PillControls {
 		t.Fatalf("expected mochi metrics active, got %+v", a.themeMetrics())
 	}
-	if a.themeMotion().CardHoverLift != theme.ByID("mochi").Motion.CardHoverLift || a.list.MoveAnimation != theme.ByID("mochi").Motion.ListMove {
-		t.Fatalf("expected mochi motion & MoveAnimation active, got motion=%+v listMove=%+v", a.themeMotion(), a.list.MoveAnimation)
+	if a.themeMotion().CardHoverLift != theme.ByID("mochi").Motion.CardHoverLift || a.listUI.list.MoveAnimation != theme.ByID("mochi").Motion.ListMove {
+		t.Fatalf("expected mochi motion & MoveAnimation active, got motion=%+v listMove=%+v", a.themeMotion(), a.listUI.list.MoveAnimation)
 	}
 	if !a.themeCardActions().Pill {
 		t.Fatalf("expected mochi pill card actions, got %+v", a.themeCardActions())
@@ -955,7 +955,7 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 	if a.themeMetrics().RadiusCard != theme.ByID("terminal").Metrics.RadiusCard || a.themeMotion().CardHoverLift != 0 {
 		t.Fatalf("expected terminal sharp metrics & zero hover lift, got metrics=%+v motion=%+v", a.themeMetrics(), a.themeMotion())
 	}
-	if a.list.MoveAnimation != theme.ByID("terminal").Motion.ListMove {
+	if a.listUI.list.MoveAnimation != theme.ByID("terminal").Motion.ListMove {
 		t.Fatalf("expected terminal MoveAnimation active")
 	}
 	if a.themeCardActions().Pill || !resolved.ScrollbarStyle.Square || !resolved.ScrollbarStyle.Flush {

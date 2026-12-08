@@ -94,8 +94,8 @@ func TestDarwinUnsupportedFeatureGuardsSilent(t *testing.T) {
 	// 1. Restart as admin
 	a.pendingToast = ""
 	a.restartAsAdmin(locales.Messages{})
-	if a.restartingAdmin || a.pendingToast != "" {
-		t.Fatalf("restartAsAdmin: restartingAdmin=%v toast=%q want empty", a.restartingAdmin, a.pendingToast)
+	if a.adminOps.restarting || a.pendingToast != "" {
+		t.Fatalf("restartAsAdmin: restarting=%v toast=%q want empty", a.adminOps.restarting, a.pendingToast)
 	}
 
 	// 2. Elevated autostart

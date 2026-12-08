@@ -22,7 +22,7 @@ const (
 func (a *clipApp) shouldRouteKeys() bool {
 	return a.panel != nil && mygo.App.IsReady() && a.panel.IsVisible() &&
 		a.settings.NoFocusMode && a.noActivate.active && !a.showSettings &&
-		a.tags.editingID == 0 && !a.hotkeyRec.recording && !a.hasBlockingModal() && !a.pickingApp && !a.draggingOut
+		a.tags.editingID == 0 && !a.hotkeyRec.recording && !a.hasBlockingModal() && !a.panelWin.blocksBlur()
 }
 
 func (a *clipApp) syncKeyRouter() {
@@ -112,8 +112,8 @@ func (a *clipApp) applyRoutedKey(ev sys.RoutedKey) {
 				}
 			}
 		case vkBack:
-			if a.query != "" {
-				a.query = ""
+			if a.search.query != "" {
+				a.search.query = ""
 				a.noActivate.routedSearch = true
 				a.noActivate.routedCaret = true
 				a.scheduleSearchReload()
@@ -126,7 +126,7 @@ func (a *clipApp) applyRoutedKey(ev sys.RoutedKey) {
 	case vkEscape:
 		if a.multiSelect.active {
 			a.exitMultiSelect()
-		} else if a.query != "" {
+		} else if a.search.query != "" {
 			a.clearSearch(nil)
 			a.noActivate.routedSearch = false
 		} else if a.selected >= 0 {
@@ -146,10 +146,10 @@ func (a *clipApp) applyRoutedKey(ev sys.RoutedKey) {
 			a.pasteSelected()
 		}
 	case vkBack, vkDelete:
-		if a.query != "" {
-			_, size := utf8.DecodeLastRuneInString(a.query)
+		if a.search.query != "" {
+			_, size := utf8.DecodeLastRuneInString(a.search.query)
 			if size > 0 {
-				a.query = a.query[:len(a.query)-size]
+				a.search.query = a.search.query[:len(a.search.query)-size]
 				a.noActivate.routedSearch = true
 				a.noActivate.routedCaret = true
 				a.scheduleSearchReload()
@@ -171,6 +171,6 @@ func (a *clipApp) appendRoutedSearchText(text string) {
 	a.noActivate.routedSearch = true
 	a.noActivate.routedCaret = true
 	a.scrollUI.controlsCollapsed = false
-	a.query += text
+	a.search.query += text
 	a.scheduleSearchReload()
 }

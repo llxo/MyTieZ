@@ -202,7 +202,7 @@ func TestListViewportThumbEvictionOnScroll(t *testing.T) {
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.Frame()
 
-	first0, last0 := a.list.Visible()
+	first0, last0 := a.listUI.list.Visible()
 	if last0 < first0 {
 		t.Fatalf("expected visible rows after initial frame, got (%d, %d)", first0, last0)
 	}
@@ -215,9 +215,9 @@ func TestListViewportThumbEvictionOnScroll(t *testing.T) {
 
 	// Scroll to bottom: simulate async decode of bottom visible thumbnails (since tester has no panel window),
 	// then verify bottom items are retained and recently viewed top row 0 stays cached within the LRU budget.
-	a.list.ScrollToEnd()
+	a.listUI.list.ScrollToEnd()
 	tt.Frame()
-	first1, last1 := a.list.Visible()
+	first1, last1 := a.listUI.list.Visible()
 	if last1 < first1 || last1 < total-2 {
 		t.Fatalf("expected list scrolled near bottom, got visible (%d, %d)", first1, last1)
 	}
@@ -255,7 +255,7 @@ func TestUnloadHiddenIdleStateAndReload(t *testing.T) {
 	a.thumbs.put("t1", &ui.Bitmap{})
 	a.appIcons.put("i1", &ui.Bitmap{})
 	a.richCache.spans = map[int64][]ui.Span{1: {{Text: "span"}}}
-	a.searchHits = append([]store.ClipItem(nil), a.items...)
+	a.search.hits = append([]store.ClipItem(nil), a.items...)
 	a.selected = 0
 
 	// Stale timer generation callback must not unload active state.
@@ -271,8 +271,8 @@ func TestUnloadHiddenIdleStateAndReload(t *testing.T) {
 	if a.thumbs.len() != 0 || a.appIcons.len() != 0 || len(a.richCache.spans) != 0 {
 		t.Fatalf("expected all caches cleared on idle unload, got thumbs=%d icons=%d spans=%d", a.thumbs.len(), a.appIcons.len(), len(a.richCache.spans))
 	}
-	if len(a.items) != 0 || len(a.searchHits) != 0 || a.selected != -1 || a.loaded.revision != 0 {
-		t.Fatalf("expected list state unloaded, got items=%d searchHits=%d selected=%d rev=%d", len(a.items), len(a.searchHits), a.selected, a.loaded.revision)
+	if len(a.items) != 0 || len(a.search.hits) != 0 || a.selected != -1 || a.loaded.revision != 0 {
+		t.Fatalf("expected list state unloaded, got items=%d searchHits=%d selected=%d rev=%d", len(a.items), len(a.search.hits), a.selected, a.loaded.revision)
 	}
 
 	// Next wake-up reloads transparently via reloadIfStale.
@@ -334,8 +334,8 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 300)
 	tt.Advance(250 * time.Millisecond)
-	if !a.scrollUI.controlsCollapsed || a.listScroll.Y <= hideScrollOffset || a.scrollUI.atTop {
-		t.Fatalf("expected scrolled away with controls collapsed, collapsed=%v scrollY=%v atTop=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y, a.scrollUI.atTop)
+	if !a.scrollUI.controlsCollapsed || a.listUI.scroll.Y <= hideScrollOffset || a.scrollUI.atTop {
+		t.Fatalf("expected scrolled away with controls collapsed, collapsed=%v scrollY=%v atTop=%v", a.scrollUI.controlsCollapsed, a.listUI.scroll.Y, a.scrollUI.atTop)
 	}
 
 	// Switch to text tab, then paste an entry from down the list and hide the panel.
@@ -358,9 +358,9 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 	if len(a.items) == 0 || a.items[0].ID != target.ID {
 		t.Fatalf("expected pasted item %d settled at top while hidden, got %+v", target.ID, a.items[0])
 	}
-	if a.filterIdx != 0 || a.listScroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.selected != -1 {
+	if a.filterIdx != 0 || a.listUI.scroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.selected != -1 {
 		t.Fatalf("expected hidden state reset to top/all tab with controls collapsed, filter=%d scrollY=%v atTop=%v collapsed=%v selected=%d",
-			a.filterIdx, a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.selected)
+			a.filterIdx, a.listUI.scroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.selected)
 	}
 
 	// Simulate another clipboard item arriving while the panel remains hidden.
@@ -377,9 +377,9 @@ func TestHiddenPanelSettlesListAndFirstFrameWithoutJump(t *testing.T) {
 
 	// First frame on reopen must already be in its final settled state with no pending animations or position jumps.
 	tt.Frame()
-	if a.listScroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.scrollUI.snapNextFrame || a.scrollUI.listResetPending {
+	if a.listUI.scroll.Y != 0 || !a.scrollUI.atTop || !a.scrollUI.controlsCollapsed || a.scrollUI.snapNextFrame || a.scrollUI.listResetPending {
 		t.Fatalf("expected first frame settled at top with controls collapsed, scrollY=%v atTop=%v collapsed=%v snap=%v reset=%v",
-			a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.scrollUI.snapNextFrame, a.scrollUI.listResetPending)
+			a.listUI.scroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed, a.scrollUI.snapNextFrame, a.scrollUI.listResetPending)
 	}
 	if tt.FramePending() {
 		t.Fatalf("expected zero pending animations on first frame after reopen")

@@ -93,29 +93,29 @@ func TestScrollRevealControls(t *testing.T) {
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 
 	// 关闭显示搜索栏后默认收起
-	if !a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls collapsed by default when PinSearchBox=false, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
+	if !a.scrollUI.controlsCollapsed || a.listUI.scroll.Y != 0 {
+		t.Fatalf("expected controls collapsed by default when PinSearchBox=false, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listUI.scroll.Y)
 	}
 
 	// 在顶部向上滚动：展开搜索栏
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, -40)
 	tt.Advance(250 * time.Millisecond)
-	if a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls expanded after upward scroll at top, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
+	if a.scrollUI.controlsCollapsed || a.listUI.scroll.Y != 0 {
+		t.Fatalf("expected controls expanded after upward scroll at top, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listUI.scroll.Y)
 	}
 
 	// 首次在顶部向下滚动：仅收起搜索栏并拦截本次列表滚动
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if !a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls collapsed at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
+	if !a.scrollUI.controlsCollapsed || a.listUI.scroll.Y != 0 {
+		t.Fatalf("expected controls collapsed at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listUI.scroll.Y)
 	}
 
 	// 继续向下滚动离开顶部
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 200)
 	tt.Advance(250 * time.Millisecond)
-	if a.scrollUI.atTop || a.listScroll.Y <= hideScrollOffset {
-		t.Fatalf("expected list scrolled away from top, got atTop=%v scrollY=%v", a.scrollUI.atTop, a.listScroll.Y)
+	if a.scrollUI.atTop || a.listUI.scroll.Y <= hideScrollOffset {
+		t.Fatalf("expected list scrolled away from top, got atTop=%v scrollY=%v", a.scrollUI.atTop, a.listUI.scroll.Y)
 	}
 
 	// 滑回顶部后进入冷却期不立即展开，再次向上滚动才展开
@@ -126,8 +126,8 @@ func TestScrollRevealControls(t *testing.T) {
 	}
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, -40)
 	tt.Advance(250 * time.Millisecond)
-	if a.scrollUI.controlsCollapsed || a.listScroll.Y != 0 {
-		t.Fatalf("expected controls expanded at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listScroll.Y)
+	if a.scrollUI.controlsCollapsed || a.listUI.scroll.Y != 0 {
+		t.Fatalf("expected controls expanded at Y=0, got collapsed=%v scrollY=%v", a.scrollUI.controlsCollapsed, a.listUI.scroll.Y)
 	}
 
 	// 再次下滑收起后，Ctrl+F 可直接展开搜索栏
@@ -168,13 +168,13 @@ func TestNewItemAppearsAtTop(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.reload()
-	a.listScroll.Y = 0
-	a.list.ScrollTo(0, ui.Start)
+	a.listUI.scroll.Y = 0
+	a.listUI.list.ScrollTo(0, ui.Start)
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 
-	if a.listScroll.Y != 0 || !tt.HasText("brand new top entry") {
-		t.Fatalf("expected new top entry visible at Y=0, scrollY=%v texts=%q", a.listScroll.Y, tt.Texts())
+	if a.listUI.scroll.Y != 0 || !tt.HasText("brand new top entry") {
+		t.Fatalf("expected new top entry visible at Y=0, scrollY=%v texts=%q", a.listUI.scroll.Y, tt.Texts())
 	}
 }
 
@@ -279,8 +279,8 @@ func TestCardTagsInteractions(t *testing.T) {
 	if err := tt.Click("#工作"); err != nil {
 		t.Fatal(err)
 	}
-	if a.query != "#工作" || !tt.HasText("second plain entry") || tt.HasText("first tagged entry") {
-		t.Fatalf("expected tag filter #工作, query=%q texts=%q", a.query, tt.Texts())
+	if a.search.query != "#工作" || !tt.HasText("second plain entry") || tt.HasText("first tagged entry") {
+		t.Fatalf("expected tag filter #工作, query=%q texts=%q", a.search.query, tt.Texts())
 	}
 
 	// 多标签折叠为 +N 并通过搜索标签浮层筛选
@@ -307,8 +307,8 @@ func TestCardTagsInteractions(t *testing.T) {
 	if err := tt.Click("筛选标签 第五个标签"); err != nil {
 		t.Fatal(err)
 	}
-	if a.query != "#第五个标签" || !tt.HasText("second plain entry") || tt.HasText("first tagged entry") {
-		t.Fatalf("expected popover tag filter #第五个标签, query=%q texts=%q", a.query, tt.Texts())
+	if a.search.query != "#第五个标签" || !tt.HasText("second plain entry") || tt.HasText("first tagged entry") {
+		t.Fatalf("expected popover tag filter #第五个标签, query=%q texts=%q", a.search.query, tt.Texts())
 	}
 }
 
@@ -676,8 +676,8 @@ func TestTabsAndSearchBehavior(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.query != "" || a.listScroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed || tt.HasText("筛选标签 工作") {
-		t.Fatalf("expected search cleared at top with popover closed, query=%q scrollY=%v atTop=%v collapsed=%v", a.query, a.listScroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
+	if a.search.query != "" || a.listUI.scroll.Y != 0 || !a.scrollUI.atTop || a.scrollUI.controlsCollapsed || tt.HasText("筛选标签 工作") {
+		t.Fatalf("expected search cleared at top with popover closed, query=%q scrollY=%v atTop=%v collapsed=%v", a.search.query, a.listUI.scroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 }
 
@@ -731,15 +731,15 @@ func TestNoFocusModeAndRoutedSearch(t *testing.T) {
 	a.applyRoutedKey(sys.RoutedKey{VK: vkBack})
 	a.stopSearchTimer()
 	a.reload()
-	if a.query != "wx" || len(a.items) != 1 || a.items[0].Text != "微信聊天记录" {
-		t.Fatalf("expected pinyin routed search hit, query=%q items=%+v", a.query, a.items)
+	if a.search.query != "wx" || len(a.items) != 1 || a.items[0].Text != "微信聊天记录" {
+		t.Fatalf("expected pinyin routed search hit, query=%q items=%+v", a.search.query, a.items)
 	}
 	a.applyRoutedKey(sys.RoutedKey{VK: vkDown})
 	if a.selected != 0 {
 		t.Fatalf("expected selected=0 after vkDown, got %d", a.selected)
 	}
 	a.applyRoutedKey(sys.RoutedKey{VK: vkEscape})
-	if a.query != "" || a.noActivate.routedSearch || !a.noActivate.active {
+	if a.search.query != "" || a.noActivate.routedSearch || !a.noActivate.active {
 		t.Fatalf("expected query cleared and no-focus preserved")
 	}
 
@@ -935,11 +935,11 @@ func TestPinnedBadgeRemovedAndDragReorder(t *testing.T) {
 			t.Fatalf("expected %q text badge removed from pinned cards, found %+v", msgs.CardPinned(), info)
 		}
 	}
-	if a.list.Reorder != nil {
+	if a.listUI.list.Reorder != nil {
 		t.Fatalf("expected list.Reorder nil so unpinned cards are never draggable")
 	}
 
-	if !a.list.KeepOffset {
+	if !a.listUI.list.KeepOffset {
 		t.Fatalf("expected list.KeepOffset=true so pinned reorder keeps scroll position")
 	}
 
@@ -954,12 +954,12 @@ func TestPinnedBadgeRemovedAndDragReorder(t *testing.T) {
 	}
 	tt.Press(unpinnedRect.X+20, unpinnedRect.Y+unpinnedRect.H/2)
 	tt.Move(pinnedTwoRect.X+20, pinnedTwoRect.Y+2)
-	if !a.draggingOut {
+	if !a.panelWin.draggingOut {
 		t.Fatalf("expected dragging unpinned card to start native drag-out")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Release(pinnedTwoRect.X+20, pinnedTwoRect.Y+2)
-	if a.draggingOut {
+	if a.panelWin.draggingOut {
 		t.Fatalf("expected Escape to cancel native drag-out")
 	}
 	if a.items[0].ID != i2.ID || a.items[1].ID != i1.ID || a.items[2].ID != i3.ID {
@@ -973,7 +973,7 @@ func TestPinnedBadgeRemovedAndDragReorder(t *testing.T) {
 	}
 	tt.Press(pinnedTwoRect.X+20, pinnedTwoRect.Y+pinnedTwoRect.H/2)
 	tt.Move(pinnedOneRect.X+20, pinnedOneRect.Y+pinnedOneRect.H/2)
-	if !a.draggingOut {
+	if !a.panelWin.draggingOut {
 		t.Fatalf("expected dragging pinned card to support native drag-out")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -989,8 +989,8 @@ func TestPinnedBadgeRemovedAndDragReorder(t *testing.T) {
 	if len(a.items) != 3 || a.items[0].ID != i1.ID || a.items[1].ID != i2.ID || a.items[2].ID != i3.ID {
 		t.Fatalf("expected pinned reorder -> [%d,%d,%d], got [%d,%d,%d]", i1.ID, i2.ID, i3.ID, a.items[0].ID, a.items[1].ID, a.items[2].ID)
 	}
-	if a.listScroll.Y != 0 {
-		t.Fatalf("expected scroll Y to stay at 0 after reordering top pinned item, got %.1f", a.listScroll.Y)
+	if a.listUI.scroll.Y != 0 {
+		t.Fatalf("expected scroll Y to stay at 0 after reordering top pinned item, got %.1f", a.listUI.scroll.Y)
 	}
 
 	// Left-clicking both unpinned and pinned cards must trigger paste.

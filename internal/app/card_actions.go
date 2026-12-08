@@ -77,7 +77,7 @@ func (a *clipApp) saveImageAs(item store.ClipItem) {
 		a.setStatus(locales.StatusImgMissing())
 		return
 	}
-	if a.pickingApp {
+	if a.panelWin.pickingApp {
 		return
 	}
 	opts := mygo.SaveDialogOptions{
@@ -90,10 +90,10 @@ func (a *clipApp) saveImageAs(item store.ClipItem) {
 	}
 	srcPath := item.ImagePath
 	panel := a.panel
-	a.pickingApp = true
+	a.panelWin.pickingApp = true
 
 	if panel == nil {
-		defer func() { a.pickingApp = false }()
+		defer func() { a.panelWin.pickingApp = false }()
 		dstPath, err := saveImageDialogFn(opts)
 		if err != nil {
 			a.setStatus(locales.StatusSaveImageErr(err.Error()))
@@ -114,20 +114,20 @@ func (a *clipApp) saveImageAs(item store.ClipItem) {
 		dstPath, err := saveImageDialogFn(opts)
 		if err != nil {
 			panel.Update(func() {
-				a.pickingApp = false
+				a.panelWin.pickingApp = false
 				a.setStatus(locales.StatusSaveImageErr(err.Error()))
 			})
 			return
 		}
 		if strings.TrimSpace(dstPath) == "" {
 			panel.Update(func() {
-				a.pickingApp = false
+				a.panelWin.pickingApp = false
 			})
 			return
 		}
 		copyErr := copyFileBytes(srcPath, dstPath)
 		panel.Update(func() {
-			a.pickingApp = false
+			a.panelWin.pickingApp = false
 			if copyErr != nil {
 				a.setStatus(locales.StatusSaveImageErr(copyErr.Error()))
 				return

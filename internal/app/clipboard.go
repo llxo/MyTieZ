@@ -80,21 +80,28 @@ func (a *clipApp) currentKind() store.ClipKind {
 	}
 }
 
+type searchState struct {
+	query  string
+	hits   []store.ClipItem
+	handle ui.Handle
+	timer  *time.Timer
+}
+
 func (a *clipApp) stopSearchTimer() {
-	if a.searchTimer != nil {
-		a.searchTimer.Stop()
-		a.searchTimer = nil
+	if a.search.timer != nil {
+		a.search.timer.Stop()
+		a.search.timer = nil
 	}
 }
 
 func (a *clipApp) defaultControlsCollapsed() bool {
-	return !a.settings.PinSearchBox && strings.TrimSpace(a.query) == ""
+	return !a.settings.PinSearchBox && strings.TrimSpace(a.search.query) == ""
 }
 
 func (a *clipApp) resetScrollPosition() {
 	a.scrollUI.atTop = true
 	a.scrollUI.upScrollAccum = 0
-	a.listScroll.Y = 0
+	a.listUI.scroll.Y = 0
 }
 
 func (a *clipApp) resetScrollToTop() {
@@ -104,7 +111,7 @@ func (a *clipApp) resetScrollToTop() {
 
 func (a *clipApp) scrollListToTop() {
 	if len(a.items) > 0 {
-		a.list.ScrollTo(0, ui.Start)
+		a.listUI.list.ScrollTo(0, ui.Start)
 	}
 }
 
@@ -119,10 +126,10 @@ func (a *clipApp) syncSelectionBounds() {
 func (a *clipApp) applyActiveTabFilter() {
 	kind := a.currentKind()
 	if kind == "" {
-		a.items = a.searchHits
+		a.items = a.search.hits
 	} else {
-		filtered := make([]store.ClipItem, 0, len(a.searchHits))
-		for _, item := range a.searchHits {
+		filtered := make([]store.ClipItem, 0, len(a.search.hits))
+		for _, item := range a.search.hits {
 			if item.Kind == kind {
 				filtered = append(filtered, item)
 			}
@@ -136,7 +143,7 @@ func (a *clipApp) onTabChanged() {
 	a.closeFileMenus()
 	a.selected = -1
 	a.resetScrollPosition()
-	if strings.TrimSpace(a.query) != "" && a.searchTimer == nil && a.searchHits != nil {
+	if strings.TrimSpace(a.search.query) != "" && a.search.timer == nil && a.search.hits != nil {
 		// 搜索态下切 Tab 直接在全局命中结果内按类别过滤，无需重复查库
 		a.applyActiveTabFilter()
 	} else {
@@ -147,7 +154,7 @@ func (a *clipApp) onTabChanged() {
 }
 
 func (a *clipApp) runSearchReload() {
-	a.searchTimer = nil
+	a.search.timer = nil
 	a.selected = -1
 	a.resetScrollPosition()
 	a.reload()
@@ -156,11 +163,11 @@ func (a *clipApp) runSearchReload() {
 
 func (a *clipApp) scheduleSearchReload() {
 	a.stopSearchTimer()
-	if a.panel == nil || strings.TrimSpace(a.query) == "" {
+	if a.panel == nil || strings.TrimSpace(a.search.query) == "" {
 		a.runSearchReload()
 		return
 	}
-	a.searchTimer = time.AfterFunc(160*time.Millisecond, func() {
+	a.search.timer = time.AfterFunc(160*time.Millisecond, func() {
 		if a.panel != nil {
 			a.panel.Update(a.runSearchReload)
 		}
@@ -184,7 +191,7 @@ func (a *clipApp) reloadIfStale() {
 	limit := a.historyLimit()
 	sortMode := store.NormalizeSortMode(string(a.settings.SortMode))
 	if rev == a.loaded.revision &&
-		a.loaded.query == a.query &&
+		a.loaded.query == a.search.query &&
 		a.loaded.kind == kind &&
 		a.loaded.limit == limit &&
 		a.loaded.sortMode == sortMode &&
@@ -202,17 +209,17 @@ func (a *clipApp) reload() {
 	kind := a.currentKind()
 	sortMode := store.NormalizeSortMode(string(a.settings.SortMode))
 	rev := a.store.Revision()
-	if strings.TrimSpace(a.query) != "" {
+	if strings.TrimSpace(a.search.query) != "" {
 		// 搜索时拉取全类别匹配结果，便于在不同 Tab 间即时切换查看
-		hits, err := a.store.ListSummariesSorted(a.query, "", limit, sortMode)
+		hits, err := a.store.ListSummariesSorted(a.search.query, "", limit, sortMode)
 		if err != nil {
 			log.Printf("list clipboard items: %v", err)
 			return
 		}
-		a.searchHits = hits
+		a.search.hits = hits
 		a.applyActiveTabFilter()
 	} else {
-		a.searchHits = nil
+		a.search.hits = nil
 		items, err := a.store.ListSummariesSorted("", kind, limit, sortMode)
 		if err != nil {
 			log.Printf("list clipboard items: %v", err)
@@ -222,7 +229,7 @@ func (a *clipApp) reload() {
 		a.syncSelectionBounds()
 	}
 	a.loaded.revision = rev
-	a.loaded.query = a.query
+	a.loaded.query = a.search.query
 	a.loaded.kind = kind
 	a.loaded.limit = limit
 	a.loaded.sortMode = sortMode
@@ -242,7 +249,7 @@ func (a *clipApp) moveSelection(delta int) {
 	if a.selected < 0 {
 		a.selected = 0
 		a.widePreview.setActiveID(a.items[0].ID)
-		a.list.ScrollIntoView(0)
+		a.listUI.list.ScrollIntoView(0)
 		return
 	}
 	next := a.selected + delta
@@ -254,7 +261,7 @@ func (a *clipApp) moveSelection(delta int) {
 	}
 	a.selected = next
 	a.widePreview.setActiveID(a.items[next].ID)
-	a.list.ScrollIntoView(next)
+	a.listUI.list.ScrollIntoView(next)
 }
 
 func (a *clipApp) togglePin(id int64) {
@@ -798,11 +805,11 @@ func (a *clipApp) drainSaveQueue() {
 					}
 					return
 				}
-				wasAtTop := a.listScroll.Y <= atTopEpsilon
+				wasAtTop := a.listUI.scroll.Y <= atTopEpsilon
 				a.reload()
 				if wasAtTop && len(a.items) > 0 {
-					a.listScroll.Y = 0
-					a.list.ScrollTo(0, ui.Start)
+					a.listUI.scroll.Y = 0
+					a.listUI.list.ScrollTo(0, ui.Start)
 				}
 			})
 		}
