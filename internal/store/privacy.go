@@ -26,8 +26,8 @@ var (
 // HasSensitiveTag reports whether tags mark an item as sensitive.
 func HasSensitiveTag(tags []string) bool {
 	for _, t := range tags {
-		switch strings.ToLower(strings.TrimSpace(t)) {
-		case "sensitive", "密码", "password":
+		trimmed := strings.TrimSpace(t)
+		if strings.EqualFold(trimmed, "sensitive") || trimmed == "密码" || strings.EqualFold(trimmed, "password") {
 			return true
 		}
 	}

@@ -53,6 +53,7 @@ type bitmapCache struct {
 	activeMu   sync.RWMutex
 	activeKeys map[string]struct{}
 	gen        atomic.Uint64
+	mutGen     atomic.Uint64
 }
 
 func newBitmapCache() *bitmapCache {
@@ -90,6 +91,7 @@ func bitmapByteSize(bmp *ui.Bitmap) int64 {
 
 func (bc *bitmapCache) clear() {
 	bc.gen.Add(1)
+	bc.mutGen.Add(1)
 	bc.items = make(map[string]*ui.Bitmap)
 	bc.order = nil
 	bc.totalBytes = 0
@@ -156,6 +158,7 @@ func (bc *bitmapCache) bytes() int64 {
 }
 
 func (bc *bitmapCache) put(key string, bmp *ui.Bitmap) {
+	bc.mutGen.Add(1)
 	if prev, ok := bc.items[key]; ok {
 		bc.totalBytes -= bitmapByteSize(prev)
 	}
@@ -174,6 +177,7 @@ func (bc *bitmapCache) startLoading(key string) bool {
 		return false
 	}
 	bc.loading[key] = true
+	bc.mutGen.Add(1)
 	return true
 }
 
@@ -181,6 +185,7 @@ func (bc *bitmapCache) finishLoading(key string) {
 	bc.loadingMu.Lock()
 	delete(bc.loading, key)
 	bc.loadingMu.Unlock()
+	bc.mutGen.Add(1)
 }
 
 func (bc *bitmapCache) activeStats(keys map[string]struct{}) (cachedCount int, cachedBytes int64, loadingCount int) {
@@ -266,6 +271,7 @@ func (bc *bitmapCache) evict(key string) bool {
 		return false
 	}
 	delete(bc.items, key)
+	bc.mutGen.Add(1)
 	bc.totalBytes -= bitmapByteSize(bmp)
 	if bc.totalBytes < 0 {
 		bc.recomputeBytes()
@@ -311,6 +317,7 @@ func (bc *bitmapCache) pruneTo(keep int) bool {
 	copy(bc.order, bc.order[evict:])
 	clear(bc.order[keep:])
 	bc.order = bc.order[:keep]
+	bc.mutGen.Add(1)
 	return true
 }
 
@@ -344,6 +351,7 @@ func (bc *bitmapCache) pruneToBytes(maxBytes int64) bool {
 	copy(bc.order, bc.order[evicted:])
 	clear(bc.order[remain:])
 	bc.order = bc.order[:remain]
+	bc.mutGen.Add(1)
 	return true
 }
 
@@ -521,6 +529,37 @@ func decodeThumbImageReader(r io.Reader, maxW, maxH int) (image.Image, bool, err
 	return img, scaled, nil
 }
 
+type bilinearSample struct {
+	i0 int
+	i1 int
+	w  uint32 // 11-bit fixed-point weight in [0, 2048]
+}
+
+const bilinearShift = 11
+const bilinearScale = 1 << bilinearShift // 2048
+
+func buildBilinearXTable(sw, dstW int, xRatio float64) []bilinearSample {
+	tab := make([]bilinearSample, dstW)
+	maxX := sw - 1
+	for x := 0; x < dstW; x++ {
+		sx := (float64(x)+0.5)*xRatio - 0.5
+		if sx < 0 {
+			sx = 0
+		}
+		x0 := int(sx)
+		if x0 > maxX {
+			x0 = maxX
+		}
+		x1 := min(x0+1, maxX)
+		w := uint32((sx-float64(x0))*bilinearScale + 0.5)
+		if w > bilinearScale {
+			w = bilinearScale
+		}
+		tab[x] = bilinearSample{i0: x0, i1: x1, w: w}
+	}
+	return tab
+}
+
 func downscaleBilinear(src image.Image, dstW, dstH int) *image.RGBA {
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
@@ -535,92 +574,209 @@ func downscaleBilinear(src image.Image, dstW, dstH int) *image.RGBA {
 	case *image.RGBA:
 		downscalePixBilinear(m.Pix, m.Stride, sb.Min.X-m.Rect.Min.X, sb.Min.Y-m.Rect.Min.Y, sw, sh, dst, dstW, dstH, xRatio, yRatio, false)
 		return dst
+	case *image.YCbCr:
+		downscaleYCbCrBilinear(m, sb, sw, sh, dst, dstW, dstH, xRatio, yRatio)
+		return dst
 	}
 
+	xTab := buildBilinearXTable(sw, dstW, xRatio)
+	maxY := sh - 1
 	for y := 0; y < dstH; y++ {
 		sy := (float64(y)+0.5)*yRatio - 0.5
 		if sy < 0 {
 			sy = 0
 		}
 		y0 := int(sy)
-		y1 := min(y0+1, sh-1)
-		wy := sy - float64(y0)
-		for x := 0; x < dstW; x++ {
-			sx := (float64(x)+0.5)*xRatio - 0.5
-			if sx < 0 {
-				sx = 0
-			}
-			x0 := int(sx)
-			x1 := min(x0+1, sw-1)
-			wx := sx - float64(x0)
+		if y0 > maxY {
+			y0 = maxY
+		}
+		y1 := min(y0+1, maxY)
+		wy := uint32((sy-float64(y0))*bilinearScale + 0.5)
+		if wy > bilinearScale {
+			wy = bilinearScale
+		}
+		wy0 := bilinearScale - wy
+		drow := dst.Pix[y*dst.Stride : y*dst.Stride+dstW*4]
+		for x, xs := range xTab {
+			wx := xs.w
+			wx0 := bilinearScale - wx
+			w00 := wx0 * wy0
+			w10 := wx * wy0
+			w01 := wx0 * wy
+			w11 := wx * wy
 
-			c00 := color.RGBAModel.Convert(src.At(sb.Min.X+x0, sb.Min.Y+y0)).(color.RGBA)
-			c10 := color.RGBAModel.Convert(src.At(sb.Min.X+x1, sb.Min.Y+y0)).(color.RGBA)
-			c01 := color.RGBAModel.Convert(src.At(sb.Min.X+x0, sb.Min.Y+y1)).(color.RGBA)
-			c11 := color.RGBAModel.Convert(src.At(sb.Min.X+x1, sb.Min.Y+y1)).(color.RGBA)
+			c00 := color.RGBAModel.Convert(src.At(sb.Min.X+xs.i0, sb.Min.Y+y0)).(color.RGBA)
+			c10 := color.RGBAModel.Convert(src.At(sb.Min.X+xs.i1, sb.Min.Y+y0)).(color.RGBA)
+			c01 := color.RGBAModel.Convert(src.At(sb.Min.X+xs.i0, sb.Min.Y+y1)).(color.RGBA)
+			c11 := color.RGBAModel.Convert(src.At(sb.Min.X+xs.i1, sb.Min.Y+y1)).(color.RGBA)
 
-			lerp := func(a, b, c, d uint8) uint8 {
-				top := float64(a)*(1-wx) + float64(b)*wx
-				bot := float64(c)*(1-wx) + float64(d)*wx
-				return uint8(top*(1-wy) + bot*wy + 0.5)
-			}
-			dst.SetRGBA(x, y, color.RGBA{
-				R: lerp(c00.R, c10.R, c01.R, c11.R),
-				G: lerp(c00.G, c10.G, c01.G, c11.G),
-				B: lerp(c00.B, c10.B, c01.B, c11.B),
-				A: lerp(c00.A, c10.A, c01.A, c11.A),
-			})
+			const half = 1 << (2*bilinearShift - 1)
+			const shift = 2 * bilinearShift
+			di := x * 4
+			drow[di] = uint8((uint32(c00.R)*w00 + uint32(c10.R)*w10 + uint32(c01.R)*w01 + uint32(c11.R)*w11 + half) >> shift)
+			drow[di+1] = uint8((uint32(c00.G)*w00 + uint32(c10.G)*w10 + uint32(c01.G)*w01 + uint32(c11.G)*w11 + half) >> shift)
+			drow[di+2] = uint8((uint32(c00.B)*w00 + uint32(c10.B)*w10 + uint32(c01.B)*w01 + uint32(c11.B)*w11 + half) >> shift)
+			drow[di+3] = uint8((uint32(c00.A)*w00 + uint32(c10.A)*w10 + uint32(c01.A)*w01 + uint32(c11.A)*w11 + half) >> shift)
 		}
 	}
 	return dst
 }
 
 func downscalePixBilinear(pix []byte, stride, offX, offY, sw, sh int, dst *image.RGBA, dstW, dstH int, xRatio, yRatio float64, premultiply bool) {
+	xTab := buildBilinearXTable(sw, dstW, xRatio)
+	for i := range xTab {
+		xTab[i].i0 = (offX + xTab[i].i0) * 4
+		xTab[i].i1 = (offX + xTab[i].i1) * 4
+	}
+	const half = 1 << (2*bilinearShift - 1)
+	const shift = 2 * bilinearShift
+	maxY := sh - 1
+
 	for y := 0; y < dstH; y++ {
 		sy := (float64(y)+0.5)*yRatio - 0.5
 		if sy < 0 {
 			sy = 0
 		}
 		y0 := int(sy)
-		y1 := min(y0+1, sh-1)
-		wy := sy - float64(y0)
-		wy0 := 1 - wy
-		row0 := (offY+y0)*stride + offX*4
-		row1 := (offY+y1)*stride + offX*4
-		drow := y * dst.Stride
-		for x := 0; x < dstW; x++ {
-			sx := (float64(x)+0.5)*xRatio - 0.5
-			if sx < 0 {
-				sx = 0
+		if y0 > maxY {
+			y0 = maxY
+		}
+		y1 := min(y0+1, maxY)
+		wy := uint32((sy-float64(y0))*bilinearScale + 0.5)
+		if wy > bilinearScale {
+			wy = bilinearScale
+		}
+		wy0 := bilinearScale - wy
+
+		srow0 := pix[(offY+y0)*stride:]
+		srow1 := pix[(offY+y1)*stride:]
+		drow := dst.Pix[y*dst.Stride : y*dst.Stride+dstW*4]
+
+		if !premultiply {
+			for x, xs := range xTab {
+				wx := xs.w
+				wx0 := bilinearScale - wx
+				w00 := wx0 * wy0
+				w10 := wx * wy0
+				w01 := wx0 * wy
+				w11 := wx * wy
+
+				i0 := xs.i0
+				i1 := xs.i1
+				p00 := srow0[i0 : i0+4 : i0+4]
+				p10 := srow0[i1 : i1+4 : i1+4]
+				p01 := srow1[i0 : i0+4 : i0+4]
+				p11 := srow1[i1 : i1+4 : i1+4]
+
+				di := x * 4
+				drow[di] = uint8((uint32(p00[0])*w00 + uint32(p10[0])*w10 + uint32(p01[0])*w01 + uint32(p11[0])*w11 + half) >> shift)
+				drow[di+1] = uint8((uint32(p00[1])*w00 + uint32(p10[1])*w10 + uint32(p01[1])*w01 + uint32(p11[1])*w11 + half) >> shift)
+				drow[di+2] = uint8((uint32(p00[2])*w00 + uint32(p10[2])*w10 + uint32(p01[2])*w01 + uint32(p11[2])*w11 + half) >> shift)
+				drow[di+3] = uint8((uint32(p00[3])*w00 + uint32(p10[3])*w10 + uint32(p01[3])*w01 + uint32(p11[3])*w11 + half) >> shift)
 			}
-			x0 := int(sx)
-			x1 := min(x0+1, sw-1)
-			wx := sx - float64(x0)
-			wx0 := 1 - wx
+			continue
+		}
 
-			i00 := row0 + x0*4
-			i10 := row0 + x1*4
-			i01 := row1 + x0*4
-			i11 := row1 + x1*4
+		for x, xs := range xTab {
+			wx := xs.w
+			wx0 := bilinearScale - wx
+			w00 := wx0 * wy0
+			w10 := wx * wy0
+			w01 := wx0 * wy
+			w11 := wx * wy
 
-			r := (float64(pix[i00])*wx0+float64(pix[i10])*wx)*wy0 + (float64(pix[i01])*wx0+float64(pix[i11])*wx)*wy
-			g := (float64(pix[i00+1])*wx0+float64(pix[i10+1])*wx)*wy0 + (float64(pix[i01+1])*wx0+float64(pix[i11+1])*wx)*wy
-			b := (float64(pix[i00+2])*wx0+float64(pix[i10+2])*wx)*wy0 + (float64(pix[i01+2])*wx0+float64(pix[i11+2])*wx)*wy
-			a := (float64(pix[i00+3])*wx0+float64(pix[i10+3])*wx)*wy0 + (float64(pix[i01+3])*wx0+float64(pix[i11+3])*wx)*wy
+			i0 := xs.i0
+			i1 := xs.i1
+			p00 := srow0[i0 : i0+4 : i0+4]
+			p10 := srow0[i1 : i1+4 : i1+4]
+			p01 := srow1[i0 : i0+4 : i0+4]
+			p11 := srow1[i1 : i1+4 : i1+4]
 
-			di := drow + x*4
-			if premultiply {
-				af := a / 255.0
-				dst.Pix[di] = uint8(r*af + 0.5)
-				dst.Pix[di+1] = uint8(g*af + 0.5)
-				dst.Pix[di+2] = uint8(b*af + 0.5)
-				dst.Pix[di+3] = uint8(a + 0.5)
+			r := (uint32(p00[0])*w00 + uint32(p10[0])*w10 + uint32(p01[0])*w01 + uint32(p11[0])*w11 + half) >> shift
+			g := (uint32(p00[1])*w00 + uint32(p10[1])*w10 + uint32(p01[1])*w01 + uint32(p11[1])*w11 + half) >> shift
+			b := (uint32(p00[2])*w00 + uint32(p10[2])*w10 + uint32(p01[2])*w01 + uint32(p11[2])*w11 + half) >> shift
+			a := (uint32(p00[3])*w00 + uint32(p10[3])*w10 + uint32(p01[3])*w01 + uint32(p11[3])*w11 + half) >> shift
+
+			di := x * 4
+			if a == 255 {
+				drow[di] = uint8(r)
+				drow[di+1] = uint8(g)
+				drow[di+2] = uint8(b)
+				drow[di+3] = 255
+			} else if a == 0 {
+				drow[di], drow[di+1], drow[di+2], drow[di+3] = 0, 0, 0, 0
 			} else {
-				dst.Pix[di] = uint8(r + 0.5)
-				dst.Pix[di+1] = uint8(g + 0.5)
-				dst.Pix[di+2] = uint8(b + 0.5)
-				dst.Pix[di+3] = uint8(a + 0.5)
+				// Exact rounded division by 255 without integer division.
+				pr := r*a + 128
+				pg := g*a + 128
+				pb := b*a + 128
+				drow[di] = uint8((pr + (pr >> 8)) >> 8)
+				drow[di+1] = uint8((pg + (pg >> 8)) >> 8)
+				drow[di+2] = uint8((pb + (pb >> 8)) >> 8)
+				drow[di+3] = uint8(a)
 			}
+		}
+	}
+}
+
+func downscaleYCbCrBilinear(m *image.YCbCr, sb image.Rectangle, sw, sh int, dst *image.RGBA, dstW, dstH int, xRatio, yRatio float64) {
+	xTab := buildBilinearXTable(sw, dstW, xRatio)
+	const half = 1 << (2*bilinearShift - 1)
+	const shift = 2 * bilinearShift
+	maxY := sh - 1
+
+	for y := 0; y < dstH; y++ {
+		sy := (float64(y)+0.5)*yRatio - 0.5
+		if sy < 0 {
+			sy = 0
+		}
+		y0 := int(sy)
+		if y0 > maxY {
+			y0 = maxY
+		}
+		y1 := min(y0+1, maxY)
+		wy := uint32((sy-float64(y0))*bilinearScale + 0.5)
+		if wy > bilinearScale {
+			wy = bilinearScale
+		}
+		wy0 := bilinearScale - wy
+
+		sy0 := sb.Min.Y + y0
+		sy1 := sb.Min.Y + y1
+		drow := dst.Pix[y*dst.Stride : y*dst.Stride+dstW*4]
+
+		for x, xs := range xTab {
+			wx := xs.w
+			wx0 := bilinearScale - wx
+			w00 := wx0 * wy0
+			w10 := wx * wy0
+			w01 := wx0 * wy
+			w11 := wx * wy
+
+			sx0 := sb.Min.X + xs.i0
+			sx1 := sb.Min.X + xs.i1
+
+			yi00 := m.YOffset(sx0, sy0)
+			ci00 := m.COffset(sx0, sy0)
+			r00, g00, b00 := color.YCbCrToRGB(m.Y[yi00], m.Cb[ci00], m.Cr[ci00])
+
+			yi10 := m.YOffset(sx1, sy0)
+			ci10 := m.COffset(sx1, sy0)
+			r10, g10, b10 := color.YCbCrToRGB(m.Y[yi10], m.Cb[ci10], m.Cr[ci10])
+
+			yi01 := m.YOffset(sx0, sy1)
+			ci01 := m.COffset(sx0, sy1)
+			r01, g01, b01 := color.YCbCrToRGB(m.Y[yi01], m.Cb[ci01], m.Cr[ci01])
+
+			yi11 := m.YOffset(sx1, sy1)
+			ci11 := m.COffset(sx1, sy1)
+			r11, g11, b11 := color.YCbCrToRGB(m.Y[yi11], m.Cb[ci11], m.Cr[ci11])
+
+			di := x * 4
+			drow[di] = uint8((uint32(r00)*w00 + uint32(r10)*w10 + uint32(r01)*w01 + uint32(r11)*w11 + half) >> shift)
+			drow[di+1] = uint8((uint32(g00)*w00 + uint32(g10)*w10 + uint32(g01)*w01 + uint32(g11)*w11 + half) >> shift)
+			drow[di+2] = uint8((uint32(b00)*w00 + uint32(b10)*w10 + uint32(b01)*w01 + uint32(b11)*w11 + half) >> shift)
+			drow[di+3] = 255
 		}
 	}
 }

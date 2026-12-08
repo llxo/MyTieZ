@@ -42,9 +42,13 @@ func (s *Store) SaveText(text string, opts SaveOptions) (ClipItem, error) {
 	if opts.HTML != "" {
 		kind = KindRichText
 	}
+	hash := opts.PrecomputedHash
+	if hash == "" {
+		hash = TextContentHash(text, opts.HTML)
+	}
 	return s.save(ClipItem{
 		Kind:     kind,
-		Hash:     TextContentHash(text, opts.HTML),
+		Hash:     hash,
 		Text:     text,
 		HTML:     opts.HTML,
 		Preview:  makeTextPreview(text),
@@ -56,7 +60,10 @@ func (s *Store) SaveImage(pngData []byte, opts SaveOptions) (ClipItem, error) {
 	if len(pngData) == 0 {
 		return ClipItem{}, fmt.Errorf("empty image")
 	}
-	h := hashBytes(pngData)
+	h := opts.PrecomputedHash
+	if h == "" {
+		h = hashBytes(pngData)
+	}
 	imgPath := filepath.Join(s.imageDir, h+".png")
 	preview := formatBytes(int64(len(pngData)))
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(pngData)); err == nil {
@@ -76,9 +83,13 @@ func (s *Store) SaveFiles(paths []string, opts SaveOptions) (ClipItem, error) {
 	if len(clean) == 0 {
 		return ClipItem{}, fmt.Errorf("empty file list")
 	}
-	h, err := FilesContentHash(clean)
-	if err != nil {
-		return ClipItem{}, err
+	h := opts.PrecomputedHash
+	if h == "" {
+		var err error
+		h, err = FilesContentHash(clean)
+		if err != nil {
+			return ClipItem{}, err
+		}
 	}
 	names := make([]string, 0, len(clean))
 	for _, p := range clean {
@@ -326,14 +337,14 @@ func buildSearchWhere(baseConds []string, baseArgs []any, query string, kind Cli
 	return where, args, kw, pinyinSearch
 }
 
-func itemMatchesSearch(it ClipItem, kw string, pinyinSearch bool) bool {
-	if kw == "" {
+func itemMatchesSearchLower(it ClipItem, lowerKW string, pinyinSearch bool) bool {
+	if lowerKW == "" {
 		return true
 	}
 	if pinyinSearch {
-		return itemMatchesKeyword(it, kw)
+		return itemMatchesKeywordLower(it, lowerKW)
 	}
-	return itemMatchesPlainKeyword(it, kw)
+	return itemMatchesPlainKeywordLower(it, lowerKW)
 }
 
 func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, sortMode SortMode) ([]ClipItem, error) {
@@ -341,20 +352,29 @@ func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, 
 		limit = 200
 	}
 	where, args, kw, pinyinSearch := buildSearchWhere(nil, nil, query, kind)
+	lowerKW := strings.ToLower(kw)
 	limitClause := ""
 	if !pinyinSearch && kw == "" {
 		limitClause = "\nLIMIT ?"
 		args = append(args, limit)
 	}
 
-	cols := "id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
+	deferHTML := kw != ""
+	htmlCol := "html_content"
+	if deferHTML {
+		htmlCol = "''"
+	} else if summary {
+		htmlCol = "CASE WHEN kind = 'rich_text' THEN (CASE WHEN substr(html_content, 1, 6) = 'dpapi:' THEN html_content ELSE substr(html_content, 1, 8192) END) ELSE '' END"
+	}
+
+	cols := "id, kind, content_hash, text_content, " + htmlCol + ", image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
 	if summary {
-		textCol := "CASE WHEN text_content LIKE 'dpapi:%' OR length(text_content) <= 1024 THEN text_content ELSE '' END"
+		textCol := "CASE WHEN substr(text_content, 1, 6) = 'dpapi:' OR length(text_content) <= 1024 THEN text_content ELSE '' END"
 		if pinyinSearch || kw != "" {
 			// 关键词/拼音搜索时加密字段需完整取出以便解密后匹配，未加密字段限制在 8192 字符以内
-			textCol = "CASE WHEN text_content LIKE 'dpapi:%' THEN text_content ELSE substr(text_content, 1, 8192) END"
+			textCol = "CASE WHEN substr(text_content, 1, 6) = 'dpapi:' THEN text_content ELSE substr(text_content, 1, 8192) END"
 		}
-		cols = "id, kind, content_hash, " + textCol + ", CASE WHEN kind = 'rich_text' THEN (CASE WHEN html_content LIKE 'dpapi:%' THEN html_content ELSE substr(html_content, 1, 8192) END) ELSE '' END, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
+		cols = "id, kind, content_hash, " + textCol + ", " + htmlCol + ", image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
 	}
 
 	rows, err := s.db.Query(`
@@ -365,12 +385,13 @@ FROM clip_items
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var items []ClipItem
+	items := make([]ClipItem, 0, min(limit, 64))
+	var richIdx []int
 	for rows.Next() {
 		it, err := scanRawItem(rows)
 		if err != nil {
+			_ = rows.Close()
 			return nil, err
 		}
 		// 过滤阶段先仅解密 Text 与 Preview，避免对未命中的富文本条目做无谓的 HTML DPAPI 解密
@@ -380,24 +401,102 @@ FROM clip_items
 		if it.Preview, err = decryptString(it.Preview); err != nil {
 			continue
 		}
-		if !itemMatchesSearch(it, kw, pinyinSearch) {
+		if !itemMatchesSearchLower(it, lowerKW, pinyinSearch) {
 			continue
 		}
-		if it.HTML, err = decryptString(it.HTML); err != nil {
-			continue
+		if !deferHTML {
+			if it.HTML, err = decryptString(it.HTML); err != nil {
+				continue
+			}
+			if summary && it.Kind == KindRichText && len(it.HTML) > 8192 && utf8.RuneCountInString(it.HTML) > 8192 {
+				it.HTML = truncateRunes(it.HTML, 8192)
+			}
+		} else if it.Kind == KindRichText {
+			richIdx = append(richIdx, len(items))
 		}
 		if summary && len(it.Text) > 1024 && utf8.RuneCountInString(it.Text) > 1024 {
 			it.Text = ""
-		}
-		if summary && it.Kind == KindRichText && len(it.HTML) > 8192 && utf8.RuneCountInString(it.HTML) > 8192 {
-			it.HTML = truncateRunes(it.HTML, 8192)
 		}
 		items = append(items, it)
 		if len(items) >= limit {
 			break
 		}
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+
+	// Batch-hydrate HTML only for matched rich_text rows to avoid scanning MBs of HTML blobs during search.
+	if deferHTML && len(richIdx) > 0 {
+		items, err = s.hydrateMatchedRichHTML(items, richIdx, summary)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+func (s *Store) hydrateMatchedRichHTML(items []ClipItem, richIdx []int, summary bool) ([]ClipItem, error) {
+	htmlCol := "html_content"
+	if summary {
+		htmlCol = "CASE WHEN substr(html_content, 1, 6) = 'dpapi:' THEN html_content ELSE substr(html_content, 1, 8192) END"
+	}
+	htmlByID := make(map[int64]string, len(richIdx))
+	badIDs := make(map[int64]struct{})
+	const chunkSize = 500
+	for start := 0; start < len(richIdx); start += chunkSize {
+		chunk := richIdx[start:min(start+chunkSize, len(richIdx))]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, idx := range chunk {
+			args[i] = items[idx].ID
+		}
+		rows, err := s.db.Query(`SELECT id, `+htmlCol+` FROM clip_items WHERE id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			var rawHTML string
+			if err := rows.Scan(&id, &rawHTML); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			dec, err := decryptString(rawHTML)
+			if err != nil {
+				badIDs[id] = struct{}{}
+				continue
+			}
+			if summary && len(dec) > 8192 && utf8.RuneCountInString(dec) > 8192 {
+				dec = truncateRunes(dec, 8192)
+			}
+			htmlByID[id] = dec
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+	}
+	if len(badIDs) == 0 {
+		for _, idx := range richIdx {
+			items[idx].HTML = htmlByID[items[idx].ID]
+		}
+		return items, nil
+	}
+	out := items[:0]
+	for _, it := range items {
+		if _, bad := badIDs[it.ID]; bad {
+			continue
+		}
+		if it.Kind == KindRichText {
+			it.HTML = htmlByID[it.ID]
+		}
+		out = append(out, it)
+	}
+	return out, nil
 }
 
 func escapeLike(s string) string {
@@ -405,23 +504,42 @@ func escapeLike(s string) string {
 }
 
 func itemMatchesPlainKeyword(it ClipItem, kw string) bool {
-	lowerKW := strings.ToLower(kw)
-	if strings.Contains(strings.ToLower(it.Text), lowerKW) ||
-		strings.Contains(strings.ToLower(it.Preview), lowerKW) ||
-		strings.Contains(strings.ToLower(it.SourceApp), lowerKW) {
-		return true
-	}
-	for _, f := range it.Files {
-		if strings.Contains(strings.ToLower(f), lowerKW) {
+	return itemMatchesPlainKeywordLower(it, strings.ToLower(kw))
+}
+
+func itemMatchesPlainKeywordLower(it ClipItem, lowerKW string) bool {
+	if isPureASCII(lowerKW) {
+		if containsASCIIFold(it.Preview, lowerKW) ||
+			containsASCIIFold(it.SourceApp, lowerKW) {
 			return true
 		}
+		for _, tag := range it.Tags {
+			if containsASCIIFold(tag, lowerKW) {
+				return true
+			}
+		}
+		for _, f := range it.Files {
+			if containsASCIIFold(f, lowerKW) {
+				return true
+			}
+		}
+		return it.Text != "" && it.Text != it.Preview && containsASCIIFold(it.Text, lowerKW)
+	}
+	if strings.Contains(strings.ToLower(it.Preview), lowerKW) ||
+		strings.Contains(strings.ToLower(it.SourceApp), lowerKW) {
+		return true
 	}
 	for _, tag := range it.Tags {
 		if strings.Contains(strings.ToLower(tag), lowerKW) {
 			return true
 		}
 	}
-	return false
+	for _, f := range it.Files {
+		if strings.Contains(strings.ToLower(f), lowerKW) {
+			return true
+		}
+	}
+	return it.Text != "" && it.Text != it.Preview && strings.Contains(strings.ToLower(it.Text), lowerKW)
 }
 
 func (s *Store) TouchItem(id int64) error {
@@ -811,9 +929,10 @@ func (s *Store) findClearableFilteredIDs(query string, kind ClipKind) ([]int64, 
 		return nil, nil
 	}
 	where, args, kw, pinyinSearch := buildSearchWhere([]string{unpinnedUntaggedWhere}, nil, query, kind)
+	lowerKW := strings.ToLower(kw)
 	textCol := "''"
 	if kw != "" {
-		textCol = "CASE WHEN text_content LIKE 'dpapi:%' THEN text_content ELSE substr(text_content, 1, 8192) END"
+		textCol = "CASE WHEN substr(text_content, 1, 6) = 'dpapi:' THEN text_content ELSE substr(text_content, 1, 8192) END"
 	}
 	cols := "id, kind, content_hash, " + textCol + ", '', image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
 	rows, err := s.db.Query(`SELECT `+cols+` FROM clip_items `+where, args...)
@@ -834,7 +953,7 @@ func (s *Store) findClearableFilteredIDs(query string, kind ClipKind) ([]int64, 
 		if it.Preview, err = decryptString(it.Preview); err != nil {
 			continue
 		}
-		if !itemMatchesSearch(it, kw, pinyinSearch) {
+		if !itemMatchesSearchLower(it, lowerKW, pinyinSearch) {
 			continue
 		}
 		ids = append(ids, it.ID)
@@ -1042,26 +1161,86 @@ func (s *Store) ClearAll() error {
 	return s.deleteItemsWhere("1 = 1")
 }
 
-const enforceLimitWhere = `id IN (
-		SELECT id FROM clip_items
-		WHERE pinned = 0
-		ORDER BY updated_at DESC, id DESC
-		LIMIT -1 OFFSET ?
-	)`
-
 // EnforceLimit trims unpinned items beyond maxHistory (keeping pinned items untouched).
 func (s *Store) EnforceLimit(maxHistory int) error {
 	if maxHistory <= 0 {
 		return nil
 	}
-	return s.deleteItemsWhere(enforceLimitWhere, maxHistory)
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	paths, deleted, err := enforceLimitExec(s.db, maxHistory)
+	if err != nil {
+		return err
+	}
+	s.removeOrphanImages(paths)
+	if deleted > 0 {
+		s.bumpRevision(true)
+	}
+	return nil
 }
 
 func enforceLimitExec(exec sqlExecer, maxHistory int) ([]string, int64, error) {
 	if maxHistory <= 0 {
 		return nil, 0, nil
 	}
-	return deleteItemsWhereExec(exec, enforceLimitWhere, maxHistory)
+	rows, err := exec.Query(`
+SELECT id, image_path FROM clip_items
+WHERE pinned = 0
+ORDER BY updated_at DESC, id DESC
+LIMIT -1 OFFSET ?
+`, maxHistory)
+	if err != nil {
+		return nil, 0, err
+	}
+	var ids []int64
+	var paths []string
+	var seenPaths map[string]struct{}
+	for rows.Next() {
+		var id int64
+		var imgPath string
+		if err := rows.Scan(&id, &imgPath); err != nil {
+			_ = rows.Close()
+			return nil, 0, err
+		}
+		ids = append(ids, id)
+		if imgPath != "" {
+			if seenPaths == nil {
+				seenPaths = make(map[string]struct{})
+			}
+			if _, dup := seenPaths[imgPath]; !dup {
+				seenPaths[imgPath] = struct{}{}
+				paths = append(paths, imgPath)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, 0, err
+	}
+	_ = rows.Close()
+
+	if len(ids) == 0 {
+		return nil, 0, nil
+	}
+
+	var totalDeleted int64
+	const chunkSize = 500
+	for start := 0; start < len(ids); start += chunkSize {
+		chunk := ids[start:min(start+chunkSize, len(ids))]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		res, err := exec.Exec(`DELETE FROM clip_items WHERE id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return nil, 0, err
+		}
+		n, _ := res.RowsAffected()
+		totalDeleted += n
+	}
+	return paths, totalDeleted, nil
 }
 
 func (s *Store) deleteItemsWhere(where string, args ...any) error {

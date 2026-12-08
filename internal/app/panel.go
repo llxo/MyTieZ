@@ -123,6 +123,11 @@ func (a *clipApp) showPanelWithFocus(focus bool) {
 }
 
 func (a *clipApp) hidePanel() {
+	a.hidePanelWindow()
+	a.finishHidePanel()
+}
+
+func (a *clipApp) hidePanelWindow() {
 	a.flushPendingSettingsPersist()
 	a.closeFileMenus()
 	a.exitMultiSelect()
@@ -130,7 +135,10 @@ func (a *clipApp) hidePanel() {
 	a.stopKeyRouting()
 	a.edgeDock.pos = dockNone
 	a.noActivate.routedSearch = false
-	a.revealedSensitive = nil
+	if len(a.revealedSensitive) > 0 {
+		a.revealedSensitive = nil
+		a.revealedVer++
+	}
 	a.uiScale.dragging = false
 	a.confirm.closeAll()
 	a.closeTextEditor()
@@ -140,6 +148,9 @@ func (a *clipApp) hidePanel() {
 	if supportsNoFocusMode() && a.settings.NoFocusMode {
 		a.setPanelNoActivate(true)
 	}
+}
+
+func (a *clipApp) finishHidePanel() {
 	a.settleHiddenState()
 	a.releaseHiddenMemory()
 	a.scheduleHeapRelease()

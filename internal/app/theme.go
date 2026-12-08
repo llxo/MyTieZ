@@ -33,15 +33,42 @@ var applyThemeSourceFn = func(source mygo.ThemeSource) {
 	}
 }
 
+type themeCacheState struct {
+	presetValid   bool
+	presetID      string
+	preset        theme.Preset
+	metricsValid  bool
+	metricsID     string
+	cardRadius    float32
+	metrics       theme.Metrics
+	resolvedValid bool
+	resolvedOpts  theme.ResolveOptions
+	resolvedTheme *ui.Theme
+}
+
 func (a *clipApp) activePreset() theme.Preset {
-	return theme.ByID(a.settings.Theme)
+	if a.themeCache.presetValid && a.themeCache.presetID == a.settings.Theme {
+		return a.themeCache.preset
+	}
+	p := theme.ByID(a.settings.Theme)
+	a.themeCache.presetValid = true
+	a.themeCache.presetID = a.settings.Theme
+	a.themeCache.preset = p
+	return p
 }
 
 func (a *clipApp) themeMetrics() theme.Metrics {
+	if a.themeCache.metricsValid && a.themeCache.metricsID == a.settings.Theme && a.themeCache.cardRadius == a.settings.CardRadius {
+		return a.themeCache.metrics
+	}
 	m := a.activePreset().Metrics
 	if a.settings.CardRadius > 0 {
 		m.RadiusCard = min(a.settings.CardRadius, 32)
 	}
+	a.themeCache.metricsValid = true
+	a.themeCache.metricsID = a.settings.Theme
+	a.themeCache.cardRadius = a.settings.CardRadius
+	a.themeCache.metrics = m
 	return m
 }
 
@@ -74,11 +101,32 @@ func (a *clipApp) usingVibrancy(c *ui.Context) bool {
 }
 
 func (a *clipApp) rootBackground(c *ui.Context, t *ui.Theme) ui.Color {
-	return theme.RootBackground(a.settings.Theme, t, a.usingVibrancy(c))
+	preset := a.activePreset()
+	if !a.usingVibrancy(c) || preset.Backdrop == nil {
+		return t.Background
+	}
+	p := preset.Backdrop
+	if t.Dark {
+		if p.RootOverlayDark <= 0 {
+			return ui.Transparent
+		}
+		return ui.RGBA(18, 20, 26, p.RootOverlayDark)
+	}
+	if p.RootOverlayLight <= 0 {
+		return ui.Transparent
+	}
+	return ui.RGBA(255, 255, 255, p.RootOverlayLight)
 }
 
 func (a *clipApp) floatingSurface(c *ui.Context, t *ui.Theme) ui.Color {
-	return theme.FloatingSurface(a.settings.Theme, t, a.usingVibrancy(c))
+	if !a.usingVibrancy(c) {
+		return t.Surface
+	}
+	base := a.activePreset().ThemeFor(t.Dark)
+	if t.Dark {
+		return base.Surface.Alpha(0.90)
+	}
+	return base.Surface.Alpha(0.94)
 }
 
 func (a *clipApp) attachTooltip(c *ui.Context, anchor ui.Element, tip string) {
@@ -156,7 +204,7 @@ func (a *clipApp) effectiveUIScale(c *ui.Context) float32 {
 }
 
 func (a *clipApp) resolveTheme(c *ui.Context) *ui.Theme {
-	return theme.Resolve(theme.ResolveOptions{
+	opts := theme.ResolveOptions{
 		ThemeID:         a.settings.Theme,
 		ColorMode:       a.settings.ColorMode,
 		AccentColor:     a.settings.AccentColor,
@@ -169,5 +217,13 @@ func (a *clipApp) resolveTheme(c *ui.Context) *ui.Theme {
 		SystemDark:      c.Theme().Dark,
 		Vibrancy:        c.Vibrancy(),
 		TextScale:       c.Preferences().TextScale,
-	})
+	}
+	if a.themeCache.resolvedValid && a.themeCache.resolvedOpts == opts {
+		return a.themeCache.resolvedTheme
+	}
+	resolved := theme.Resolve(opts)
+	a.themeCache.resolvedValid = true
+	a.themeCache.resolvedOpts = opts
+	a.themeCache.resolvedTheme = resolved
+	return resolved
 }

@@ -3,7 +3,7 @@
 package sys
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -122,17 +122,18 @@ func WriteClipboardImageFile(path string) error {
 		return err
 	}
 	_, readErr := io.ReadFull(f, pngDst)
+	var img image.Image
+	var decodeErr error
+	if readErr == nil {
+		// Decode directly from the already-loaded HGLOBAL bytes to avoid seeking and re-reading the file.
+		img, _, decodeErr = image.Decode(bytes.NewReader(pngDst))
+	}
 	_, _, _ = procGlobalUnlock.Call(hPNG)
 	if readErr != nil {
 		return readErr
 	}
-
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	img, _, err := image.Decode(bufio.NewReaderSize(f, 32*1024))
-	if err != nil {
-		return err
+	if decodeErr != nil {
+		return decodeErr
 	}
 
 	b := img.Bounds()
@@ -206,20 +207,22 @@ func writeDIBInto(out []byte, img image.Image) {
 	le.PutUint32(out[20:], uint32(4*w*h))
 
 	di := 40
+	rowBytes := w * 4
 	switch m := img.(type) {
 	case *image.NRGBA:
 		offX := b.Min.X - m.Rect.Min.X
 		offY := b.Min.Y - m.Rect.Min.Y
 		for y := 0; y < h; y++ {
 			si := (offY+y)*m.Stride + offX*4
-			for x := 0; x < w; x++ {
-				out[di] = m.Pix[si+2]
-				out[di+1] = m.Pix[si+1]
-				out[di+2] = m.Pix[si]
-				out[di+3] = m.Pix[si+3]
-				si += 4
-				di += 4
+			src := m.Pix[si : si+rowBytes]
+			dst := out[di : di+rowBytes]
+			for x := 0; x < rowBytes; x += 4 {
+				dst[x] = src[x+2]
+				dst[x+1] = src[x+1]
+				dst[x+2] = src[x]
+				dst[x+3] = src[x+3]
 			}
+			di += rowBytes
 		}
 		return
 	case *image.RGBA:
@@ -227,20 +230,21 @@ func writeDIBInto(out []byte, img image.Image) {
 		offY := b.Min.Y - m.Rect.Min.Y
 		for y := 0; y < h; y++ {
 			si := (offY+y)*m.Stride + offX*4
-			for x := 0; x < w; x++ {
-				r, g, bl, a := m.Pix[si], m.Pix[si+1], m.Pix[si+2], m.Pix[si+3]
+			src := m.Pix[si : si+rowBytes]
+			dst := out[di : di+rowBytes]
+			for x := 0; x < rowBytes; x += 4 {
+				r, g, bl, a := src[x], src[x+1], src[x+2], src[x+3]
 				if a == 255 || a == 0 {
-					out[di], out[di+1], out[di+2], out[di+3] = bl, g, r, a
+					dst[x], dst[x+1], dst[x+2], dst[x+3] = bl, g, r, a
 				} else {
 					a32 := uint32(a)
-					out[di] = uint8(min(255, (uint32(bl)*255+a32/2)/a32))
-					out[di+1] = uint8(min(255, (uint32(g)*255+a32/2)/a32))
-					out[di+2] = uint8(min(255, (uint32(r)*255+a32/2)/a32))
-					out[di+3] = a
+					dst[x] = uint8(min(255, (uint32(bl)*255+a32/2)/a32))
+					dst[x+1] = uint8(min(255, (uint32(g)*255+a32/2)/a32))
+					dst[x+2] = uint8(min(255, (uint32(r)*255+a32/2)/a32))
+					dst[x+3] = a
 				}
-				si += 4
-				di += 4
 			}
+			di += rowBytes
 		}
 		return
 	}

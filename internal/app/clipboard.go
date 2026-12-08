@@ -533,18 +533,21 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 		}
 	}
 	copyOnly := a.settings.ClickCopyOnly && !opts.forcePaste
+	willAutoHide := !copyOnly && !opts.fromBackground && a.panel != nil && !a.panelWin.pinned
 	if !copyOnly && a.settings.DeleteAfterPaste && a.store != nil && item.ID > 0 {
 		if err := a.store.Delete(item.ID); err != nil {
 			log.Printf("delete after paste: %v", err)
 		} else {
 			a.removeTempFilesForID(item.ID)
 			a.removeIDFromQueueAndSelection(item.ID)
-			a.reload()
+			if !willAutoHide {
+				a.reload()
+			}
 		}
 	} else if a.store != nil && item.ID > 0 {
 		if err := a.store.RecordUse(item.ID, a.settings.MoveToTopOnPaste); err != nil {
 			log.Printf("record item use: %v", err)
-		} else {
+		} else if !willAutoHide {
 			a.reload()
 		}
 	}
@@ -554,6 +557,9 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	}
 	if appIsReadyFn() && !opts.fromBackground {
 		if err := ensurePastePermissionFn(); errors.Is(err, sys.ErrAccessibilityPermission) {
+			if willAutoHide {
+				a.reloadIfStale()
+			}
 			a.setStatus(locales.StatusAccessibilityRequired())
 			return
 		}
@@ -561,8 +567,10 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	wasNoActivate := a.noActivate.active
 	restoreFocus := !opts.fromBackground && a.panelWin.pinned && !wasNoActivate
 	if !opts.fromBackground {
-		if a.panel != nil && !a.panelWin.pinned {
-			a.hidePanel()
+		if willAutoHide {
+			// Hide the window first so focus returns to the target app immediately;
+			// hidden list settlement runs below in parallel with the paste timer.
+			a.hidePanelWindow()
 		} else if a.panelWin.pinned && supportsNoFocusMode() && a.settings.NoFocusMode && !wasNoActivate {
 			a.setPanelNoActivate(true)
 		}
@@ -603,6 +611,9 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 				}
 			}
 		}()
+	}
+	if willAutoHide {
+		a.finishHidePanel()
 	}
 }
 
@@ -683,8 +694,11 @@ func (a *clipApp) onClipboardChanged() {
 		if err != nil || len(files) == 0 {
 			return
 		}
-		if h, err := store.FilesContentHash(files); err == nil && a.shouldIgnore(h) {
-			return
+		if h, err := store.FilesContentHash(files); err == nil {
+			if a.shouldIgnore(h) {
+				return
+			}
+			opts.PrecomputedHash = h
 		}
 		a.saveAsync(func() (int64, error) {
 			it, err := a.store.SaveFiles(files, opts)
@@ -700,6 +714,7 @@ func (a *clipApp) onClipboardChanged() {
 		if a.shouldIgnore(h) {
 			return
 		}
+		opts.PrecomputedHash = h
 		a.saveAsync(func() (int64, error) {
 			it, err := a.store.SaveImage(data, opts)
 			return it.ID, err
@@ -723,17 +738,25 @@ func (a *clipApp) onClipboardChanged() {
 		if a.shouldIgnore(h) {
 			return
 		}
+		finalHash := h
 		if a.settings.CopyRulesEnabled {
+			origText, origHTML := text, htmlStr
 			var skip bool
 			text, htmlStr, skip = a.applyCopyRulesToText(text, htmlStr, appCleanupRaws)
 			if skip {
 				return
 			}
-			if cleanedHash := store.TextContentHash(text, htmlStr); cleanedHash != h && a.shouldIgnore(cleanedHash) {
-				return
+			if text != origText || htmlStr != origHTML {
+				if cleanedHash := store.TextContentHash(text, htmlStr); cleanedHash != h {
+					if a.shouldIgnore(cleanedHash) {
+						return
+					}
+					finalHash = cleanedHash
+				}
 			}
 		}
 		opts.HTML = htmlStr
+		opts.PrecomputedHash = finalHash
 		snap := privacySnapshot{
 			enabled:     a.settings.PrivacyProtection,
 			kinds:       slices.Clone(a.settings.PrivacyKinds),

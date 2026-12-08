@@ -1,6 +1,17 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	"sync/atomic"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type cachedScanlines struct {
+	rect ui.Rect
+	path ui.Path
+}
+
+var scanlineCache atomic.Pointer[cachedScanlines]
 
 // PaintGround draws static, zero-polling theme background decorations under window content.
 func PaintGround(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
@@ -32,12 +43,17 @@ func PaintOverlay(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
 		lineAlpha = 0.05
 	}
 	lineCol := ui.RGBA(0, 0, 0, lineAlpha)
-	var path ui.Path
-	x0, x1 := r.X, r.X+r.W
-	for y := r.Y; y < r.Y+r.H; y += 4 {
-		path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+1).LineTo(x0, y+1).Close()
+	cached := scanlineCache.Load()
+	if cached == nil || cached.rect != r {
+		entry := &cachedScanlines{rect: r}
+		x0, x1 := r.X, r.X+r.W
+		for y := r.Y; y < r.Y+r.H; y += 4 {
+			entry.path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+1).LineTo(x0, y+1).Close()
+		}
+		scanlineCache.Store(entry)
+		cached = entry
 	}
-	p.FillPath(&path, lineCol)
+	p.FillPath(&cached.path, lineCol)
 }
 
 func paintCyberpunkGlow(p *ui.Painter, r ui.Rect, t *ui.Theme) {

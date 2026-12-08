@@ -150,11 +150,19 @@ func parseHTMLPreviewSpans(rawHTML string, t *ui.Theme) []ui.Span {
 		if txt == "" || len(spans) >= maxRichPreviewSpans || totalChars >= maxRichPreviewChars {
 			return
 		}
-		if remaining := maxRichPreviewChars - totalChars; len([]rune(txt)) > remaining {
-			r := []rune(txt)
-			txt = string(r[:remaining]) + "…"
+		nRunes := utf8.RuneCountInString(txt)
+		if remaining := maxRichPreviewChars - totalChars; nRunes > remaining {
+			cut := 0
+			for i := range txt {
+				if cut == remaining {
+					txt = txt[:i] + "…"
+					break
+				}
+				cut++
+			}
+			nRunes = remaining + 1
 		}
-		totalChars += len([]rune(txt))
+		totalChars += nRunes
 		sp := buildUISpan(txt, st, t)
 		stripBG := st.code && !st.kbd && (!st.hasBG || !isChromaticColor(st.bg.R, st.bg.G, st.bg.B))
 		if len(spans) > 0 && spans[len(spans)-1].stripInlineCodeBG == stripBG && sameSpanStyle(spans[len(spans)-1].span, sp) {
@@ -316,6 +324,27 @@ func truncateUTF8Bytes(s string, maxBytes int) string {
 }
 
 func collapsePreviewWhitespace(s string) string {
+	// Fast path: return s unchanged if it has no \t/\n/\r or consecutive spaces.
+	needsCollapse := false
+	prevSpace := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' {
+			if prevSpace {
+				needsCollapse = true
+				break
+			}
+			prevSpace = true
+		} else if c == '\t' || c == '\n' || c == '\r' {
+			needsCollapse = true
+			break
+		} else {
+			prevSpace = false
+		}
+	}
+	if !needsCollapse {
+		return s
+	}
 	var b strings.Builder
 	b.Grow(len(s))
 	inSpace := false
@@ -542,6 +571,43 @@ func isReadableForeground(col ui.Color, dark bool) bool {
 	return lum <= 215
 }
 
+func indexASCIIFold(s, lowerNeedle string) int {
+	nLen := len(lowerNeedle)
+	if nLen == 0 {
+		return 0
+	}
+	if nLen > len(s) {
+		return -1
+	}
+	first := lowerNeedle[0]
+	firstUpper := first
+	if first >= 'a' && first <= 'z' {
+		firstUpper = first - ('a' - 'A')
+	}
+	limit := len(s) - nLen
+	for i := 0; i <= limit; i++ {
+		b := s[i]
+		if b != first && b != firstUpper {
+			continue
+		}
+		ok := true
+		for j := 1; j < nLen; j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != lowerNeedle[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return i
+		}
+	}
+	return -1
+}
+
 func extractHTMLFragment(raw string) string {
 	const startMarker = "<!--StartFragment-->"
 	const endMarker = "<!--EndFragment-->"
@@ -556,7 +622,7 @@ func extractHTMLFragment(raw string) string {
 		}
 		return ""
 	}
-	if i := strings.Index(strings.ToLower(raw), "<html"); i >= 0 {
+	if i := indexASCIIFold(raw, "<html"); i >= 0 {
 		return strings.TrimSpace(raw[i:])
 	}
 	raw = stripCFHTMLHeaders(raw)
@@ -611,7 +677,16 @@ func forEachInlineStyle(attrs []html.Attribute, fn func(key, val string)) {
 		if !strings.EqualFold(a.Key, "style") {
 			continue
 		}
-		for _, decl := range strings.Split(a.Val, ";") {
+		rem := a.Val
+		for rem != "" {
+			var decl string
+			if sep := strings.IndexByte(rem, ';'); sep >= 0 {
+				decl = rem[:sep]
+				rem = rem[sep+1:]
+			} else {
+				decl = rem
+				rem = ""
+			}
 			k, v, ok := strings.Cut(decl, ":")
 			if !ok {
 				continue
@@ -667,6 +742,28 @@ func parseCSSBackgroundColorRGBA(raw string) (r, g, b, a uint8, ok bool) {
 	return 0, 0, 0, 0, false
 }
 
+func parseHexNibble(c byte) (uint8, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
+	}
+}
+
+func parseHexByte(hi, lo byte) (uint8, bool) {
+	h, ok1 := parseHexNibble(hi)
+	l, ok2 := parseHexNibble(lo)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	return (h << 4) | l, true
+}
+
 func parseCSSColorRGBA(raw string) (r, g, b, a uint8, ok bool) {
 	s := strings.ToLower(stripCSSImportant(raw))
 	if s == "" || s == "inherit" || s == "initial" || s == "unset" || s == "transparent" || s == "none" {
@@ -676,23 +773,22 @@ func parseCSSColorRGBA(raw string) (r, g, b, a uint8, ok bool) {
 		hex := s[1:]
 		switch len(hex) {
 		case 3:
-			r1, err1 := strconv.ParseUint(strings.Repeat(hex[0:1], 2), 16, 8)
-			g1, err2 := strconv.ParseUint(strings.Repeat(hex[1:2], 2), 16, 8)
-			b1, err3 := strconv.ParseUint(strings.Repeat(hex[2:3], 2), 16, 8)
-			if err1 == nil && err2 == nil && err3 == nil {
-				return uint8(r1), uint8(g1), uint8(b1), 255, true
+			r1, ok1 := parseHexNibble(hex[0])
+			g1, ok2 := parseHexNibble(hex[1])
+			b1, ok3 := parseHexNibble(hex[2])
+			if ok1 && ok2 && ok3 {
+				return r1 * 17, g1 * 17, b1 * 17, 255, true
 			}
 		case 6, 8:
-			r1, err1 := strconv.ParseUint(hex[0:2], 16, 8)
-			g1, err2 := strconv.ParseUint(hex[2:4], 16, 8)
-			b1, err3 := strconv.ParseUint(hex[4:6], 16, 8)
-			a1 := uint64(255)
-			var err4 error
+			r1, ok1 := parseHexByte(hex[0], hex[1])
+			g1, ok2 := parseHexByte(hex[2], hex[3])
+			b1, ok3 := parseHexByte(hex[4], hex[5])
+			a1, ok4 := uint8(255), true
 			if len(hex) == 8 {
-				a1, err4 = strconv.ParseUint(hex[6:8], 16, 8)
+				a1, ok4 = parseHexByte(hex[6], hex[7])
 			}
-			if err1 == nil && err2 == nil && err3 == nil && err4 == nil && a1 > 0 {
-				return uint8(r1), uint8(g1), uint8(b1), uint8(a1), true
+			if ok1 && ok2 && ok3 && ok4 && a1 > 0 {
+				return r1, g1, b1, a1, true
 			}
 		}
 		return 0, 0, 0, 0, false

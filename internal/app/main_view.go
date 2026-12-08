@@ -391,7 +391,53 @@ func (a *clipApp) mainView(c *ui.Context) {
 	})
 }
 
+type cardOverflowKey struct {
+	itemID    int64
+	hash      string
+	text      string
+	contentW  int32
+	font      string
+	bodySize  float32
+	spanCount int
+	rich      bool
+}
+
+type thumbSyncSignature struct {
+	valid        bool
+	itemsLen     int
+	firstVisible int
+	lastVisible  int
+	visFirst     int
+	visLast      int
+	firstID      int64
+	lastID       int64
+	loadedRev    uint64
+	revealedVer  uint64
+	thumbsMutGen uint64
+}
+
+const maxCardOverflowCacheEntries = 256
+
+type relTimeKey struct {
+	locale string
+	unit   uint8 // 0=justNow, 1=min, 2=hour, 3=day
+	value  int
+}
+
+type cardRenderCacheState struct {
+	overflow  map[cardOverflowKey]bool
+	relTime   map[relTimeKey]string
+	thumbSync thumbSyncSignature
+}
+
+func (s *cardRenderCacheState) clear() {
+	s.overflow = nil
+	s.relTime = nil
+	s.thumbSync = thumbSyncSignature{}
+}
+
 func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales.Messages, items []store.ClipItem, pinnedCount int, enterPressed, wideMode bool, paneWidth float32) {
+	frameNow := time.Now()
 	ui.Column(c).Grow(1).Fill().HandleInput(a.handleListWheel).Children(func() {
 		firstVisible, lastVisible := len(items), -1
 		list := ui.List(c, &a.listUI.list, len(items)).Bind(&a.listUI.handle).TrackScroll(&a.listUI.scroll).
@@ -403,7 +449,7 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 				if row.Index > lastVisible {
 					lastVisible = row.Index
 				}
-				a.renderCard(row, items[row.Index], items, pinnedCount, wideMode, paneWidth)
+				a.renderCard(row, items[row.Index], items, pinnedCount, wideMode, paneWidth, frameNow)
 			}).
 			Children(func() {
 				if len(items) == 0 {
@@ -413,7 +459,7 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 					})
 				}
 			})
-		a.syncThumbWindow(items, firstVisible, lastVisible)
+		a.syncThumbWindowIfNeeded(items, firstVisible, lastVisible)
 
 		if (enterPressed || list.Submitted()) && !a.multiSelect.active {
 			a.pasteSelected()
@@ -550,7 +596,7 @@ type pinnedCardDrag struct {
 	index int
 }
 
-func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.ClipItem, pinnedCount int, wideMode bool, paneWidth float32) {
+func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.ClipItem, pinnedCount int, wideMode bool, paneWidth float32, frameNow time.Time) {
 	c := row.Context
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
@@ -633,6 +679,8 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	}
 	card.
 		Children(func() {
+			isSensitive := store.HasSensitiveTag(item.Tags)
+			isRevealed := isSensitive && a.revealedSensitive[item.ID]
 			ui.Row(c).MinHeight(m.CardActionSize).AlignItems(ui.Center).Gap(4).Children(func() {
 				if a.multiSelect.active {
 					a.renderCardOrderBadge(c, t, multiPos, multiPos > 0)
@@ -657,8 +705,6 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 
 				ui.Box(c).Grow(1)
 
-				isSensitive := store.HasSensitiveTag(item.Tags)
-				isRevealed := isSensitive && a.revealedSensitive[item.ID]
 				showAllActions := a.settings.ShowAllCardActions
 				isMultiFile := showAllActions && item.Kind == store.KindFile && len(nonEmptyPaths(item.Files)) > 1
 				fileMenuOpen := isMultiFile && a.isFileMenuOpen(item.ID)
@@ -716,7 +762,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 					})
 				}
 
-				ui.Text(c, relativeTime(msgs, item.UpdatedAt)).Width(48).TextAlign(ui.End).
+				ui.Text(c, a.relativeTimeCached(c.Locale(), msgs, item.UpdatedAt, frameNow)).Width(48).TextAlign(ui.End).
 					FontSize(11).FontWeight(400).TextColor(t.TextMuted).SingleLine()
 			})
 
@@ -725,25 +771,24 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 				ui.Box(c).Height(3)
 			}
 
-			isHiddenSensitive := store.HasSensitiveTag(item.Tags) && !a.revealedSensitive[item.ID]
-			if isHiddenSensitive {
+			if isSensitive && !isRevealed {
 				if item.Kind == store.KindImage {
 					a.renderSensitiveImageMask(c, t, msgs)
 				} else {
 					masked := store.MaskSensitiveText(item.Preview, a.settings.SensitiveMaskPrefix, a.settings.SensitiveMaskSuffix, a.settings.SensitiveMaskEmailDomain)
-					a.renderCardTextPreview(c, t, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false)
+					a.renderCardTextPreview(c, t, item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth)
 				}
 			} else {
 				switch item.Kind {
 				case store.KindText, store.KindCode:
-					a.renderCardTextPreview(c, t, item.Preview, nil, bodySize, maxLines, false)
+					a.renderCardTextPreview(c, t, item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
 				case store.KindURL:
-					a.renderCardTextPreview(c, t, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false)
+					a.renderCardTextPreview(c, t, item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth)
 				case store.KindRichText:
 					if spans := a.getRichPreviewSpans(item, t); len(spans) > 0 {
-						a.renderCardTextPreview(c, t, item.Preview, spans, bodySize, maxLines, true)
+						a.renderCardTextPreview(c, t, item, item.Preview, spans, bodySize, maxLines, true, paneWidth)
 					} else {
-						a.renderCardTextPreview(c, t, item.Preview, nil, bodySize, maxLines, false)
+						a.renderCardTextPreview(c, t, item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
 					}
 				case store.KindImage:
 					a.renderImagePreview(c, item, paneWidth)
@@ -786,7 +831,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	}
 }
 
-func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, text string, spans []ui.Span, bodySize float32, maxLines int, rich bool) {
+func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.ClipItem, text string, spans []ui.Span, bodySize float32, maxLines int, rich bool, paneWidth float32) {
 	const lineHeight = 1.45
 	if a.settings.CompactMode {
 		if len(spans) > 0 {
@@ -812,28 +857,51 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, text string,
 		fadeStart = 0.74
 	}
 	maxPreviewH := bodySize * lineHeight * previewLines
-	contentW := a.cardContentWidthFor(a.windowContentWidth(c))
+	contentW := a.cardContentWidthFor(paneWidth)
 
-	var measureSpans []ui.Span
-	if len(spans) > 0 {
-		measureSpans = make([]ui.Span, len(spans))
-		for i, sp := range spans {
-			if sp.Size == 0 {
-				sp.Size = bodySize
-			}
-			if sp.Font == "" {
-				sp.Font = t.Font
-			}
-			measureSpans[i] = sp
-		}
+	var overflows bool
+	if !rich && len(spans) == 0 && len(text) < 40 && contentW >= 160 && strings.IndexByte(text, '\n') < 0 {
+		overflows = false
 	} else {
-		measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
+		key := cardOverflowKey{
+			itemID:    item.ID,
+			hash:      item.Hash,
+			text:      text,
+			contentW:  int32(contentW + 0.5),
+			font:      t.Font,
+			bodySize:  bodySize,
+			spanCount: len(spans),
+			rich:      rich && len(spans) > 0,
+		}
+		if cached, ok := a.renderCache.overflow[key]; ok {
+			overflows = cached
+		} else {
+			var measureSpans []ui.Span
+			if len(spans) > 0 {
+				measureSpans = make([]ui.Span, len(spans))
+				for i, sp := range spans {
+					if sp.Size == 0 {
+						sp.Size = bodySize
+					}
+					if sp.Font == "" {
+						sp.Font = t.Font
+					}
+					measureSpans[i] = sp
+				}
+			} else {
+				measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
+			}
+			_, measuredH := c.MeasureText(contentW, measureSpans...)
+			// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
+			// while rendering applies LineHeight(1.45); scale the threshold accordingly so
+			// clipped previews still receive the bottom fade mask.
+			overflows = measuredH > bodySize*previewLines*1.12
+			if a.renderCache.overflow == nil || len(a.renderCache.overflow) >= maxCardOverflowCacheEntries {
+				a.renderCache.overflow = make(map[cardOverflowKey]bool, 64)
+			}
+			a.renderCache.overflow[key] = overflows
+		}
 	}
-	_, measuredH := c.MeasureText(contentW, measureSpans...)
-	// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
-	// while rendering applies LineHeight(1.45); scale the threshold accordingly so
-	// clipped previews still receive the bottom fade mask.
-	overflows := measuredH > bodySize*previewLines*1.12
 
 	box := ui.Box(c).FillWidth().MaxHeight(maxPreviewH).Clip()
 	if overflows {
@@ -1046,6 +1114,7 @@ func (a *clipApp) toggleSensitiveReveal(id int64) {
 	} else {
 		a.revealedSensitive[id] = true
 	}
+	a.revealedVer++
 }
 
 func (a *clipApp) renderSensitiveImageMask(c *ui.Context, t *ui.Theme, msgs locales.Messages) {
@@ -1154,12 +1223,14 @@ func (a *clipApp) getRichPreviewSpans(item store.ClipItem, t *ui.Theme) []ui.Spa
 		textMuted: t.TextMuted,
 		accent:    t.Accent,
 	}
-	if a.richCache.spans == nil || a.richCache.theme != key || len(a.richCache.spans) >= maxRichSpanCacheEntries {
+	if a.richCache.spans == nil || a.richCache.theme != key {
 		a.richCache.spans = make(map[int64][]ui.Span)
 		a.richCache.theme = key
-	}
-	if spans, ok := a.richCache.spans[item.ID]; ok {
+	} else if spans, ok := a.richCache.spans[item.ID]; ok {
 		return spans
+	}
+	if len(a.richCache.spans) >= maxRichSpanCacheEntries {
+		a.richCache.spans = make(map[int64][]ui.Span)
 	}
 	spans := parseHTMLPreviewSpans(item.HTML, t)
 	a.richCache.spans[item.ID] = spans
@@ -1191,6 +1262,37 @@ func (a *clipApp) preloadThumb(path string) {
 	a.thumbs.preloadBitmap(a.panel, path, maxThumbCacheCount, func() (*ui.Bitmap, error) {
 		return loadThumbFile(path)
 	})
+}
+
+func (a *clipApp) syncThumbWindowIfNeeded(items []store.ClipItem, firstVisible, lastVisible int) {
+	if a.thumbs == nil {
+		return
+	}
+	visFirst, visLast := a.listUI.list.Visible()
+	var firstID, lastID int64
+	if len(items) > 0 {
+		firstID = items[0].ID
+		lastID = items[len(items)-1].ID
+	}
+	sig := thumbSyncSignature{
+		valid:        true,
+		itemsLen:     len(items),
+		firstVisible: firstVisible,
+		lastVisible:  lastVisible,
+		visFirst:     visFirst,
+		visLast:      visLast,
+		firstID:      firstID,
+		lastID:       lastID,
+		loadedRev:    a.loaded.revision,
+		revealedVer:  a.revealedVer,
+		thumbsMutGen: a.thumbs.mutGen.Load(),
+	}
+	if a.renderCache.thumbSync == sig {
+		return
+	}
+	a.syncThumbWindow(items, firstVisible, lastVisible)
+	sig.thumbsMutGen = a.thumbs.mutGen.Load()
+	a.renderCache.thumbSync = sig
 }
 
 // syncThumbWindow preloads thumbnails within [firstVisible - margin, lastVisible + margin],
@@ -1365,8 +1467,50 @@ func kindMeta(msgs locales.Messages, kind store.ClipKind) (*ui.SVG, string) {
 	}
 }
 
+func (a *clipApp) relativeTimeCached(locale string, msgs locales.Messages, t, now time.Time) string {
+	d := now.Sub(t)
+	var key relTimeKey
+	key.locale = locale
+	switch {
+	case d < time.Minute:
+		key.unit = 0
+	case d < time.Hour:
+		key.unit = 1
+		key.value = int(d / time.Minute)
+	case d < 24*time.Hour:
+		key.unit = 2
+		key.value = int(d / time.Hour)
+	default:
+		key.unit = 3
+		key.value = int(d / (24 * time.Hour))
+	}
+	if s, ok := a.renderCache.relTime[key]; ok {
+		return s
+	}
+	var s string
+	switch key.unit {
+	case 0:
+		s = msgs.TimeJustNow()
+	case 1:
+		s = msgs.TimeMinutesAgo(key.value)
+	case 2:
+		s = msgs.TimeHoursAgo(key.value)
+	default:
+		s = msgs.TimeDaysAgo(key.value)
+	}
+	if a.renderCache.relTime == nil || len(a.renderCache.relTime) >= 128 {
+		a.renderCache.relTime = make(map[relTimeKey]string, 32)
+	}
+	a.renderCache.relTime[key] = s
+	return s
+}
+
 func relativeTime(msgs locales.Messages, t time.Time) string {
-	d := time.Since(t)
+	return relativeTimeAt(msgs, t, time.Now())
+}
+
+func relativeTimeAt(msgs locales.Messages, t, now time.Time) string {
+	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
 		return msgs.TimeJustNow()

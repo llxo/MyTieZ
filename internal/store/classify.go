@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unsafe"
 )
 
 func hashBytes(b []byte) string {
@@ -13,11 +14,26 @@ func hashBytes(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func stringBytesReadOnly(s string) []byte {
+	if len(s) == 0 {
+		return nil
+	}
+	return unsafe.Slice(unsafe.StringData(s), len(s))
+}
+
+var textHTMLHashSep = []byte("\x00html\x00")
+
 func TextContentHash(text, html string) string {
 	if html == "" {
-		return hashBytes([]byte(text))
+		sum := sha256.Sum256(stringBytesReadOnly(text))
+		return hex.EncodeToString(sum[:])
 	}
-	return hashBytes([]byte(text + "\x00html\x00" + html))
+	h := sha256.New()
+	_, _ = h.Write(stringBytesReadOnly(text))
+	_, _ = h.Write(textHTMLHashSep)
+	_, _ = h.Write(stringBytesReadOnly(html))
+	var sum [sha256.Size]byte
+	return hex.EncodeToString(h.Sum(sum[:0]))
 }
 
 var codeKeywords = []string{
@@ -46,7 +62,7 @@ var codeKeywords = []string{
 func DetectTextKind(text string) ClipKind {
 	trimmed := strings.TrimSpace(text)
 	if trimmed != "" && !strings.ContainsAny(trimmed, " \t\r\n") {
-		if strings.HasPrefix(strings.ToLower(trimmed), "www.") || hasValidURLScheme(trimmed) {
+		if (len(trimmed) >= 4 && strings.EqualFold(trimmed[:4], "www.")) || hasValidURLScheme(trimmed) {
 			return KindURL
 		}
 	}
@@ -55,13 +71,22 @@ func DetectTextKind(text string) ClipKind {
 	for _, kw := range codeKeywords {
 		if strings.Contains(text, kw) {
 			score++
+			if score >= 2 {
+				return KindCode
+			}
 		}
 	}
 	if strings.Contains(text, ";") {
 		score++
+		if score >= 2 {
+			return KindCode
+		}
 	}
 	if strings.Contains(text, "{") && strings.Contains(text, "}") {
 		score++
+		if score >= 2 {
+			return KindCode
+		}
 	}
 	if strings.Contains(text, "</") && strings.Contains(text, ">") {
 		score += 2

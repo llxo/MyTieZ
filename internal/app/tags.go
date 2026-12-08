@@ -51,8 +51,14 @@ func hslToColor(hDeg, s, l float64) ui.Color {
 
 func tagAccentColor(tag string, dark bool) ui.Color {
 	var hash int32
-	for _, code := range utf16.Encode([]rune(tag)) {
-		hash = int32(code) + ((hash << 5) - hash)
+	for _, r := range tag {
+		if r >= 0x10000 {
+			r1, r2 := utf16.EncodeRune(r)
+			hash = int32(r1) + ((hash << 5) - hash)
+			hash = int32(r2) + ((hash << 5) - hash)
+		} else {
+			hash = int32(r) + ((hash << 5) - hash)
+		}
 	}
 	// 连续色相映射，跳过偏浅/刺眼的黄色区间 [38°, 74°)
 	const yellowStart, yellowSpan = 38.0, 36.0
@@ -107,6 +113,12 @@ func tagChipAppliedStyle(t *ui.Theme, tag string, hovered bool) (bg, fg, border 
 	return bg, fg, border, 0.12, 10, 3
 }
 
+type tagChipMeta struct {
+	cardKey string
+	wideKey string
+	hashLbl string
+}
+
 type tagState struct {
 	editingID    int64
 	input        string
@@ -114,6 +126,31 @@ type tagState struct {
 	focusPending bool
 	all          []string
 	editingOrder []string
+	widthFont    string
+	widthCache   map[string]float32
+	metaCache    map[string]tagChipMeta
+}
+
+func (s *tagState) clearRenderCache() {
+	s.widthFont = ""
+	s.widthCache = nil
+	s.metaCache = nil
+}
+
+func (s *tagState) chipMeta(tag string) tagChipMeta {
+	if s.metaCache == nil || len(s.metaCache) >= 256 {
+		s.metaCache = make(map[string]tagChipMeta, 32)
+	}
+	if m, ok := s.metaCache[tag]; ok {
+		return m
+	}
+	m := tagChipMeta{
+		cardKey: "card-tag-" + tag,
+		wideKey: "wide-tag-" + tag,
+		hashLbl: "#" + tag,
+	}
+	s.metaCache[tag] = m
+	return m
 }
 
 func (s *tagState) closeEditor() {
@@ -222,6 +259,19 @@ func (a *clipApp) pickableTagSuggestions(_ store.ClipItem) []string {
 	return append([]string(nil), source[:limit]...)
 }
 
+func (a *clipApp) measureTagWidth(c *ui.Context, font, tag string) float32 {
+	if a.tags.widthFont != font || a.tags.widthCache == nil || len(a.tags.widthCache) >= 256 {
+		a.tags.widthFont = font
+		a.tags.widthCache = make(map[string]float32, 32)
+	}
+	if w, ok := a.tags.widthCache[tag]; ok {
+		return w
+	}
+	tw, _ := c.MeasureText(0, ui.Span{Text: tag, Font: font, Size: 11})
+	a.tags.widthCache[tag] = tw
+	return tw
+}
+
 func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (visible []string, hidden int) {
 	if len(tags) == 0 {
 		return nil, 0
@@ -236,11 +286,12 @@ func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (vis
 	budget := max(140, (a.windowContentWidth(c)-58)*0.55)
 
 	used := float32(0)
+	fitCount := 0
 	for i, tag := range tags {
 		if i >= maxShow {
 			break
 		}
-		tw, _ := c.MeasureText(0, ui.Span{Text: tag, Font: t.Font, Size: 11})
+		tw := a.measureTagWidth(c, t.Font, tag)
 		chipW := min(tw, maxChipTextW) + chipPadX
 		need := chipW
 		if i > 0 {
@@ -254,9 +305,9 @@ func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (vis
 			break
 		}
 		used += need
-		visible = append(visible, tag)
+		fitCount++
 	}
-	return visible, len(tags) - len(visible)
+	return tags[:fitCount], len(tags) - fitCount
 }
 
 func (a *clipApp) renderCardTags(c *ui.Context, t *ui.Theme, item store.ClipItem) {
@@ -278,7 +329,8 @@ func (a *clipApp) renderCardTagsWithEditor(c *ui.Context, t *ui.Theme, item stor
 		ui.Row(c).Absolute().Right(10).Bottom(bottomInset).AlignItems(ui.Center).Gap(4).Children(func() {
 			for _, tag := range visible {
 				tagName := tag
-				chip := ui.ButtonBase(c.Key("card-tag-"+tagName)).Padding(3, 10).Radius(radiusPill).Label("#" + tagName)
+				meta := a.tags.chipMeta(tagName)
+				chip := ui.ButtonBase(c.Key(meta.cardKey)).Padding(3, 10).Radius(radiusPill).Label(meta.hashLbl)
 				chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, chip.Hovered())
 				chip.Background(chipBg).Border(1.25, chipBorder).
 					Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
@@ -332,7 +384,8 @@ func (a *clipApp) renderWidePreviewTags(c *ui.Context, t *ui.Theme, item store.C
 	ui.Row(c.Key("wide-preview-tags")).FillWidth().Wrap().AlignItems(ui.Center).Gap(5).Children(func() {
 		for _, tag := range item.Tags {
 			tagName := tag
-			chip := ui.ButtonBase(c.Key("wide-tag-"+tagName)).Padding(3, 10).Radius(radiusPill).Label("#" + tagName)
+			meta := a.tags.chipMeta(tagName)
+			chip := ui.ButtonBase(c.Key(meta.wideKey)).Padding(3, 10).Radius(radiusPill).Label(meta.hashLbl)
 			chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, chip.Hovered())
 			chip.Background(chipBg).Border(1.25, chipBorder).
 				Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).

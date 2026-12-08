@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMatchText(t *testing.T) {
 	tests := []struct {
@@ -20,6 +23,15 @@ func TestMatchText(t *testing.T) {
 		{name: "pinyin uppercase query", text: "剪贴板行为", query: "JTB", want: true},
 		{name: "non ascii symbol query", text: "Ctrl+V 粘贴", query: "ctrl+v", want: true},
 		{name: "no match", text: "快捷键 呼出面板", query: "ziti", want: false},
+		{name: "single letter pinyin hit", text: "微信", query: "w", want: true},
+		{name: "single letter pinyin miss", text: "微信", query: "z", want: false},
+		{name: "single digit against CJK miss", text: "微信", query: "1", want: false},
+		{name: "polyphonic char", text: "重庆银行", query: "cqyh", want: true},
+		{name: "polyphonic char full", text: "重庆银行", query: "chongqing", want: true},
+		{name: "mixed ascii and pinyin prefix", text: "MyTieZ剪贴板", query: "zjt", want: true},
+		{name: "pure ascii miss", text: "func main() { return }", query: "zxq", want: false},
+		{name: "long chinese beyond stack buffer", text: strings.Repeat("普通文本内容", 120) + "隐私保护", query: "ysbh", want: true},
+		{name: "trailing partial pinyin", text: "微信", query: "weix", want: true},
 	}
 
 	for _, tc := range tests {

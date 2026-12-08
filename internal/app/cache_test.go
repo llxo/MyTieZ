@@ -77,6 +77,24 @@ func TestDownscaleBilinearFastPaths(t *testing.T) {
 	if gotR != (color.RGBA{R: 90, G: 140, B: 210, A: 255}) {
 		t.Fatalf("unexpected pixel from RGBA fast path: %+v", gotR)
 	}
+
+	ycbcr := image.NewYCbCr(image.Rect(0, 0, 40, 20), image.YCbCrSubsampleRatio420)
+	for i := range ycbcr.Y {
+		ycbcr.Y[i] = 160
+	}
+	for i := range ycbcr.Cb {
+		ycbcr.Cb[i] = 110
+		ycbcr.Cr[i] = 140
+	}
+	outYCbCr := downscaleBilinear(ycbcr, 16, 8)
+	if outYCbCr.Bounds().Dx() != 16 || outYCbCr.Bounds().Dy() != 8 {
+		t.Fatalf("unexpected YCbCr downscale size: %v", outYCbCr.Bounds())
+	}
+	expR, expG, expB := color.YCbCrToRGB(160, 110, 140)
+	gotY := outYCbCr.RGBAAt(8, 4)
+	if gotY != (color.RGBA{R: expR, G: expG, B: expB, A: 255}) {
+		t.Fatalf("unexpected pixel from YCbCr fast path: got %+v want (%d,%d,%d,255)", gotY, expR, expG, expB)
+	}
 }
 
 func TestDecodeThumbBitmapFile(t *testing.T) {

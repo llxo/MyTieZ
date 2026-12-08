@@ -50,7 +50,10 @@ type clipApp struct {
 	thumbs            *bitmapCache
 	appIcons          *bitmapCache
 	richCache         richSpanCacheState
+	themeCache        themeCacheState
+	renderCache       cardRenderCacheState
 	revealedSensitive map[int64]bool
+	revealedVer       uint64
 	extEdit           externalEditState
 	cardMenu          cardMenuState
 
@@ -313,10 +316,13 @@ func (a *clipApp) unloadHiddenIdleState() {
 		a.appIcons.clear()
 	}
 	a.richCache.clear()
+	a.renderCache.clear()
+	a.tags.clearRenderCache()
 	a.search.hits = nil
 	a.items = nil
 	a.selected = -1
 	a.loaded.revision = 0
+	a.revealedVer++
 	a.cardMenu.clearStatCache()
 	a.cardMenu.fileOpen = nil
 
