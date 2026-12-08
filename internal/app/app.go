@@ -77,9 +77,10 @@ type clipApp struct {
 	copyRulesUI    copyRulesUIState
 	hotkeyRec      hotkeyRecorderState
 	queue          pasteQueueState
-	multiSelect    multiSelectState
-	pendingToast   string
-	saveQueue      saveQueueState
+	multiSelect         multiSelectState
+	pendingToast        string
+	pendingToastTimeout time.Duration
+	saveQueue           saveQueueState
 	backup         backupDialogState
 	textEditor     textEditorState
 	widePreview    widePreviewState

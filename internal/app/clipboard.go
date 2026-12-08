@@ -549,7 +549,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 		}
 	}
 	if copyOnly {
-		a.setStatus(locales.StatusCopied())
+		a.setQuickStatus(locales.StatusCopied())
 		return
 	}
 	if appIsReadyFn() && !opts.fromBackground {

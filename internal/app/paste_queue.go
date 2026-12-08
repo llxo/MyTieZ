@@ -301,7 +301,7 @@ func (a *clipApp) copyMultiSelected() {
 	if copiedItems < totalItems {
 		a.setStatus(locales.MultiSelectCopiedPartial(copiedItems, totalItems))
 	} else {
-		a.setStatus(locales.StatusCopied())
+		a.setQuickStatus(locales.StatusCopied())
 	}
 }
 

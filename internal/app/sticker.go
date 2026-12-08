@@ -92,9 +92,10 @@ type stickerWindow struct {
 	bmp          *ui.Bitmap
 	hudText      string
 	hudTimer     *time.Timer
-	hudSeq       uint64
-	pendingToast string
-	saving       bool
+	hudSeq              uint64
+	pendingToast        string
+	pendingToastTimeout time.Duration
+	saving              bool
 	closed       bool
 	bounds       mygo.Rectangle
 }
@@ -535,7 +536,7 @@ func (st *stickerWindow) copyImage() {
 	if st.app != nil {
 		st.app.clipWatch.captureIgnoreSeq()
 	}
-	st.pendingToast = locales.StatusCopied()
+	st.setQuickToast(locales.StatusCopied())
 }
 
 func (st *stickerWindow) saveImage() {
@@ -570,10 +571,10 @@ func (st *stickerWindow) saveImage() {
 			return
 		}
 		if err := os.WriteFile(dstPath, data, 0o644); err != nil {
-			st.pendingToast = locales.StatusSaveImageErr(err.Error())
+			st.setErrorToast(locales.StatusSaveImageErr(err.Error()))
 			return
 		}
-		st.pendingToast = locales.StatusImageSaved()
+		st.setQuickToast(locales.StatusImageSaved())
 		return
 	}
 	win := st.win
@@ -602,10 +603,10 @@ func (st *stickerWindow) saveImage() {
 				return
 			}
 			if writeErr != nil {
-				st.pendingToast = locales.StatusSaveImageErr(writeErr.Error())
+				st.setErrorToast(locales.StatusSaveImageErr(writeErr.Error()))
 				return
 			}
-			st.pendingToast = locales.StatusImageSaved()
+			st.setQuickToast(locales.StatusImageSaved())
 		})
 	}()
 }
@@ -932,10 +933,29 @@ func (st *stickerWindow) view(c *ui.Context) {
 	st.flushToast(c, pal)
 }
 
+func (st *stickerWindow) setQuickToast(msg string) {
+	st.pendingToast = msg
+	st.pendingToastTimeout = quickToastDuration
+}
+
+func (st *stickerWindow) setErrorToast(msg string) {
+	st.pendingToast = msg
+	st.pendingToastTimeout = statusToastDuration
+}
+
 func (st *stickerWindow) flushToast(c *ui.Context, pal stickerPalette) {
 	if st.pendingToast != "" {
-		c.Toast(st.pendingToast)
+		timeout := st.pendingToastTimeout
+		if timeout <= 0 {
+			timeout = statusToastDuration
+		}
+		c.AddToast(ui.Toast{
+			ID:      st.pendingToast,
+			Title:   st.pendingToast,
+			Timeout: timeout,
+		})
 		st.pendingToast = ""
+		st.pendingToastTimeout = 0
 	}
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		viewport.Bottom(12).Justify(ui.End).AlignItems(ui.Center).Gap(4).ZIndex(30)

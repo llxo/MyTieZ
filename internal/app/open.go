@@ -23,6 +23,12 @@ var (
 
 func (a *clipApp) setStatus(msg string) {
 	a.pendingToast = msg
+	a.pendingToastTimeout = statusToastDuration
+}
+
+func (a *clipApp) setQuickStatus(msg string) {
+	a.pendingToast = msg
+	a.pendingToastTimeout = quickToastDuration
 }
 
 func (a *clipApp) openAppForKind(kind store.ClipKind) string {

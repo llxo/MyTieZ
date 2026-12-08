@@ -49,7 +49,7 @@ func (a *clipApp) copyFilePaths(item store.ClipItem) {
 		}
 		a.clipWatch.captureIgnoreSeq()
 	}
-	a.setStatus(locales.StatusPathsCopied())
+	a.setQuickStatus(locales.StatusPathsCopied())
 }
 
 func defaultSavedImageName(item store.ClipItem) string {
@@ -106,7 +106,7 @@ func (a *clipApp) saveImageAs(item store.ClipItem) {
 			a.setStatus(locales.StatusSaveImageErr(err.Error()))
 			return
 		}
-		a.setStatus(locales.StatusImageSaved())
+		a.setQuickStatus(locales.StatusImageSaved())
 		return
 	}
 
@@ -132,7 +132,7 @@ func (a *clipApp) saveImageAs(item store.ClipItem) {
 				a.setStatus(locales.StatusSaveImageErr(copyErr.Error()))
 				return
 			}
-			a.setStatus(locales.StatusImageSaved())
+			a.setQuickStatus(locales.StatusImageSaved())
 		})
 	}()
 }

@@ -423,12 +423,26 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 	})
 }
 
-const clearUndoToastID = "clear-undo"
+const (
+	clearUndoToastID       = "clear-undo"
+	quickToastDuration     = 1500 * time.Millisecond
+	statusToastDuration    = 3 * time.Second
+	clearUndoToastDuration = 4 * time.Second
+)
 
 func (a *clipApp) flushPendingToast(c *ui.Context) {
 	if a.pendingToast != "" {
-		c.Toast(a.pendingToast)
+		timeout := a.pendingToastTimeout
+		if timeout <= 0 {
+			timeout = statusToastDuration
+		}
+		c.AddToast(ui.Toast{
+			ID:      a.pendingToast,
+			Title:   a.pendingToast,
+			Timeout: timeout,
+		})
 		a.pendingToast = ""
+		a.pendingToastTimeout = 0
 	}
 	if a.clearUndo.closeToast {
 		a.clearUndo.closeToast = false
@@ -441,7 +455,7 @@ func (a *clipApp) flushPendingToast(c *ui.Context) {
 		c.AddToast(ui.Toast{
 			ID:      clearUndoToastID,
 			Title:   msgs.StatusClearedCount(a.clearUndo.count),
-			Timeout: 8 * time.Second,
+			Timeout: clearUndoToastDuration,
 			Action:  msgs.ToastUndo(),
 			OnAction: func() {
 				a.undoClear(gen)

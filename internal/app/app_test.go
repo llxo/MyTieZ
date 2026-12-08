@@ -713,7 +713,7 @@ func TestClearToastUndoRestoresItems(t *testing.T) {
 		t.Fatalf("expected undo toast dismissed after clicking Undo")
 	}
 
-	// Clear image -> let 8s toast expire -> orphan image file cleaned up.
+	// Clear image -> let 4s undo toast expire -> orphan image file cleaned up.
 	if err := tt.Click("清空记录"); err != nil {
 		t.Fatal(err)
 	}
@@ -726,12 +726,40 @@ func TestClearToastUndoRestoresItems(t *testing.T) {
 	if len(a.items) != 4 {
 		t.Fatalf("expected 4 items after clearing image, got %d", len(a.items))
 	}
-	tt.Advance(9 * time.Second)
+	tt.Advance(3500 * time.Millisecond)
+	if !tt.HasText("撤销") {
+		t.Fatalf("expected undo toast still visible before 4s")
+	}
+	tt.Advance(600 * time.Millisecond)
 	if tt.HasText("撤销") {
-		t.Fatalf("expected undo toast expired after 9s")
+		t.Fatalf("expected undo toast expired after 4s")
 	}
 	if _, err := os.Stat(img.ImagePath); !os.IsNotExist(err) {
 		t.Fatalf("expected orphan image removed after toast expired, err=%v", err)
+	}
+
+	// Quick confirmation toast expires after 1.5s.
+	a.setQuickStatus("已复制到剪贴板")
+	tt.Frame()
+	tt.Advance(1200 * time.Millisecond)
+	if !tt.HasText("已复制到剪贴板") {
+		t.Fatalf("expected quick toast visible before 1.5s")
+	}
+	tt.Advance(400 * time.Millisecond)
+	if tt.HasText("已复制到剪贴板") {
+		t.Fatalf("expected quick toast expired after 1.5s")
+	}
+
+	// Regular status/error toast expires after 3s.
+	a.setStatus("错误提示测试")
+	tt.Frame()
+	tt.Advance(2500 * time.Millisecond)
+	if !tt.HasText("错误提示测试") {
+		t.Fatalf("expected status toast visible before 3s")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if tt.HasText("错误提示测试") {
+		t.Fatalf("expected status toast expired after 3s")
 	}
 }
 
