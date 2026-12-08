@@ -182,6 +182,7 @@ func (a *clipApp) setupAppLifecycle() {
 			a.panelWin.stopTrack = nil
 		}
 		a.closeAllStickers()
+		a.discardClearUndo()
 		a.cleanupTempFiles()
 		a.destroyTray()
 	})

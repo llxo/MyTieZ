@@ -39,6 +39,14 @@ type clearDialogState struct {
 	scroll    ui.ScrollState
 }
 
+type clearUndoState struct {
+	gen          uint64
+	batch        *store.ClearUndoBatch
+	count        int
+	pendingToast bool
+	closeToast   bool
+}
+
 type clearDialogOption struct {
 	scope  clearScope
 	key    string
@@ -146,8 +154,48 @@ func (a *clipApp) openClearModal() {
 func (a *clipApp) confirmClearModal() {
 	scope := a.confirm.clear.scope
 	a.confirm.clearUnpinned = false
-	if deleted, ok := a.clearByScope(scope); ok && deleted > 0 {
-		a.setStatus(locales.StatusClearedCount(int(deleted)))
+	batch, ok := a.clearByScopeForUndo(scope)
+	if !ok || batch.Count() == 0 {
+		return
+	}
+	a.discardClearUndo()
+	a.clearUndo.gen++
+	a.clearUndo.batch = batch
+	a.clearUndo.count = batch.Count()
+	a.clearUndo.pendingToast = true
+	a.clearUndo.closeToast = false
+}
+
+func (a *clipApp) undoClear(gen uint64) {
+	if a.store == nil || a.clearUndo.batch == nil || a.clearUndo.gen != gen {
+		return
+	}
+	batch := a.clearUndo.batch
+	a.clearUndo.batch = nil
+	a.clearUndo.count = 0
+	a.clearUndo.pendingToast = false
+	if err := a.store.RestoreUndoBatch(batch); err != nil {
+		log.Printf("undo clear: %v", err)
+		return
+	}
+	a.reload()
+}
+
+func (a *clipApp) discardClearUndoIf(gen uint64) {
+	if a.clearUndo.gen != gen {
+		return
+	}
+	a.discardClearUndo()
+}
+
+func (a *clipApp) discardClearUndo() {
+	a.clearUndo.pendingToast = false
+	a.clearUndo.count = 0
+	if a.clearUndo.batch != nil {
+		if a.store != nil {
+			a.store.DiscardUndoBatch(a.clearUndo.batch)
+		}
+		a.clearUndo.batch = nil
 	}
 }
 

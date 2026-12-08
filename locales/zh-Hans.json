@@ -326,6 +326,7 @@
       "count": { "type": "int", "example": "5" }
     }
   },
+  "toastUndo": "撤销",
   "confirmClearAllTitle": "清空全部记录？",
   "confirmClearAllMsg": "将删除所有剪贴板记录，包括已置顶和带标签的记录，且无法恢复。",
   "confirmResetSettingsTitle": "恢复初始设置？",

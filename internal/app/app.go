@@ -66,6 +66,7 @@ type clipApp struct {
 
 	showSettings   bool
 	confirm        confirmDialogState
+	clearUndo      clearUndoState
 	scrollUI       scrollRevealState
 	expanded       settingsGroupExpanded
 	settingsSearch settingsSearchState

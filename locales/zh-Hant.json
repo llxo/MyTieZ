@@ -281,6 +281,7 @@
   "clearScopeFilesTitle": "所有檔案",
   "clearItemCount": "{count} 筆",
   "statusClearedCount": "已清空 {count} 筆紀錄",
+  "toastUndo": "復原",
   "confirmClearAllTitle": "清空全部紀錄？",
   "confirmClearAllMsg": "將刪除所有剪貼簿紀錄，包括已釘選和帶標籤的紀錄，且無法復原。",
   "confirmResetSettingsTitle": "恢復初始設定？",

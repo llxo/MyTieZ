@@ -281,6 +281,7 @@
   "clearScopeFilesTitle": "All Files",
   "clearItemCount": "{count}",
   "statusClearedCount": "Cleared {count} items",
+  "toastUndo": "Undo",
   "confirmClearAllTitle": "Clear All History?",
   "confirmClearAllMsg": "This will permanently delete all clipboard history, including pinned and tagged items.",
   "confirmResetSettingsTitle": "Reset All Settings?",

@@ -290,33 +290,36 @@ func (a *clipApp) deleteItem(id int64) {
 }
 
 func (a *clipApp) clearUnpinned() {
-	_, _ = a.clearByScope(clearScopeAll)
+	batch, ok := a.clearByScopeForUndo(clearScopeAll)
+	if ok && a.store != nil {
+		a.store.DiscardUndoBatch(batch)
+	}
 }
 
-func (a *clipApp) clearByScope(scope clearScope) (int64, bool) {
+func (a *clipApp) clearByScopeForUndo(scope clearScope) (*store.ClearUndoBatch, bool) {
 	if a.store == nil {
-		return 0, false
+		return nil, false
 	}
 	a.closeFileMenus()
 	var (
-		deleted int64
-		err     error
+		batch *store.ClearUndoBatch
+		err   error
 	)
 	switch scope {
 	case clearScopeCurrent:
-		deleted, err = a.store.ClearFiltered(a.confirm.clear.query, a.confirm.clear.kind)
+		batch, err = a.store.ClearFilteredForUndo(a.confirm.clear.query, a.confirm.clear.kind)
 	case clearScopeImages:
-		deleted, err = a.store.ClearKinds(store.KindImage)
+		batch, err = a.store.ClearKindsForUndo(store.KindImage)
 	case clearScopeText:
-		deleted, err = a.store.ClearKinds(store.TextKinds...)
+		batch, err = a.store.ClearKindsForUndo(store.TextKinds...)
 	case clearScopeFiles:
-		deleted, err = a.store.ClearKinds(store.KindFile)
+		batch, err = a.store.ClearKindsForUndo(store.KindFile)
 	default:
-		deleted, err = a.store.ClearKinds()
+		batch, err = a.store.ClearKindsForUndo()
 	}
 	if err != nil {
 		log.Printf("clear history (%d): %v", scope, err)
-		return 0, false
+		return nil, false
 	}
 	if scope == clearScopeAll || scope == clearScopeImages || scope == clearScopeCurrent {
 		if a.thumbs != nil {
@@ -332,13 +335,15 @@ func (a *clipApp) clearByScope(scope clearScope) (int64, bool) {
 	a.pruneDeletedQueueItems()
 	a.exitMultiSelect()
 	a.reload()
-	return deleted, true
+	return batch, true
 }
 
 func (a *clipApp) clearAll() {
 	if a.store == nil {
 		return
 	}
+	a.discardClearUndo()
+	a.clearUndo.closeToast = true
 	a.closeFileMenus()
 	if err := a.store.ClearAll(); err != nil {
 		log.Printf("clear all: %v", err)

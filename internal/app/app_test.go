@@ -636,6 +636,105 @@ func TestClearModalScopesAndFilter(t *testing.T) {
 	}
 }
 
+func TestClearToastUndoRestoresItems(t *testing.T) {
+	st, err := store.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	makePNG := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+		0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+		0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+		0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+		0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+		0x42, 0x60, 0x82,
+	}
+
+	pinned, err := st.UpsertText("pinned keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TogglePin(pinned.ID); err != nil {
+		t.Fatal(err)
+	}
+	tagged, err := st.UpsertText("tagged keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateTags(tagged.ID, []string{"保留"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("unpinned text 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("unpinned text 2"); err != nil {
+		t.Fatal(err)
+	}
+	img, err := st.UpsertImage(makePNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := newClipApp(st, nil)
+	a.reload()
+	tt := ui.NewTester(a.view, panelWidth, panelHeight)
+	tt.SetLocale("zh-Hans")
+
+	// Clear all text -> toast shows count + Undo button on the right.
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("所有文本"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.items) != 3 {
+		t.Fatalf("expected 3 items after clearing text, got %d", len(a.items))
+	}
+	if !tt.HasText("已清空 2 条记录") || !tt.HasText("撤销") {
+		t.Fatalf("expected cleared toast with Undo button, got %q", tt.Texts())
+	}
+
+	// Click Undo -> restores both text items and closes toast.
+	if err := tt.Click("撤销"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.items) != 5 {
+		t.Fatalf("expected all 5 items restored after Undo, got %d", len(a.items))
+	}
+	if tt.HasText("撤销") {
+		t.Fatalf("expected undo toast dismissed after clicking Undo")
+	}
+
+	// Clear image -> let 8s toast expire -> orphan image file cleaned up.
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("所有图片"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.items) != 4 {
+		t.Fatalf("expected 4 items after clearing image, got %d", len(a.items))
+	}
+	tt.Advance(9 * time.Second)
+	if tt.HasText("撤销") {
+		t.Fatalf("expected undo toast expired after 9s")
+	}
+	if _, err := os.Stat(img.ImagePath); !os.IsNotExist(err) {
+		t.Fatalf("expected orphan image removed after toast expired, err=%v", err)
+	}
+}
+
 func TestClearAllModalConfirm(t *testing.T) {
 	st, err := store.OpenStore(t.TempDir())
 	if err != nil {

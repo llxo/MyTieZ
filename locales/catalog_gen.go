@@ -2716,6 +2716,16 @@ func (msgs Messages) StatusClearedCount(count int) string {
 	return Catalog.Format(msgs.locale, "statusClearedCount", map[string]any{"count": count})
 }
 
+// ToastUndo says "撤销"
+// in the language the app shows.
+func ToastUndo() string { return In(i18n.Locale()).ToastUndo() }
+
+// ToastUndo says "撤销"
+// in the language of msgs.
+func (msgs Messages) ToastUndo() string {
+	return Catalog.Format(msgs.locale, "toastUndo", nil)
+}
+
 // ConfirmClearAllTitle says "清空全部记录？"
 // in the language the app shows.
 func ConfirmClearAllTitle() string { return In(i18n.Locale()).ConfirmClearAllTitle() }

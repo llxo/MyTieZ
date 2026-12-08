@@ -1479,3 +1479,64 @@ func TestClearKindsAndFilteredPreservesPinnedAndTagged(t *testing.T) {
 		t.Fatalf("expected 3 pinned/tagged items remaining, got %d err=%v", len(items), err)
 	}
 }
+
+func TestClearUndoRestoreAndDiscard(t *testing.T) {
+	st, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	makePNG := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+		0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+		0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+		0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+		0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+		0x42, 0x60, 0x82,
+	}
+
+	txt, err := st.UpsertText("undoable text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := st.UpsertImage(makePNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	batch, err := st.ClearKindsForUndo(KindImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.Count() != 1 {
+		t.Fatalf("expected 1 item in undo batch, got %d", batch.Count())
+	}
+	// Image file must stay on disk while undo window is active.
+	if _, err := os.Stat(img.ImagePath); err != nil {
+		t.Fatalf("expected image file preserved before discard, err=%v", err)
+	}
+	if err := st.RestoreUndoBatch(batch); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := st.GetByID(img.ID)
+	if err != nil || restored.ImagePath != img.ImagePath {
+		t.Fatalf("expected restored image item id=%d, got %+v err=%v", img.ID, restored, err)
+	}
+
+	// Clearing and discarding removes the orphan image file.
+	batch2, err := st.ClearKindsForUndo(KindImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.DiscardUndoBatch(batch2)
+	if _, err := os.Stat(img.ImagePath); !os.IsNotExist(err) {
+		t.Fatalf("expected orphan image file removed on discard, err=%v", err)
+	}
+	if _, err := st.GetByID(txt.ID); err != nil {
+		t.Fatalf("expected untouched text item preserved, err=%v", err)
+	}
+}

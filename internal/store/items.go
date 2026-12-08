@@ -665,18 +665,66 @@ func (s *Store) ClearUnpinned() error {
 	return err
 }
 
-// ClearKinds deletes all unpinned, untagged items, optionally restricted to the given kinds.
-// Pinned and tagged items are always preserved.
-func (s *Store) ClearKinds(kinds ...ClipKind) (int64, error) {
+type clearUndoRow struct {
+	id          int64
+	kind        string
+	contentHash string
+	textContent string
+	htmlContent string
+	imagePath   string
+	filesJSON   string
+	preview     string
+	sourceApp   string
+	sourcePath  string
+	byteSize    int64
+	pinned      int
+	pinOrder    int64
+	tagsJSON    string
+	useCount    int
+	createdAt   int64
+	updatedAt   int64
+	lastUsedAt  int64
+}
+
+// ClearUndoBatch holds rows removed by a clear operation and deferred orphan
+// image paths so the clear can be undone before those files are deleted.
+type ClearUndoBatch struct {
+	rows         []clearUndoRow
+	orphanImages []string
+}
+
+// Count returns the number of cleared rows captured in the batch.
+func (b *ClearUndoBatch) Count() int {
+	if b == nil {
+		return 0
+	}
+	return len(b.rows)
+}
+
+func kindsClearWhere(kinds ...ClipKind) (string, []any) {
 	if len(kinds) == 0 {
-		return s.deleteItemsWhereCount(unpinnedUntaggedWhere)
+		return unpinnedUntaggedWhere, nil
 	}
 	placeholders := strings.Repeat("?,", len(kinds)-1) + "?"
 	args := make([]any, len(kinds))
 	for i, k := range kinds {
 		args[i] = string(k)
 	}
-	return s.deleteItemsWhereCount(unpinnedUntaggedWhere+" AND kind IN ("+placeholders+")", args...)
+	return unpinnedUntaggedWhere + " AND kind IN (" + placeholders + ")", args
+}
+
+// ClearKinds deletes all unpinned, untagged items, optionally restricted to the given kinds.
+// Pinned and tagged items are always preserved.
+func (s *Store) ClearKinds(kinds ...ClipKind) (int64, error) {
+	where, args := kindsClearWhere(kinds...)
+	return s.deleteItemsWhereCount(where, args...)
+}
+
+// ClearKindsForUndo deletes unpinned, untagged items (optionally restricted to kinds)
+// and returns a ClearUndoBatch that can restore them or discard deferred image cleanup.
+func (s *Store) ClearKindsForUndo(kinds ...ClipKind) (*ClearUndoBatch, error) {
+	where, args := kindsClearWhere(kinds...)
+	return s.deleteItemsForUndo(where, args...)
 }
 
 // CountClearableByKind returns the count of unpinned, untagged items grouped by kind.
@@ -737,6 +785,22 @@ func (s *Store) ClearFiltered(query string, kind ClipKind) (int64, error) {
 	return s.deleteItemsByIDs(ids)
 }
 
+// ClearFilteredForUndo deletes all unpinned, untagged items matching query and kind
+// and returns a ClearUndoBatch for temporary undo restoration.
+func (s *Store) ClearFilteredForUndo(query string, kind ClipKind) (*ClearUndoBatch, error) {
+	if strings.TrimSpace(query) == "" {
+		if kind == "" {
+			return s.ClearKindsForUndo()
+		}
+		return s.ClearKindsForUndo(kind)
+	}
+	ids, err := s.findClearableFilteredIDs(query, kind)
+	if err != nil {
+		return nil, err
+	}
+	return s.deleteItemsByIDsForUndo(ids)
+}
+
 func (s *Store) findClearableFilteredIDs(query string, kind ClipKind) ([]int64, error) {
 	tagFilters, _ := splitQueryTags(query)
 	if len(tagFilters) > 0 {
@@ -775,46 +839,176 @@ func (s *Store) findClearableFilteredIDs(query string, kind ClipKind) ([]int64, 
 	return ids, rows.Err()
 }
 
+func idChunkWhereAndArgs(chunk []int64) (string, []any) {
+	placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+	args := make([]any, len(chunk))
+	for i, id := range chunk {
+		args[i] = id
+	}
+	return unpinnedUntaggedWhere + " AND id IN (" + placeholders + ")", args
+}
+
+func selectUndoRowsExec(exec sqlExecer, where string, args ...any) ([]clearUndoRow, error) {
+	rows, err := exec.Query(`
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, pin_order, tags_json, use_count, created_at, updated_at, last_used_at
+FROM clip_items WHERE `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []clearUndoRow
+	for rows.Next() {
+		var r clearUndoRow
+		if err := rows.Scan(
+			&r.id, &r.kind, &r.contentHash, &r.textContent, &r.htmlContent,
+			&r.imagePath, &r.filesJSON, &r.preview, &r.sourceApp, &r.sourcePath,
+			&r.byteSize, &r.pinned, &r.pinOrder, &r.tagsJSON, &r.useCount,
+			&r.createdAt, &r.updatedAt, &r.lastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) deleteItemsForUndo(where string, args ...any) (*ClearUndoBatch, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	undoRows, err := selectUndoRowsExec(tx, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	if len(undoRows) == 0 {
+		return &ClearUndoBatch{}, nil
+	}
+	paths, deleted, err := deleteItemsWhereExec(tx, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if deleted > 0 {
+		s.bumpRevision(false)
+	}
+	return &ClearUndoBatch{rows: undoRows, orphanImages: paths}, nil
+}
+
 func (s *Store) deleteItemsByIDs(ids []int64) (int64, error) {
+	batch, err := s.deleteItemsByIDsForUndo(ids)
+	if err != nil {
+		return 0, err
+	}
+	n := int64(batch.Count())
+	s.DiscardUndoBatch(batch)
+	return n, nil
+}
+
+func (s *Store) deleteItemsByIDsForUndo(ids []int64) (*ClearUndoBatch, error) {
 	if len(ids) == 0 {
-		return 0, nil
+		return &ClearUndoBatch{}, nil
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var undoRows []clearUndoRow
 	var allPaths []string
 	var totalDeleted int64
 	const chunkSize = 500
 	for start := 0; start < len(ids); start += chunkSize {
-		end := min(start+chunkSize, len(ids))
-		chunk := ids[start:end]
-		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			args[i] = id
+		chunk := ids[start:min(start+chunkSize, len(ids))]
+		where, args := idChunkWhereAndArgs(chunk)
+		chunkRows, err := selectUndoRowsExec(tx, where, args...)
+		if err != nil {
+			return nil, err
 		}
-		where := unpinnedUntaggedWhere + " AND id IN (" + placeholders + ")"
+		undoRows = append(undoRows, chunkRows...)
 		paths, deleted, err := deleteItemsWhereExec(tx, where, args...)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		allPaths = append(allPaths, paths...)
 		totalDeleted += deleted
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return nil, err
 	}
-	s.removeOrphanImages(allPaths)
 	if totalDeleted > 0 {
-		s.bumpRevision(true)
+		s.bumpRevision(false)
 	}
-	return totalDeleted, nil
+	return &ClearUndoBatch{rows: undoRows, orphanImages: allPaths}, nil
+}
+
+// RestoreUndoBatch re-inserts all rows captured in batch into the store.
+func (s *Store) RestoreUndoBatch(batch *ClearUndoBatch) error {
+	if batch == nil || len(batch.rows) == 0 {
+		return nil
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.Prepare(`
+INSERT OR IGNORE INTO clip_items (
+	id, kind, content_hash, text_content, html_content, image_path, files_json, preview,
+	source_app, source_path, byte_size, pinned, pin_order, tags_json, use_count,
+	created_at, updated_at, last_used_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, r := range batch.rows {
+		if _, err := stmt.Exec(
+			r.id, r.kind, r.contentHash, r.textContent, r.htmlContent,
+			r.imagePath, r.filesJSON, r.preview, r.sourceApp, r.sourcePath,
+			r.byteSize, r.pinned, r.pinOrder, r.tagsJSON, r.useCount,
+			r.createdAt, r.updatedAt, r.lastUsedAt,
+		); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	batch.rows = nil
+	batch.orphanImages = nil
+	s.bumpRevision(false)
+	return nil
+}
+
+// DiscardUndoBatch removes deferred orphan image files that are no longer referenced.
+func (s *Store) DiscardUndoBatch(batch *ClearUndoBatch) {
+	if batch == nil {
+		return
+	}
+	if len(batch.orphanImages) > 0 {
+		s.removeOrphanImages(batch.orphanImages)
+	}
+	batch.rows = nil
+	batch.orphanImages = nil
 }
 
 func (s *Store) ClearAll() error {

@@ -423,12 +423,37 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 	})
 }
 
+const clearUndoToastID = "clear-undo"
+
 func (a *clipApp) flushPendingToast(c *ui.Context) {
 	if a.pendingToast != "" {
 		c.Toast(a.pendingToast)
 		a.pendingToast = ""
 	}
+	if a.clearUndo.closeToast {
+		a.clearUndo.closeToast = false
+		c.CloseToast(clearUndoToastID)
+	}
+	msgs := locales.In(c.Locale())
+	if a.clearUndo.pendingToast {
+		a.clearUndo.pendingToast = false
+		gen := a.clearUndo.gen
+		c.AddToast(ui.Toast{
+			ID:      clearUndoToastID,
+			Title:   msgs.StatusClearedCount(a.clearUndo.count),
+			Timeout: 8 * time.Second,
+			Action:  msgs.ToastUndo(),
+			OnAction: func() {
+				a.undoClear(gen)
+			},
+			OnClose: func() {
+				a.discardClearUndoIf(gen)
+			},
+		})
+	}
 	t := c.Theme()
+	m := a.themeMetrics()
+	mo := a.themeMotion()
 	sa := shadowAlpha(t, 0.12, 0.32)
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		viewport.Top(52).Justify(ui.Start).AlignItems(ui.Center).Gap(6).ZIndex(1000)
@@ -436,15 +461,35 @@ func (a *clipApp) flushPendingToast(c *ui.Context) {
 		for _, ts := range toasts {
 			p := ui.ToastBase(c, ts)
 			op := p.Root.Animate("toast-opacity", 1, 150*time.Millisecond)
-			p.Root.Row().Justify(ui.Center).AlignItems(ui.Center).Gap(8).
+			row := p.Root.Row().Justify(ui.Center).AlignItems(ui.Center).Gap(10).
 				MinWidth(140).MaxWidth(maxW).
-				Padding(11, 20).Radius(a.themeMetrics().RadiusCard).
+				Radius(m.RadiusCard).
 				Background(a.floatingSurface(c, t)).Border(1, t.Border).
 				Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, sa)).
-				Opacity(op).
-				Children(func() {
-					ui.Text(c, ts.Title).FontSize(13.5).FontWeight(500).TextColor(t.Text).Wrap()
-				})
+				Opacity(op)
+			if ts.Action != "" {
+				row.Padding(7, 10, 7, 16)
+			} else {
+				row.Padding(11, 20)
+			}
+			row.Children(func() {
+				ui.Text(c, ts.Title).FontSize(13.5).FontWeight(500).TextColor(t.Text).Wrap().Shrink(1)
+				if ts.Action != "" {
+					act := p.ActionButton().
+						Height(26).Padding(0, 10).Radius(m.RadiusMicro).
+						Label(ts.Action)
+					actBg := t.Accent.Alpha(0.12)
+					if act.Pressed() {
+						actBg = t.Accent.Alpha(0.24)
+					} else if act.Hovered() {
+						actBg = t.Accent.Alpha(0.18)
+					}
+					act.Background(actBg).Transition(mo.Color).
+						Children(func() {
+							ui.Text(c, ts.Action).FontSize(12.5).FontWeight(600).TextColor(t.Accent).SingleLine()
+						})
+				}
+			})
 		}
 	})
 }
