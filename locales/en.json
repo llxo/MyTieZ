@@ -272,7 +272,6 @@
   "settingsUpdateDisabled": "Updates unavailable in dev build",
   "dialogCancel": "Cancel",
   "confirmClearUnpinnedTitle": "Clear History?",
-  "confirmClearUnpinnedMsg": "This will delete all unpinned, untagged items. Pinned and tagged items will be kept.",
   "clearModalKeepHint": "Pinned and tagged items are always kept",
   "clearScopeCurrentTitle": "Current Filter",
   "clearScopeAllTitle": "All History",

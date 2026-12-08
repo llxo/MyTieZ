@@ -204,6 +204,10 @@ func (a *clipApp) releaseHiddenHeap() {
 	if a.quitting || (a.panel != nil && a.panel.IsVisible()) {
 		return
 	}
+	if a.clearUndo.batch != nil || a.clearUndo.pendingToast {
+		a.discardClearUndo()
+		a.clearUndo.closeToast = true
+	}
 	if a.memTrim.trimming.CompareAndSwap(false, true) {
 		st := a.store
 		panel := a.panel
@@ -294,6 +298,10 @@ func (a *clipApp) unloadHiddenIdleState() {
 	a.stopIdleUnloadTimer()
 	if a.quitting || (a.panel != nil && a.panel.IsVisible()) {
 		return
+	}
+	if a.clearUndo.batch != nil || a.clearUndo.pendingToast {
+		a.discardClearUndo()
+		a.clearUndo.closeToast = true
 	}
 	if a.thumbs != nil {
 		a.thumbs.clear()

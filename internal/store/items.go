@@ -49,7 +49,7 @@ func (s *Store) SaveText(text string, opts SaveOptions) (ClipItem, error) {
 		HTML:     opts.HTML,
 		Preview:  makeTextPreview(text),
 		ByteSize: int64(len(text) + len(opts.HTML)),
-	}, opts)
+	}, opts, nil)
 }
 
 func (s *Store) SaveImage(pngData []byte, opts SaveOptions) (ClipItem, error) {
@@ -58,11 +58,6 @@ func (s *Store) SaveImage(pngData []byte, opts SaveOptions) (ClipItem, error) {
 	}
 	h := hashBytes(pngData)
 	imgPath := filepath.Join(s.imageDir, h+".png")
-	if _, err := os.Stat(imgPath); os.IsNotExist(err) {
-		if err := os.WriteFile(imgPath, pngData, 0o644); err != nil {
-			return ClipItem{}, err
-		}
-	}
 	preview := formatBytes(int64(len(pngData)))
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(pngData)); err == nil {
 		preview = fmt.Sprintf("%d × %d · %s", cfg.Width, cfg.Height, formatBytes(int64(len(pngData))))
@@ -73,7 +68,7 @@ func (s *Store) SaveImage(pngData []byte, opts SaveOptions) (ClipItem, error) {
 		ImagePath: imgPath,
 		Preview:   preview,
 		ByteSize:  int64(len(pngData)),
-	}, opts)
+	}, opts, pngData)
 }
 
 func (s *Store) SaveFiles(paths []string, opts SaveOptions) (ClipItem, error) {
@@ -95,10 +90,10 @@ func (s *Store) SaveFiles(paths []string, opts SaveOptions) (ClipItem, error) {
 		Files:    clean,
 		Preview:  strings.Join(names, ", "),
 		ByteSize: int64(len(clean)),
-	}, opts)
+	}, opts, nil)
 }
 
-func (s *Store) save(item ClipItem, opts SaveOptions) (ClipItem, error) {
+func (s *Store) save(item ClipItem, opts SaveOptions, imageData []byte) (ClipItem, error) {
 	now := time.Now().UnixMilli()
 	filesJSON := "[]"
 	if len(item.Files) > 0 {
@@ -116,6 +111,14 @@ func (s *Store) save(item ClipItem, opts SaveOptions) (ClipItem, error) {
 
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+
+	if len(imageData) > 0 && item.ImagePath != "" {
+		if _, err := os.Stat(item.ImagePath); os.IsNotExist(err) {
+			if err := os.WriteFile(item.ImagePath, imageData, 0o644); err != nil {
+				return ClipItem{}, err
+			}
+		}
+	}
 
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -873,6 +876,25 @@ FROM clip_items WHERE `+where, args...)
 	return out, rows.Err()
 }
 
+func collectUndoImagePaths(rows []clearUndoRow) []string {
+	var paths []string
+	var seen map[string]struct{}
+	for _, r := range rows {
+		if r.imagePath == "" {
+			continue
+		}
+		if seen == nil {
+			seen = make(map[string]struct{})
+		}
+		if _, dup := seen[r.imagePath]; dup {
+			continue
+		}
+		seen[r.imagePath] = struct{}{}
+		paths = append(paths, r.imagePath)
+	}
+	return paths
+}
+
 func (s *Store) deleteItemsForUndo(where string, args ...any) (*ClearUndoBatch, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -890,17 +912,18 @@ func (s *Store) deleteItemsForUndo(where string, args ...any) (*ClearUndoBatch, 
 	if len(undoRows) == 0 {
 		return &ClearUndoBatch{}, nil
 	}
-	paths, deleted, err := deleteItemsWhereExec(tx, where, args...)
+	res, err := tx.Exec(`DELETE FROM clip_items WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
+	deleted, _ := res.RowsAffected()
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	if deleted > 0 {
 		s.bumpRevision(false)
 	}
-	return &ClearUndoBatch{rows: undoRows, orphanImages: paths}, nil
+	return &ClearUndoBatch{rows: undoRows, orphanImages: collectUndoImagePaths(undoRows)}, nil
 }
 
 func (s *Store) deleteItemsByIDs(ids []int64) (int64, error) {
@@ -927,7 +950,6 @@ func (s *Store) deleteItemsByIDsForUndo(ids []int64) (*ClearUndoBatch, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	var undoRows []clearUndoRow
-	var allPaths []string
 	var totalDeleted int64
 	const chunkSize = 500
 	for start := 0; start < len(ids); start += chunkSize {
@@ -937,12 +959,15 @@ func (s *Store) deleteItemsByIDsForUndo(ids []int64) (*ClearUndoBatch, error) {
 		if err != nil {
 			return nil, err
 		}
+		if len(chunkRows) == 0 {
+			continue
+		}
 		undoRows = append(undoRows, chunkRows...)
-		paths, deleted, err := deleteItemsWhereExec(tx, where, args...)
+		res, err := tx.Exec(`DELETE FROM clip_items WHERE `+where, args...)
 		if err != nil {
 			return nil, err
 		}
-		allPaths = append(allPaths, paths...)
+		deleted, _ := res.RowsAffected()
 		totalDeleted += deleted
 	}
 	if err := tx.Commit(); err != nil {
@@ -951,7 +976,7 @@ func (s *Store) deleteItemsByIDsForUndo(ids []int64) (*ClearUndoBatch, error) {
 	if totalDeleted > 0 {
 		s.bumpRevision(false)
 	}
-	return &ClearUndoBatch{rows: undoRows, orphanImages: allPaths}, nil
+	return &ClearUndoBatch{rows: undoRows, orphanImages: collectUndoImagePaths(undoRows)}, nil
 }
 
 // RestoreUndoBatch re-inserts all rows captured in batch into the store.
@@ -1004,6 +1029,8 @@ func (s *Store) DiscardUndoBatch(batch *ClearUndoBatch) {
 	if batch == nil {
 		return
 	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	if len(batch.orphanImages) > 0 {
 		s.removeOrphanImages(batch.orphanImages)
 	}

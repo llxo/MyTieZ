@@ -272,7 +272,6 @@
   "settingsUpdateDisabled": "開發模式下暫不支援自動更新",
   "dialogCancel": "取消",
   "confirmClearUnpinnedTitle": "清空紀錄？",
-  "confirmClearUnpinnedMsg": "將刪除所有未釘選且無標籤的剪貼簿紀錄，已釘選和帶標籤的紀錄會保留。",
   "clearModalKeepHint": "已釘選和帶標籤的紀錄將始終保留",
   "clearScopeCurrentTitle": "目前篩選",
   "clearScopeAllTitle": "全部紀錄",

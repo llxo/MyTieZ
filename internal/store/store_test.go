@@ -1539,4 +1539,38 @@ func TestClearUndoRestoreAndDiscard(t *testing.T) {
 	if _, err := st.GetByID(txt.ID); err != nil {
 		t.Fatalf("expected untouched text item preserved, err=%v", err)
 	}
+
+	// Concurrent re-save of the same image while discarding an undo batch must not leave a dangling file reference.
+	for i := 0; i < 20; i++ {
+		saved, err := st.UpsertImage(makePNG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := st.ClearKindsForUndo(KindImage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		wg.Add(2)
+		var resaved ClipItem
+		var saveErr error
+		go func() {
+			defer wg.Done()
+			st.DiscardUndoBatch(b)
+		}()
+		go func() {
+			defer wg.Done()
+			resaved, saveErr = st.UpsertImage(makePNG)
+		}()
+		wg.Wait()
+		if saveErr != nil {
+			t.Fatalf("iter %d: UpsertImage failed: %v", i, saveErr)
+		}
+		if resaved.ImagePath != saved.ImagePath {
+			t.Fatalf("iter %d: unexpected image path %q != %q", i, resaved.ImagePath, saved.ImagePath)
+		}
+		if _, err := os.Stat(resaved.ImagePath); err != nil {
+			t.Fatalf("iter %d: expected re-saved image file present on disk, err=%v", i, err)
+		}
+	}
 }

@@ -738,6 +738,33 @@ func TestClearToastUndoRestoresItems(t *testing.T) {
 		t.Fatalf("expected orphan image removed after toast expired, err=%v", err)
 	}
 
+	// Clearing an image and then triggering hidden-panel cleanup discards the undo batch and removes the orphan file.
+	img2, err := st.UpsertImage(makePNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reload()
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("所有图片"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	a.releaseHiddenHeap()
+	if a.clearUndo.batch != nil {
+		t.Fatalf("expected releaseHiddenHeap to discard pending clearUndo batch")
+	}
+	if _, err := os.Stat(img2.ImagePath); !os.IsNotExist(err) {
+		t.Fatalf("expected orphan image removed on releaseHiddenHeap, err=%v", err)
+	}
+	tt.Frame()
+	if tt.HasText("撤销") {
+		t.Fatalf("expected undo toast closed after releaseHiddenHeap")
+	}
+
 	// Quick confirmation toast expires after 1.5s.
 	a.setQuickStatus("已复制到剪贴板")
 	tt.Frame()

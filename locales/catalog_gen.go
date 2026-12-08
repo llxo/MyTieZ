@@ -2626,16 +2626,6 @@ func (msgs Messages) ConfirmClearUnpinnedTitle() string {
 	return Catalog.Format(msgs.locale, "confirmClearUnpinnedTitle", nil)
 }
 
-// ConfirmClearUnpinnedMsg says "将删除所有未置顶且无标签的剪贴板记录，已置顶和带标签的记录会保留。"
-// in the language the app shows.
-func ConfirmClearUnpinnedMsg() string { return In(i18n.Locale()).ConfirmClearUnpinnedMsg() }
-
-// ConfirmClearUnpinnedMsg says "将删除所有未置顶且无标签的剪贴板记录，已置顶和带标签的记录会保留。"
-// in the language of msgs.
-func (msgs Messages) ConfirmClearUnpinnedMsg() string {
-	return Catalog.Format(msgs.locale, "confirmClearUnpinnedMsg", nil)
-}
-
 // ClearModalKeepHint says "已置顶和带标签的记录将始终保留"
 // in the language the app shows.
 func ClearModalKeepHint() string { return In(i18n.Locale()).ClearModalKeepHint() }

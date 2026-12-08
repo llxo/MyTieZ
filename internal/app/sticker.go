@@ -559,7 +559,7 @@ func (st *stickerWindow) saveImage() {
 		defer func() { st.saving = false }()
 		dstPath, err := saveImageDialogFn(opts)
 		if err != nil {
-			st.pendingToast = locales.StatusSaveImageErr(err.Error())
+			st.setErrorToast(locales.StatusSaveImageErr(err.Error()))
 			return
 		}
 		if strings.TrimSpace(dstPath) == "" {
@@ -567,7 +567,7 @@ func (st *stickerWindow) saveImage() {
 		}
 		data, err := encodeStickerPNG(pngBytes, angle, flipH)
 		if err != nil {
-			st.pendingToast = locales.StatusSaveImageErr(err.Error())
+			st.setErrorToast(locales.StatusSaveImageErr(err.Error()))
 			return
 		}
 		if err := os.WriteFile(dstPath, data, 0o644); err != nil {
@@ -584,7 +584,7 @@ func (st *stickerWindow) saveImage() {
 			win.Update(func() {
 				st.saving = false
 				if !st.closed {
-					st.pendingToast = locales.StatusSaveImageErr(err.Error())
+					st.setErrorToast(locales.StatusSaveImageErr(err.Error()))
 				}
 			})
 			return

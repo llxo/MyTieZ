@@ -128,6 +128,8 @@ func (a *clipApp) openClearModal() {
 					counts.current = byKind[kind]
 				} else if cur, err := a.store.CountClearableFiltered(trimmedQuery, kind); err == nil {
 					counts.current = cur
+				} else {
+					log.Printf("count filtered clearable items: %v", err)
 				}
 			} else {
 				counts.current = counts.all
@@ -176,6 +178,7 @@ func (a *clipApp) undoClear(gen uint64) {
 	a.clearUndo.pendingToast = false
 	if err := a.store.RestoreUndoBatch(batch); err != nil {
 		log.Printf("undo clear: %v", err)
+		a.discardUndoBatch(batch)
 		return
 	}
 	a.reload()
@@ -191,12 +194,21 @@ func (a *clipApp) discardClearUndoIf(gen uint64) {
 func (a *clipApp) discardClearUndo() {
 	a.clearUndo.pendingToast = false
 	a.clearUndo.count = 0
-	if a.clearUndo.batch != nil {
-		if a.store != nil {
-			a.store.DiscardUndoBatch(a.clearUndo.batch)
-		}
-		a.clearUndo.batch = nil
+	batch := a.clearUndo.batch
+	a.clearUndo.batch = nil
+	a.discardUndoBatch(batch)
+}
+
+func (a *clipApp) discardUndoBatch(batch *store.ClearUndoBatch) {
+	if batch == nil || a.store == nil {
+		return
 	}
+	st := a.store
+	if a.panel == nil || a.quitting {
+		st.DiscardUndoBatch(batch)
+		return
+	}
+	go st.DiscardUndoBatch(batch)
 }
 
 func (a *clipApp) clearModalOptions(msgs locales.Messages) []clearDialogOption {
