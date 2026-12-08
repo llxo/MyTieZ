@@ -38,7 +38,7 @@ type clipApp struct {
 	hotkeys        globalHotkeysState
 	items          []store.ClipItem
 	search         searchState
-	filterIdx      int // 0: 全部, 1: 文本, 2: 图片, 3: 文件, 4: 链接, 5: 代码, 6: 富文本
+	filterIdx      int // 0: all, 1: text, 2: image, 3: file, 4: link, 5: code, 6: rich text
 	selected       int
 	listUI         historyListUIState
 	settingsScroll ui.ScrollState

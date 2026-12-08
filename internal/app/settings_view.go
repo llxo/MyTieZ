@@ -212,7 +212,7 @@ func (a *clipApp) settingsView(c *ui.Context) {
 
 	a.syncHotkeyRecordingFocus(c)
 
-	// 空搜索栏失焦（高亮边框消失）时在同一帧同步收起，且顶栏按钮同步取消高亮
+	// Collapse the empty search bar and unhighlight its header button on the same frame focus leaves.
 	if a.settingsSearch.open && a.settingsSearch.wasFocused && !a.settingsSearch.focusPending &&
 		strings.TrimSpace(a.settingsSearch.query) == "" &&
 		!a.settingsSearch.boxHandle.FocusWithin(c) &&
@@ -221,7 +221,7 @@ func (a *clipApp) settingsView(c *ui.Context) {
 	}
 
 	ui.Column(c.Key("settings-page")).Fill().Transition(mo.SettingsEnter).Children(func() {
-		// 设置页顶部导航栏（与主页同高的单行紧凑顶栏，右侧集成搜索按钮）
+		// Settings top bar (single compact row matching main view height, with search button on the right).
 		ui.Column(c).FillWidth().Padding(10, 16, 8, 16).Children(func() {
 			ui.Row(c).Height(m.HeaderBtnSize).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
 				a.renderHeaderIconBtn(c, iconBack, msgs.HeaderBack(), false, false, a.closeSettings)
@@ -290,7 +290,7 @@ func (a *clipApp) renderSettingsSingleBody(c *ui.Context, msgs locales.Messages,
 	attachSettingsTopScrollShadow(scroll, fade, t)
 	topPad := float32(12)
 	if searching && a.settingsSearch.open {
-		// 仅在展示搜索结果时为顶部悬浮栏预留空间；刚打开搜索栏时不挤压下方卡片
+		// Reserve top padding only when search results are shown so opening the bar does not push cards down.
 		topPad = 12 + m.SearchBoxHeight + 10
 	}
 	scroll.Children(func() {
@@ -344,7 +344,7 @@ func (a *clipApp) renderSettingsSingleBody(c *ui.Context, msgs locales.Messages,
 				a.renderSettingsSearchEmpty(c, msgs)
 			}
 
-			// 底部恢复初始设置与版本信息
+			// Footer with reset action and version info.
 			if footerMatched {
 				a.renderSettingsFooter(c, msgs)
 			}
