@@ -434,7 +434,7 @@ func (a *clipApp) renderSettingsWideContent(c *ui.Context, msgs locales.Messages
 	attachSettingsTopScrollShadow(scroll, fade, t)
 
 	scroll.Children(func() {
-		ui.Column(c).FillWidth().Padding(18, 24, 32, 24).Children(func() {
+		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(18, 24, 32, 24).Children(func() {
 			ui.Column(c.Key("settings-wide-page-"+a.settingsWide.activeKey)).FillWidth().MaxWidth(680).Gap(12).Children(func() {
 				if a.settingsWide.activeKey == settingsAboutKey {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
