@@ -803,7 +803,7 @@ func (a *clipApp) clearSearch(c *ui.Context) {
 	a.stopSearchTimer()
 	a.query = ""
 	a.selected = -1
-	a.resetScrollToTop()
+	a.resetScrollPosition()
 	a.reload()
 	a.scrollListToTop()
 	if c != nil {
