@@ -293,13 +293,14 @@ func orderByClause(sortMode SortMode) string {
 	}
 }
 
-func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, sortMode SortMode) ([]ClipItem, error) {
-	if limit <= 0 {
-		limit = 200
-	}
-	var conds []string
-	var args []any
+// TextKinds lists all text-based clipboard item kinds.
+var TextKinds = []ClipKind{KindText, KindRichText, KindURL, KindCode}
 
+const unpinnedUntaggedWhere = "pinned = 0 AND (tags_json IS NULL OR tags_json = '' OR tags_json = '[]')"
+
+func buildSearchWhere(baseConds []string, baseArgs []any, query string, kind ClipKind) (where string, args []any, kw string, pinyinSearch bool) {
+	conds := append([]string(nil), baseConds...)
+	args = append([]any(nil), baseArgs...)
 	if kind != "" {
 		conds = append(conds, "kind = ?")
 		args = append(args, string(kind))
@@ -309,18 +310,34 @@ func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, 
 		conds = append(conds, "EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value = ?)")
 		args = append(args, tag)
 	}
-	pinyinSearch := isASCIIAlphaNum(kw)
+	pinyinSearch = isASCIIAlphaNum(kw)
 	if kw != "" && !pinyinSearch {
 		like := "%" + escapeLike(kw) + "%"
 		conds = append(conds, "((text_content LIKE ? ESCAPE '\\' OR preview LIKE ? ESCAPE '\\' OR files_json LIKE ? ESCAPE '\\' OR source_app LIKE ? ESCAPE '\\' OR tags_json LIKE ? ESCAPE '\\') OR text_content LIKE ? OR preview LIKE ?)")
 		encPrefixLike := EncryptPrefix + "%"
 		args = append(args, like, like, like, like, like, encPrefixLike, encPrefixLike)
 	}
-
-	where := ""
 	if len(conds) > 0 {
 		where = "WHERE " + strings.Join(conds, " AND ")
 	}
+	return where, args, kw, pinyinSearch
+}
+
+func itemMatchesSearch(it ClipItem, kw string, pinyinSearch bool) bool {
+	if kw == "" {
+		return true
+	}
+	if pinyinSearch {
+		return itemMatchesKeyword(it, kw)
+	}
+	return itemMatchesPlainKeyword(it, kw)
+}
+
+func (s *Store) listItems(query string, kind ClipKind, limit int, summary bool, sortMode SortMode) ([]ClipItem, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	where, args, kw, pinyinSearch := buildSearchWhere(nil, nil, query, kind)
 	limitClause := ""
 	if !pinyinSearch && kw == "" {
 		limitClause = "\nLIMIT ?"
@@ -360,9 +377,7 @@ FROM clip_items
 		if it.Preview, err = decryptString(it.Preview); err != nil {
 			continue
 		}
-		if pinyinSearch && !itemMatchesKeyword(it, kw) {
-			continue
-		} else if !pinyinSearch && kw != "" && !itemMatchesPlainKeyword(it, kw) {
+		if !itemMatchesSearch(it, kw, pinyinSearch) {
 			continue
 		}
 		if it.HTML, err = decryptString(it.HTML); err != nil {
@@ -646,7 +661,160 @@ func (s *Store) Delete(id int64) error {
 }
 
 func (s *Store) ClearUnpinned() error {
-	return s.deleteItemsWhere("pinned = 0 AND (tags_json IS NULL OR tags_json = '' OR tags_json = '[]')")
+	_, err := s.ClearKinds()
+	return err
+}
+
+// ClearKinds deletes all unpinned, untagged items, optionally restricted to the given kinds.
+// Pinned and tagged items are always preserved.
+func (s *Store) ClearKinds(kinds ...ClipKind) (int64, error) {
+	if len(kinds) == 0 {
+		return s.deleteItemsWhereCount(unpinnedUntaggedWhere)
+	}
+	placeholders := strings.Repeat("?,", len(kinds)-1) + "?"
+	args := make([]any, len(kinds))
+	for i, k := range kinds {
+		args[i] = string(k)
+	}
+	return s.deleteItemsWhereCount(unpinnedUntaggedWhere+" AND kind IN ("+placeholders+")", args...)
+}
+
+// CountClearableByKind returns the count of unpinned, untagged items grouped by kind.
+func (s *Store) CountClearableByKind() (map[ClipKind]int, error) {
+	rows, err := s.db.Query(`SELECT kind, COUNT(*) FROM clip_items WHERE ` + unpinnedUntaggedWhere + ` GROUP BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := make(map[ClipKind]int)
+	for rows.Next() {
+		var kindStr string
+		var cnt int
+		if err := rows.Scan(&kindStr, &cnt); err != nil {
+			return nil, err
+		}
+		counts[ClipKind(kindStr)] = cnt
+	}
+	return counts, rows.Err()
+}
+
+// CountClearableFiltered returns the number of unpinned, untagged items matching query and kind.
+func (s *Store) CountClearableFiltered(query string, kind ClipKind) (int, error) {
+	if strings.TrimSpace(query) == "" {
+		counts, err := s.CountClearableByKind()
+		if err != nil {
+			return 0, err
+		}
+		if kind != "" {
+			return counts[kind], nil
+		}
+		total := 0
+		for _, n := range counts {
+			total += n
+		}
+		return total, nil
+	}
+	ids, err := s.findClearableFilteredIDs(query, kind)
+	if err != nil {
+		return 0, err
+	}
+	return len(ids), nil
+}
+
+// ClearFiltered deletes all unpinned, untagged items matching query and kind.
+// Pinned and tagged items are always preserved.
+func (s *Store) ClearFiltered(query string, kind ClipKind) (int64, error) {
+	if strings.TrimSpace(query) == "" {
+		if kind == "" {
+			return s.ClearKinds()
+		}
+		return s.ClearKinds(kind)
+	}
+	ids, err := s.findClearableFilteredIDs(query, kind)
+	if err != nil {
+		return 0, err
+	}
+	return s.deleteItemsByIDs(ids)
+}
+
+func (s *Store) findClearableFilteredIDs(query string, kind ClipKind) ([]int64, error) {
+	tagFilters, _ := splitQueryTags(query)
+	if len(tagFilters) > 0 {
+		// Tagged items are never cleared, so any #tag filter has 0 clearable matches.
+		return nil, nil
+	}
+	where, args, kw, pinyinSearch := buildSearchWhere([]string{unpinnedUntaggedWhere}, nil, query, kind)
+	textCol := "''"
+	if kw != "" {
+		textCol = "CASE WHEN text_content LIKE 'dpapi:%' THEN text_content ELSE substr(text_content, 1, 8192) END"
+	}
+	cols := "id, kind, content_hash, " + textCol + ", '', image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at"
+	rows, err := s.db.Query(`SELECT `+cols+` FROM clip_items `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		it, err := scanRawItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		if it.Text, err = decryptString(it.Text); err != nil {
+			continue
+		}
+		if it.Preview, err = decryptString(it.Preview); err != nil {
+			continue
+		}
+		if !itemMatchesSearch(it, kw, pinyinSearch) {
+			continue
+		}
+		ids = append(ids, it.ID)
+	}
+	return ids, rows.Err()
+}
+
+func (s *Store) deleteItemsByIDs(ids []int64) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var allPaths []string
+	var totalDeleted int64
+	const chunkSize = 500
+	for start := 0; start < len(ids); start += chunkSize {
+		end := min(start+chunkSize, len(ids))
+		chunk := ids[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		where := unpinnedUntaggedWhere + " AND id IN (" + placeholders + ")"
+		paths, deleted, err := deleteItemsWhereExec(tx, where, args...)
+		if err != nil {
+			return 0, err
+		}
+		allPaths = append(allPaths, paths...)
+		totalDeleted += deleted
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.removeOrphanImages(allPaths)
+	if totalDeleted > 0 {
+		s.bumpRevision(true)
+	}
+	return totalDeleted, nil
 }
 
 func (s *Store) ClearAll() error {
@@ -676,18 +844,23 @@ func enforceLimitExec(exec sqlExecer, maxHistory int) ([]string, int64, error) {
 }
 
 func (s *Store) deleteItemsWhere(where string, args ...any) error {
+	_, err := s.deleteItemsWhereCount(where, args...)
+	return err
+}
+
+func (s *Store) deleteItemsWhereCount(where string, args ...any) (int64, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
 	paths, deleted, err := deleteItemsWhereExec(s.db, where, args...)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	s.removeOrphanImages(paths)
 	if deleted > 0 {
 		s.bumpRevision(true)
 	}
-	return nil
+	return deleted, nil
 }
 
 func deleteItemsWhereExec(exec sqlExecer, where string, args ...any) ([]string, int64, error) {

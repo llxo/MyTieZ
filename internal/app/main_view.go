@@ -95,6 +95,7 @@ type confirmDialogState struct {
 	clearUnpinned bool
 	clearAll      bool
 	resetSettings bool
+	clear         clearDialogState
 }
 
 func (s *confirmDialogState) anyOpen() bool {
@@ -159,13 +160,7 @@ func (a *clipApp) view(c *ui.Context) {
 	})
 
 	msgs := locales.In(c.Locale())
-	switch ui.AlertDialogWith(c, &a.confirm.clearUnpinned, msgs.ConfirmClearUnpinnedTitle(), msgs.ConfirmClearUnpinnedMsg(),
-		ui.AlertButton{Label: msgs.DialogCancel()},
-		ui.AlertButton{Label: msgs.SettingsClearBtn(), Destructive: true},
-	) {
-	case 1:
-		a.clearUnpinned()
-	}
+	a.renderClearHistoryDialog(c)
 	switch ui.AlertDialogWith(c, &a.confirm.clearAll, msgs.ConfirmClearAllTitle(), msgs.ConfirmClearAllMsg(),
 		ui.AlertButton{Label: msgs.DialogCancel()},
 		ui.AlertButton{Label: msgs.SettingsClearAllConfirm(), Destructive: true},
@@ -242,10 +237,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 					a.toggleMultiSelectMode()
 				})
 				a.renderHeaderIconBtn(c, iconTrash, msgs.HeaderClearUnpinned(), false, false, func() {
-					a.closeFileMenus()
-					a.closeTextEditor()
-					a.confirm.clearUnpinned = true
-					a.stopKeyRouting()
+					a.openClearModal()
 				})
 				a.renderHeaderIconBtn(c, iconSettings, msgs.HeaderSettings(), false, false, func() {
 					a.closeFileMenus()

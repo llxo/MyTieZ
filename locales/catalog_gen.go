@@ -2636,6 +2636,86 @@ func (msgs Messages) ConfirmClearUnpinnedMsg() string {
 	return Catalog.Format(msgs.locale, "confirmClearUnpinnedMsg", nil)
 }
 
+// ClearModalKeepHint says "已置顶和带标签的记录将始终保留"
+// in the language the app shows.
+func ClearModalKeepHint() string { return In(i18n.Locale()).ClearModalKeepHint() }
+
+// ClearModalKeepHint says "已置顶和带标签的记录将始终保留"
+// in the language of msgs.
+func (msgs Messages) ClearModalKeepHint() string {
+	return Catalog.Format(msgs.locale, "clearModalKeepHint", nil)
+}
+
+// ClearScopeCurrentTitle says "当前筛选"
+// in the language the app shows.
+func ClearScopeCurrentTitle() string { return In(i18n.Locale()).ClearScopeCurrentTitle() }
+
+// ClearScopeCurrentTitle says "当前筛选"
+// in the language of msgs.
+func (msgs Messages) ClearScopeCurrentTitle() string {
+	return Catalog.Format(msgs.locale, "clearScopeCurrentTitle", nil)
+}
+
+// ClearScopeAllTitle says "全部记录"
+// in the language the app shows.
+func ClearScopeAllTitle() string { return In(i18n.Locale()).ClearScopeAllTitle() }
+
+// ClearScopeAllTitle says "全部记录"
+// in the language of msgs.
+func (msgs Messages) ClearScopeAllTitle() string {
+	return Catalog.Format(msgs.locale, "clearScopeAllTitle", nil)
+}
+
+// ClearScopeImagesTitle says "所有图片"
+// in the language the app shows.
+func ClearScopeImagesTitle() string { return In(i18n.Locale()).ClearScopeImagesTitle() }
+
+// ClearScopeImagesTitle says "所有图片"
+// in the language of msgs.
+func (msgs Messages) ClearScopeImagesTitle() string {
+	return Catalog.Format(msgs.locale, "clearScopeImagesTitle", nil)
+}
+
+// ClearScopeTextTitle says "所有文本"
+// in the language the app shows.
+func ClearScopeTextTitle() string { return In(i18n.Locale()).ClearScopeTextTitle() }
+
+// ClearScopeTextTitle says "所有文本"
+// in the language of msgs.
+func (msgs Messages) ClearScopeTextTitle() string {
+	return Catalog.Format(msgs.locale, "clearScopeTextTitle", nil)
+}
+
+// ClearScopeFilesTitle says "所有文件"
+// in the language the app shows.
+func ClearScopeFilesTitle() string { return In(i18n.Locale()).ClearScopeFilesTitle() }
+
+// ClearScopeFilesTitle says "所有文件"
+// in the language of msgs.
+func (msgs Messages) ClearScopeFilesTitle() string {
+	return Catalog.Format(msgs.locale, "clearScopeFilesTitle", nil)
+}
+
+// ClearItemCount says "{count} 条"
+// in the language the app shows.
+func ClearItemCount(count int) string { return In(i18n.Locale()).ClearItemCount(count) }
+
+// ClearItemCount says "{count} 条"
+// in the language of msgs.
+func (msgs Messages) ClearItemCount(count int) string {
+	return Catalog.Format(msgs.locale, "clearItemCount", map[string]any{"count": count})
+}
+
+// StatusClearedCount says "已清空 {count} 条记录"
+// in the language the app shows.
+func StatusClearedCount(count int) string { return In(i18n.Locale()).StatusClearedCount(count) }
+
+// StatusClearedCount says "已清空 {count} 条记录"
+// in the language of msgs.
+func (msgs Messages) StatusClearedCount(count int) string {
+	return Catalog.Format(msgs.locale, "statusClearedCount", map[string]any{"count": count})
+}
+
 // ConfirmClearAllTitle says "清空全部记录？"
 // in the language the app shows.
 func ConfirmClearAllTitle() string { return In(i18n.Locale()).ConfirmClearAllTitle() }

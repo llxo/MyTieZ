@@ -290,18 +290,49 @@ func (a *clipApp) deleteItem(id int64) {
 }
 
 func (a *clipApp) clearUnpinned() {
+	_, _ = a.clearByScope(clearScopeAll)
+}
+
+func (a *clipApp) clearByScope(scope clearScope) (int64, bool) {
 	if a.store == nil {
-		return
+		return 0, false
 	}
 	a.closeFileMenus()
-	if err := a.store.ClearUnpinned(); err != nil {
-		log.Printf("clear unpinned: %v", err)
-		return
+	var (
+		deleted int64
+		err     error
+	)
+	switch scope {
+	case clearScopeCurrent:
+		deleted, err = a.store.ClearFiltered(a.confirm.clear.query, a.confirm.clear.kind)
+	case clearScopeImages:
+		deleted, err = a.store.ClearKinds(store.KindImage)
+	case clearScopeText:
+		deleted, err = a.store.ClearKinds(store.TextKinds...)
+	case clearScopeFiles:
+		deleted, err = a.store.ClearKinds(store.KindFile)
+	default:
+		deleted, err = a.store.ClearKinds()
 	}
+	if err != nil {
+		log.Printf("clear history (%d): %v", scope, err)
+		return 0, false
+	}
+	if scope == clearScopeAll || scope == clearScopeImages || scope == clearScopeCurrent {
+		if a.thumbs != nil {
+			a.thumbs.clear()
+		}
+		a.widePreview.clearImageCache()
+	}
+	if scope == clearScopeAll || scope == clearScopeText || scope == clearScopeCurrent {
+		a.richCache.clear()
+	}
+	a.widePreview.invalidateHydrated(0)
 	a.pruneDeletedExternalEditWatches()
 	a.pruneDeletedQueueItems()
 	a.exitMultiSelect()
 	a.reload()
+	return deleted, true
 }
 
 func (a *clipApp) clearAll() {

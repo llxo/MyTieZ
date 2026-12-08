@@ -1356,3 +1356,126 @@ func TestNormalizeQuickPasteModifierForOS(t *testing.T) {
 		t.Fatalf("expected invalid modifier reset to none, got %q", got)
 	}
 }
+
+func TestClearKindsAndFilteredPreservesPinnedAndTagged(t *testing.T) {
+	st, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	// Helper to produce valid distinct 1x1 PNG payloads.
+	makePNG := func(seed byte) []byte {
+		return append([]byte{
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+			0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+			0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+			0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+			0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+			0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+			0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+			0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+			0x42, 0x60, 0x82,
+		}, seed)
+	}
+
+	pinnedText, err := st.UpsertText("pinned alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TogglePin(pinnedText.ID); err != nil {
+		t.Fatal(err)
+	}
+	taggedText, err := st.UpsertText("tagged alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateTags(taggedText.ID, []string{"keep"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.UpsertText("plain alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveText("rich beta", SaveOptions{HTML: "<p>rich beta</p>"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("https://example.com/alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("func alpha() { return 1; }"); err != nil {
+		t.Fatal(err)
+	}
+
+	pinnedImg, err := st.UpsertImage(makePNG(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TogglePin(pinnedImg.ID); err != nil {
+		t.Fatal(err)
+	}
+	dropImg, err := st.UpsertImage(makePNG(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropFile, err := st.UpsertFiles([]string{filepath.Join(t.TempDir(), "alpha.txt")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	counts, err := st.CountClearableByKind()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts[KindText] != 1 || counts[KindRichText] != 1 || counts[KindURL] != 1 || counts[KindCode] != 1 || counts[KindImage] != 1 || counts[KindFile] != 1 {
+		t.Fatalf("unexpected clearable counts: %+v", counts)
+	}
+
+	// Filtered count with #tag must be 0 because tagged items are preserved.
+	if n, err := st.CountClearableFiltered("#keep", ""); err != nil || n != 0 {
+		t.Fatalf("expected 0 clearable for #tag filter, got %d err=%v", n, err)
+	}
+	if n, err := st.ClearFiltered("#keep", ""); err != nil || n != 0 {
+		t.Fatalf("expected 0 cleared for #tag filter, got %d err=%v", n, err)
+	}
+
+	// Filtered count and clear by keyword + kind: only plain text matching "alpha".
+	if n, err := st.CountClearableFiltered("alpha", KindText); err != nil || n != 1 {
+		t.Fatalf("expected 1 clearable matching (alpha, KindText), got %d err=%v", n, err)
+	}
+	if n, err := st.ClearFiltered("alpha", KindText); err != nil || n != 1 {
+		t.Fatalf("expected 1 cleared for (alpha, KindText), got %d err=%v", n, err)
+	}
+
+	// Clear all remaining text-category items (rich_text, url, code); pinned/tagged text must stay.
+	if n, err := st.ClearKinds(TextKinds...); err != nil || n != 3 {
+		t.Fatalf("expected 3 text-category items cleared, got %d err=%v", n, err)
+	}
+
+	// Clear all images; unpinned image file should be removed from disk while pinned image stays.
+	if n, err := st.ClearKinds(KindImage); err != nil || n != 1 {
+		t.Fatalf("expected 1 image cleared, got %d err=%v", n, err)
+	}
+	if _, err := os.Stat(dropImg.ImagePath); !os.IsNotExist(err) {
+		t.Fatalf("expected unpinned cleared image file removed, err=%v", err)
+	}
+	if _, err := os.Stat(pinnedImg.ImagePath); err != nil {
+		t.Fatalf("expected pinned image file kept, err=%v", err)
+	}
+
+	// File item and pinned/tagged items must still exist.
+	items, err := st.List("", "", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 4 {
+		t.Fatalf("expected 4 items remaining (2 text kept + 1 pinned img + 1 file), got %d: %+v", len(items), items)
+	}
+	if n, err := st.ClearKinds(KindFile); err != nil || n != 1 {
+		t.Fatalf("expected 1 file item cleared (%d), got %d err=%v", dropFile.ID, n, err)
+	}
+	items, err = st.List("", "", 20)
+	if err != nil || len(items) != 3 {
+		t.Fatalf("expected 3 pinned/tagged items remaining, got %d err=%v", len(items), err)
+	}
+}

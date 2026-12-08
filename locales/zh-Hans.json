@@ -308,6 +308,24 @@
   "dialogCancel": "取消",
   "confirmClearUnpinnedTitle": "清空记录？",
   "confirmClearUnpinnedMsg": "将删除所有未置顶且无标签的剪贴板记录，已置顶和带标签的记录会保留。",
+  "clearModalKeepHint": "已置顶和带标签的记录将始终保留",
+  "clearScopeCurrentTitle": "当前筛选",
+  "clearScopeAllTitle": "全部记录",
+  "clearScopeImagesTitle": "所有图片",
+  "clearScopeTextTitle": "所有文本",
+  "clearScopeFilesTitle": "所有文件",
+  "clearItemCount": "{count} 条",
+  "@clearItemCount": {
+    "placeholders": {
+      "count": { "type": "int", "example": "12" }
+    }
+  },
+  "statusClearedCount": "已清空 {count} 条记录",
+  "@statusClearedCount": {
+    "placeholders": {
+      "count": { "type": "int", "example": "5" }
+    }
+  },
   "confirmClearAllTitle": "清空全部记录？",
   "confirmClearAllMsg": "将删除所有剪贴板记录，包括已置顶和带标签的记录，且无法恢复。",
   "confirmResetSettingsTitle": "恢复初始设置？",

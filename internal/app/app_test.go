@@ -508,6 +508,134 @@ func TestClearUnpinnedModalConfirm(t *testing.T) {
 	}
 }
 
+func TestClearModalScopesAndFilter(t *testing.T) {
+	st, err := store.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	makePNG := func(seed byte) []byte {
+		return append([]byte{
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+			0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+			0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+			0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+			0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+			0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+			0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+			0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+			0x42, 0x60, 0x82,
+		}, seed)
+	}
+
+	pinned, err := st.UpsertText("pinned keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TogglePin(pinned.ID); err != nil {
+		t.Fatal(err)
+	}
+	tagged, err := st.UpsertText("tagged keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateTags(tagged.ID, []string{"重要"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("alpha plain text"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("https://example.com/alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertText("func beta() { return 2; }"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertImage(makePNG(10)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertFiles([]string{filepath.Join(t.TempDir(), "doc.pdf")}); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newClipApp(st, nil)
+	a.reload()
+	tt := ui.NewTester(a.view, panelWidth, panelHeight)
+	tt.SetLocale("zh-Hans")
+
+	// 1. Without active filter, "当前筛选" is omitted and "全部记录" is selected by default.
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("当前筛选") {
+		t.Fatalf("did not expect Current Filter option when no filter is active")
+	}
+	if !tt.HasText("全部记录") || !tt.HasText("所有图片") || !tt.HasText("所有文本") || !tt.HasText("所有文件") {
+		t.Fatalf("expected all, image, text, and file clear options in modal, got %q", tt.Texts())
+	}
+
+	// Switch to "所有图片" and confirm: only the unpinned image is removed.
+	if err := tt.Click("所有图片"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	if a.confirm.clearUnpinned || len(a.items) != 6 {
+		t.Fatalf("expected only image cleared (6 remaining), open=%v len=%d", a.confirm.clearUnpinned, len(a.items))
+	}
+
+	// 2. Apply search query "alpha": "当前筛选" appears and is auto-selected; clears matching unpinned items only.
+	a.search.query = "alpha"
+	a.reload()
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("当前筛选") || a.confirm.clear.scope != clearScopeCurrent || a.confirm.clear.counts.current != 2 {
+		t.Fatalf("expected Current Filter auto-selected with count=2, scope=%v counts=%+v", a.confirm.clear.scope, a.confirm.clear.counts)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	// Reload all items (clear search) and check remaining: pinned + tagged + beta code + doc.pdf = 4 items.
+	a.search.query = ""
+	a.reload()
+	if len(a.items) != 4 {
+		t.Fatalf("expected 4 items after clearing 'alpha' matches, got %d: %+v", len(a.items), a.items)
+	}
+
+	// 3. Filter by #重要 tag: all matching items are tagged, so clearable count is 0 and confirm button stays disabled.
+	a.search.query = "#重要"
+	a.reload()
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if a.confirm.clear.counts.current != 0 {
+		t.Fatalf("expected 0 clearable items under #重要 tag filter, got %d", a.confirm.clear.counts.current)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.confirm.clearUnpinned {
+		t.Fatalf("expected Escape to close clear modal")
+	}
+
+	// 4. Clear "所有文本": clears remaining unpinned code item ("func beta()"), keeping pinned, tagged, and file item.
+	a.search.query = ""
+	a.reload()
+	if err := tt.Click("清空记录"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("所有文本"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.items) != 3 {
+		t.Fatalf("expected 3 items remaining (pinned, tagged, file), got %d: %+v", len(a.items), a.items)
+	}
+}
+
 func TestClearAllModalConfirm(t *testing.T) {
 	st, err := store.OpenStore(t.TempDir())
 	if err != nil {
