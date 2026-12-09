@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -162,7 +164,7 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if cfg.ColorMode != "system" && cfg.ColorMode != "light" && cfg.ColorMode != "dark" {
 		cfg.ColorMode = "system"
 	}
-	cfg.Theme = NormalizeThemeID(cfg.Theme)
+	cfg.Theme = NormalizeStoredThemeID(cfg.Theme, s.baseDir)
 	cfg.AccentColor = NormalizeHexColor(cfg.AccentColor)
 	cfg.BackgroundColor = NormalizeHexColor(cfg.BackgroundColor)
 	cfg.SurfaceColor = NormalizeHexColor(cfg.SurfaceColor)
@@ -247,6 +249,33 @@ func NormalizeThemeID(raw string) string {
 	norm := strings.ToLower(strings.TrimSpace(raw))
 	if slices.Contains(BuiltinThemeIDs, norm) {
 		return norm
+	}
+	return "default"
+}
+
+// NormalizeStoredThemeID 保留内置主题与在 baseDir/themes 中存在的合法自定义主题 ID，其余回退为 "default"。
+func NormalizeStoredThemeID(raw, baseDir string) string {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" || len(norm) > 64 {
+		return "default"
+	}
+	if slices.Contains(BuiltinThemeIDs, norm) {
+		return norm
+	}
+	for i := 0; i < len(norm); i++ {
+		c := norm[i]
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+		if (i == 0 && !isAlnum) || (!isAlnum && c != '-') {
+			return "default"
+		}
+	}
+	if strings.TrimSpace(baseDir) != "" {
+		if _, err := os.Stat(filepath.Join(baseDir, "themes", norm, "theme.json")); err == nil {
+			return norm
+		}
+		if _, err := os.Stat(filepath.Join(baseDir, "themes", norm+".json")); err == nil {
+			return norm
+		}
 	}
 	return "default"
 }

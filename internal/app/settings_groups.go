@@ -72,12 +72,23 @@ func (a *clipApp) restartAsAdmin(msgs locales.Messages) {
 
 // 1. 常规与启动
 func (a *clipApp) buildGeneralSettingsGroup(c *ui.Context, msgs locales.Messages) settingGroupDef {
+	curLocale := c.Locale()
 	return settingGroupDef{
 		key:      "general",
 		title:    msgs.SettingsGroupGeneral(),
 		icon:     iconSliders,
 		expanded: &a.expanded.general,
 		entries: []settingEntry{
+			{
+				keywords: []string{msgs.SettingsLanguage(), msgs.SettingsLangZh(), msgs.SettingsLangTw(), msgs.SettingsLangEn(), "language locale 中文 英文"},
+				render: func() {
+					a.renderChoiceGroup(c, msgs.SettingsLanguage(), []choiceOption{
+						{label: msgs.SettingsLangZh(), a11y: msgs.SettingsLangZh(), active: curLocale != "zh-Hant" && curLocale != "en", onClick: func() { a.setLanguage("zh-Hans") }},
+						{label: msgs.SettingsLangTw(), a11y: msgs.SettingsLangTw(), active: curLocale == "zh-Hant", onClick: func() { a.setLanguage("zh-Hant") }},
+						{label: msgs.SettingsLangEn(), a11y: msgs.SettingsLangEn(), active: curLocale == "en", onClick: func() { a.setLanguage("en") }},
+					})
+				},
+			},
 			{
 				hidden: isDarwin(),
 				keywords: []string{
@@ -387,7 +398,6 @@ func (a *clipApp) buildPrivacySettingsGroup(c *ui.Context, msgs locales.Messages
 
 // 6. 外观与主题
 func (a *clipApp) buildAppearanceSettingsGroup(c *ui.Context, msgs locales.Messages) settingGroupDef {
-	curLocale := c.Locale()
 	return settingGroupDef{
 		key:      "appearance",
 		title:    msgs.SettingsGroupAppearance(),
@@ -395,16 +405,17 @@ func (a *clipApp) buildAppearanceSettingsGroup(c *ui.Context, msgs locales.Messa
 		expanded: &a.expanded.appearance,
 		entries: []settingEntry{
 			{
-				keywords: []string{msgs.SettingsLanguage(), msgs.SettingsLangZh(), msgs.SettingsLangTw(), msgs.SettingsLangEn(), "language locale 中文 英文"},
-				render: func() {
-					a.renderChoiceGroup(c, msgs.SettingsLanguage(), []choiceOption{
-						{label: msgs.SettingsLangZh(), a11y: msgs.SettingsLangZh(), active: curLocale != "zh-Hant" && curLocale != "en", onClick: func() { a.setLanguage("zh-Hans") }},
-						{label: msgs.SettingsLangTw(), a11y: msgs.SettingsLangTw(), active: curLocale == "zh-Hant", onClick: func() { a.setLanguage("zh-Hant") }},
-						{label: msgs.SettingsLangEn(), a11y: msgs.SettingsLangEn(), active: curLocale == "en", onClick: func() { a.setLanguage("en") }},
-					})
-				},
+				section:  msgs.SettingsSectionThemeColors(),
+				keywords: append(a.themePresetSearchKeywords(msgs), msgs.SettingsImportBtn(), msgs.SettingsExportBtn(), msgs.SettingsThemeImportA11y(), msgs.SettingsThemeExportA11y(), "import export json 导入 导出"),
+				render:   func() { a.renderThemePresetSection(c, msgs) },
 			},
 			{
+				section:  msgs.SettingsSectionThemeColors(),
+				keywords: []string{msgs.SettingsAccentColor(), msgs.SettingsAccentCustom(), "accent color 颜色 主题色 取色"},
+				render:   func() { a.renderAccentColorSection(c, msgs) },
+			},
+			{
+				section:  msgs.SettingsSectionDisplayLayout(),
 				keywords: []string{msgs.SettingsColorMode(), msgs.SettingsColorSystem(), msgs.SettingsColorLight(), msgs.SettingsColorDark(), "theme dark light 深色 浅色 暗黑"},
 				render: func() {
 					a.renderChoiceGroup(c, msgs.SettingsColorMode(), []choiceOption{
@@ -415,18 +426,12 @@ func (a *clipApp) buildAppearanceSettingsGroup(c *ui.Context, msgs locales.Messa
 				},
 			},
 			{
-				keywords: themePresetSearchKeywords(msgs),
-				render:   func() { a.renderThemePresetSection(c, msgs) },
-			},
-			{
-				keywords: []string{msgs.SettingsAccentColor(), msgs.SettingsAccentCustom(), "accent color 颜色 主题色 取色"},
-				render:   func() { a.renderAccentColorSection(c, msgs) },
-			},
-			{
+				section:  msgs.SettingsSectionDisplayLayout(),
 				keywords: []string{msgs.SettingsUIScale(), msgs.SettingsUIScaleDesc(), msgs.SettingsUIScaleAuto(), "scale zoom dpi size 缩放 比例 大小 分辨率"},
 				render:   func() { a.renderUIScaleSection(c, msgs) },
 			},
 			{
+				section:  msgs.SettingsSectionDisplayLayout(),
 				keywords: []string{msgs.SettingsFont(), a.settings.FontFamily, a.fontSearchText(a.settings.FontFamily), "font typography 字体"},
 				render:   func() { a.renderFontPickerSection(c, msgs) },
 			},
@@ -792,12 +797,19 @@ func (a *clipApp) setColorMode(mode string) {
 }
 
 func (a *clipApp) setTheme(id string) {
-	id = store.NormalizeThemeID(id)
-	if a.settings.Theme == id {
+	p, ok := a.findThemePreset(id)
+	if !ok {
+		p = theme.All[0]
+	}
+	if a.settings.Theme == p.ID {
 		return
 	}
-	a.settings.Theme = id
+	a.settings.Theme = p.ID
+	a.themeCache.presetValid = false
+	a.themeCache.metricsValid = false
+	a.themeCache.resolvedValid = false
 	a.richCache.clear()
+	a.tags.clearRenderCache()
 	a.applyBackdrop()
 	a.invalidateStickers()
 	a.persistSettings()
@@ -898,25 +910,59 @@ func (a *clipApp) renderUIScaleSection(c *ui.Context, msgs locales.Messages) {
 	})
 }
 
-func themePresetSearchKeywords(msgs locales.Messages) []string {
-	kw := make([]string, 0, len(theme.All)*2+2)
+func (a *clipApp) themePresetSearchKeywords(msgs locales.Messages) []string {
+	themes := a.allThemes()
+	kw := make([]string, 0, len(themes)*3+2)
 	kw = append(kw, msgs.SettingsTheme(), "theme preset style skin 主题 皮肤 配色")
-	for _, p := range theme.All {
+	for _, p := range themes {
 		kw = append(kw, p.Name(msgs), p.ID, p.Keywords)
 	}
 	return kw
 }
 
+func (a *clipApp) renderCompactSectionBtn(c *ui.Context, text, a11y string, onClick func()) {
+	t := c.Theme()
+	m := a.themeMetrics()
+	mo := a.themeMotion()
+	if a11y == "" {
+		a11y = text
+	}
+	btn := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(m.ControlRadius(22)).Center().Label(a11y)
+	if a11y != text {
+		a.attachTooltip(c, btn, a11y)
+	}
+	bg, border, fg := t.Surface, t.Border.Alpha(0.7), t.TextMuted
+	if btn.Hovered() {
+		bg, border, fg = t.SurfaceHover, t.Border, t.Text
+	}
+	btn.Background(bg).Border(1, border).Transition(mo.Color).
+		OnClick(onClick).
+		Children(func() {
+			ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
+		})
+}
+
 func (a *clipApp) renderThemePresetSection(c *ui.Context, msgs locales.Messages) {
 	t := c.Theme()
-	curID := store.NormalizeThemeID(a.settings.Theme)
+	curID := a.activePreset().ID
+	themes := a.allThemes()
 	ui.Column(c).FillWidth().Padding(8, 16).Gap(8).Children(func() {
-		a.renderSettingTitle(c, msgs.SettingsTheme(), "")
+		ui.Row(c).FillWidth().MinHeight(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			a.renderSettingTitle(c, msgs.SettingsTheme(), "")
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				a.renderCompactSectionBtn(c, msgs.SettingsImportBtn(), msgs.SettingsThemeImportA11y(), func() {
+					a.startImportTheme(msgs)
+				})
+				a.renderCompactSectionBtn(c, msgs.SettingsExportBtn(), msgs.SettingsThemeExportA11y(), func() {
+					a.startExportTheme(msgs)
+				})
+			})
+		})
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			for start := 0; start < len(theme.All); start += 2 {
-				end := min(start+2, len(theme.All))
+			for start := 0; start < len(themes); start += 2 {
+				end := min(start+2, len(themes))
 				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					for _, p := range theme.All[start:end] {
+					for _, p := range themes[start:end] {
 						preset := p
 						ui.Box(c).Grow(1).Shrink(0).Basis(0).MinWidth(0).Children(func() {
 							a.renderThemePresetCard(c, msgs, t, preset, curID == preset.ID)
@@ -935,55 +981,81 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 	name := preset.Name(msgs)
 	preview := preset.ThemeFor(t.Dark)
 	mo := a.themeMotion()
-	card := ui.ButtonBase(c.Key("theme-card-"+preset.ID)).
-		FillWidth().MinWidth(0).Height(62).Padding(8, 10).Radius(preset.Metrics.RadiusGroup).
-		Column().Justify(ui.SpaceBetween).Cursor(ui.CursorPointer).
-		Label(msgs.SettingsThemeCardA11y(name))
+	ui.Box(c.Key("theme-card-wrap-"+preset.ID)).FillWidth().MinWidth(0).Height(62).Children(func() {
+		card := ui.ButtonBase(c.Key("theme-card-"+preset.ID)).
+			Fill().MinWidth(0).Padding(8, 10).Radius(preset.Metrics.RadiusGroup).
+			Column().Justify(ui.SpaceBetween).Cursor(ui.CursorPointer).
+			Label(msgs.SettingsThemeCardA11y(name))
 
-	borderW, borderCol := float32(1), preview.Border
-	if active {
-		borderW, borderCol = 2, t.Accent
-	} else if card.Hovered() {
-		borderW, borderCol = 1.5, preview.Accent.Alpha(0.65)
-	}
-	card.Background(preview.Background).Border(borderW, borderCol).Transition(mo.Color)
-	if preset.UsesVibrancy() {
-		sheenFrom := ui.RGBA(255, 255, 255, 0.34)
-		if t.Dark {
-			sheenFrom = ui.RGBA(255, 255, 255, 0.12)
+		borderW, borderCol := float32(1), preview.Border
+		if active {
+			borderW, borderCol = 2, t.Accent
+		} else if card.Hovered() {
+			borderW, borderCol = 1.5, preview.Accent.Alpha(0.65)
 		}
-		sheenTo := preview.Accent.Alpha(0.08)
-		rCard := preset.Metrics.RadiusGroup
-		card.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillGradient(r, ui.LinearGradient{
-				From:  sheenFrom,
-				To:    sheenTo,
-				Angle: 135,
-				Oklab: true,
-			}, rCard)
-		})
-	}
-	card.OnClick(func() { a.setTheme(preset.ID) }).
-		Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(4).Children(func() {
-				ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(preview.Text).SingleLine().Shrink(1)
-				if active {
-					ui.Box(c).Size(14, 14).Radius(7).Shrink(0).Center().
-						Background(preview.Accent).
-						Children(func() {
-							ui.Text(c, "✓").FontSize(9).Bold().TextColor(preview.AccentText)
-						})
-				}
+		card.Background(preview.Background).Border(borderW, borderCol).Transition(mo.Color)
+		if preset.UsesVibrancy() {
+			sheenFrom := ui.RGBA(255, 255, 255, 0.34)
+			if t.Dark {
+				sheenFrom = ui.RGBA(255, 255, 255, 0.12)
+			}
+			sheenTo := preview.Accent.Alpha(0.08)
+			rCard := preset.Metrics.RadiusGroup
+			card.Draw(func(p *ui.Painter, r ui.Rect) {
+				p.FillGradient(r, ui.LinearGradient{
+					From:  sheenFrom,
+					To:    sheenTo,
+					Angle: 135,
+					Oklab: true,
+				}, rCard)
 			})
-			ui.Row(c).FillWidth().Height(20).Padding(0, 6).Radius(preset.Metrics.RadiusMicro).AlignItems(ui.Center).Gap(5).
-				Background(preview.Surface).Border(1, preview.Border.Alpha(0.75)).
-				Children(func() {
-					swatches := [4]ui.Color{preview.Accent, preview.Text, preview.TextMuted, preview.Danger}
-					for _, sw := range swatches {
-						ui.Box(c).Size(9, 9).Radius(4.5).Background(sw)
-					}
+		}
+		card.OnClick(func() { a.setTheme(preset.ID) }).
+			Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(4).Children(func() {
+					ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(preview.Text).SingleLine().Shrink(1)
+					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+						if active {
+							ui.Box(c).Size(14, 14).Radius(7).Shrink(0).Center().
+								Background(preview.Accent).
+								Children(func() {
+									ui.Text(c, "✓").FontSize(9).Bold().TextColor(preview.AccentText)
+								})
+						}
+						if !preset.Builtin {
+							ui.Box(c).Size(16, 14).Shrink(0)
+						}
+					})
 				})
-		})
+				ui.Row(c).FillWidth().Height(20).Padding(0, 6).Radius(preset.Metrics.RadiusMicro).AlignItems(ui.Center).Gap(5).
+					Background(preview.Surface).Border(1, preview.Border.Alpha(0.75)).
+					Children(func() {
+						swatches := [4]ui.Color{preview.Accent, preview.Text, preview.TextMuted, preview.Danger}
+						for _, sw := range swatches {
+							ui.Box(c).Size(9, 9).Radius(4.5).Background(sw)
+						}
+					})
+			})
+
+		if !preset.Builtin {
+			delLabel := msgs.SettingsThemeDeleteA11y(name)
+			delBtn := ui.ButtonBase(c.Key("theme-delete-"+preset.ID)).
+				Absolute().Top(7).Right(7).Size(16, 16).Radius(8).Center().
+				Cursor(ui.CursorPointer).Label(delLabel)
+			a.attachTooltip(c, delBtn, delLabel)
+			delBg := preview.Surface.Alpha(0.75)
+			delFg := preview.TextMuted
+			if delBtn.Hovered() {
+				delBg = preview.Danger
+				delFg = ui.RGB(255, 255, 255)
+			}
+			delBtn.Background(delBg).Transition(mo.Color).
+				OnClick(func() { a.deleteCustomTheme(preset.ID, msgs) }).
+				Children(func() {
+					ui.Text(c, "×").FontSize(10.5).Bold().TextColor(delFg).SingleLine()
+				})
+		}
+	})
 }
 
 func (a *clipApp) setAccentColor(hex string) {

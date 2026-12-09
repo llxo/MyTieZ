@@ -1134,5 +1134,108 @@ func TestUIScaleSettingAndZoom(t *testing.T) {
 	}
 }
 
+func TestAppearanceLayoutAndThemeExchange(t *testing.T) {
+	_, a := newTestAppWithStore(t)
+	a.settingsPage.open = true
+	a.expanded.general = true
+	a.expanded.appearance = true
+	tt := ui.NewTester(a.view, panelWidth, panelHeight)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// 1. 语言位于「常规与启动」分组下。
+	if !tt.HasText("语言") || !tt.HasText("简体") {
+		t.Fatalf("expected language option under general group, texts=%q", tt.Texts())
+	}
+
+	// 2. 「外观与主题」包含两段小节以及标题行右侧的导入/导出按钮。
+	if err := tt.Click("常规与启动"); err != nil {
+		t.Fatalf("collapse general group: %v", err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if tt.HasText("语言") {
+		t.Fatalf("did not expect language option inside appearance group, texts=%q", tt.Texts())
+	}
+	if !tt.HasText("主题与配色") || !tt.HasText("导入") || !tt.HasText("导出") {
+		t.Fatalf("expected Theme & Colors section and import/export buttons, texts=%q", tt.Texts())
+	}
+	if _, ok := tt.Find("导入主题"); !ok {
+		t.Fatalf("expected accessible label 导入主题 on import button")
+	}
+	if _, ok := tt.Find("导出当前主题"); !ok {
+		t.Fatalf("expected accessible label 导出当前主题 on export button")
+	}
+
+	tt.Wheel(panelWidth/2, panelHeight/2, 0, 480)
+	tt.Advance(250 * time.Millisecond)
+	if !tt.HasText("显示与排版") {
+		t.Fatalf("expected Display & Typography section inside appearance group, texts=%q", tt.Texts())
+	}
+
+	// 3. 导出当前主题为统一 theme.json，并导入 MixMusic 风格主题生成独立卡片后再删除。
+	msgs := locales.In("zh-Hans")
+	a.settings.Theme = "sakura"
+	raw, defaultName, err := a.exportCurrentThemeJSON(msgs)
+	if err != nil {
+		t.Fatalf("exportCurrentThemeJSON: %v", err)
+	}
+	if defaultName != "sakura.theme.json" {
+		t.Fatalf("unexpected default export name %q", defaultName)
+	}
+	exported, err := theme.ParseThemeManifest(raw)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(exported): %v", err)
+	}
+	if exported.ID != "sakura" || exported.Light["bg"] != "#fff5f7" || exported.Dark["bg"] != "#1c1218" || exported.Radius != "22px" {
+		t.Fatalf("unexpected exported sakura manifest: %+v", exported)
+	}
+
+	imported, err := theme.ParseThemeManifest([]byte(`{
+		"id": "paper-mint",
+		"name": "Paper Mint",
+		"author": "MixMusic",
+		"scheme": "light",
+		"colors": {
+			"bg": "#f3f7f5",
+			"surface": "#ffffff",
+			"surface-2": "#e8f0ec",
+			"surface-3": "#d7e4dd",
+			"border": "rgba(30, 50, 42, 0.12)",
+			"text": "#1d2a25",
+			"text-muted": "#55665e",
+			"accent": "#0c7a5d",
+			"danger": "#c4383e"
+		},
+		"radius": "12px"
+	}`))
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(paper-mint): %v", err)
+	}
+	if err := a.applyImportedManifest(imported, msgs); err != nil {
+		t.Fatalf("applyImportedManifest: %v", err)
+	}
+	tt.Wheel(panelWidth/2, panelHeight/2, 0, -60)
+	tt.Advance(250 * time.Millisecond)
+
+	if a.settings.Theme != "paper-mint" {
+		t.Fatalf("expected active Theme=paper-mint, got %q", a.settings.Theme)
+	}
+	if loaded, err := a.store.LoadSettings(); err != nil || loaded.Theme != "paper-mint" {
+		t.Fatalf("expected custom Theme=paper-mint preserved by LoadSettings, got %+v err=%v", loaded, err)
+	}
+	if !tt.HasText("Paper Mint") || !tt.HasText(`已导入主题「Paper Mint」`) {
+		t.Fatalf("expected Paper Mint card and toast visible, texts=%q", tt.Texts())
+	}
+
+	if err := tt.Click("删除自定义主题 Paper Mint"); err != nil {
+		t.Fatalf("click delete custom theme: %v", err)
+	}
+	tt.Frame()
+	if _, cardExists := tt.Find("选择主题 Paper Mint"); a.settings.Theme != "default" || cardExists || !tt.HasText(`已删除主题「Paper Mint」`) {
+		t.Fatalf("expected fallback to default and Paper Mint card removed, theme=%q cardExists=%v texts=%q", a.settings.Theme, cardExists, tt.Texts())
+	}
+}
+
+
 
 

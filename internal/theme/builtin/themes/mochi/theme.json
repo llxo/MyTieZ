@@ -1,0 +1,32 @@
+{
+  "id": "mochi",
+  "name": "Mochi",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Soft squishy lavender pastel with extra-round pill corners.",
+  "scheme": "light",
+  "light": {
+    "bg": "#f7f3ff",
+    "surface": "#ffffff",
+    "surface-hover": "#f9f5ff",
+    "surface-pressed": "#eee6ff",
+    "border": "#e6dcf8",
+    "text": "#34264a",
+    "text-muted": "#675780",
+    "accent": "#7c3aed",
+    "danger": "#c81e1e"
+  },
+  "dark": {
+    "bg": "#181424",
+    "surface": "#231d33",
+    "surface-hover": "#2d2642",
+    "surface-pressed": "#372f50",
+    "border": "#4c416e",
+    "text": "#f3efff",
+    "text-muted": "#bfb3d9",
+    "accent": "#a78bfa",
+    "danger": "#fb7185"
+  },
+  "radius": "24px",
+  "surface_opacity": 0.93
+}

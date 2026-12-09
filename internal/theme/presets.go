@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"mytiez/internal/store"
+	"mytiez/internal/theme/builtin"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo"
@@ -25,65 +26,20 @@ func defaultTerminalFontForOS(goos string) string {
 	return "Consolas"
 }
 
-type palette struct {
-	bg             string
-	surface        string
-	surfaceHover   string
-	surfacePressed string
-	border         string
-	text           string
-	textMuted      string
-	accent         string
-	accentHover    string
-	accentPressed  string
-	accentText     string
-	danger         string
-}
-
 var (
 	// LightDefault is the default light color theme for MyTieZ.
-	LightDefault = buildDefaultTheme(false)
+	LightDefault = loadDefaultTheme(false)
 	// DarkDefault is the default dark color theme for MyTieZ.
-	DarkDefault = buildDefaultTheme(true)
+	DarkDefault = loadDefaultTheme(true)
 )
 
-func buildDefaultTheme(dark bool) *ui.Theme {
+func loadDefaultTheme(dark bool) *ui.Theme {
+	m := loadBuiltinManifest(builtin.FS, "default")
+	cols := m.Light
 	if dark {
-		t := ui.DarkTheme()
-		t.Background = ui.Hex("#181818")
-		t.Surface = ui.Hex("#242424")
-		t.SurfaceHover = ui.Hex("#2e2e2e")
-		t.SurfacePressed = ui.Hex("#383838")
-		t.Border = ui.Hex("#444444")
-		t.Text = ui.Hex("#eeeeee")
-		t.TextMuted = ui.Hex("#adadad")
-		ApplyAccent(t, ui.Hex("#10b981"), true)
-		t.Danger = ui.Hex("#f87171")
-		t.Radius = DefaultMetrics.RadiusControl
-		t.Spacing = 4.8
-		t.FontSize = 13.5
-		if f := defaultThemeFontForOS(runtime.GOOS); f != "" {
-			t.Font = f
-		}
-		ApplyScrollbar(t, DefaultScrollbarStyle)
-		return t
+		cols = m.Dark
 	}
-	t := ui.LightTheme()
-	t.Background = ui.Hex("#f4f6f9")
-	t.Surface = ui.Hex("#ffffff")
-	t.SurfaceHover = ui.Hex("#f8fafc")
-	t.SurfacePressed = ui.Hex("#eef2f6")
-	t.Border = ui.Hex("#e4e7ec")
-	t.Text = ui.Hex("#182235")
-	t.TextMuted = ui.Hex("#5d6676")
-	ApplyAccent(t, ui.Hex("#10b981"), false)
-	t.Danger = ui.Hex("#c42b1c")
-	t.Radius = DefaultMetrics.RadiusControl
-	t.Spacing = 4.8
-	t.FontSize = 13.5
-	if f := defaultThemeFontForOS(runtime.GOOS); f != "" {
-		t.Font = f
-	}
+	t := buildThemeFromColorMap(dark, cols, DefaultMetrics, "")
 	ApplyScrollbar(t, DefaultScrollbarStyle)
 	return t
 }
@@ -95,72 +51,51 @@ func cloneThemeWithStyle(base *ui.Theme, radius float32, sb ScrollbarStyle) *ui.
 	return &cloned
 }
 
-func buildThemeFromPalette(dark bool, p palette, m Metrics, font string) *ui.Theme {
-	var t *ui.Theme
-	if dark {
-		t = ui.DarkTheme()
-	} else {
-		t = ui.LightTheme()
-	}
-	t.Dark = dark
-	t.Background = ui.Hex(p.bg)
-	t.Surface = ui.Hex(p.surface)
-	t.SurfaceHover = ui.Hex(p.surfaceHover)
-	t.SurfacePressed = ui.Hex(p.surfacePressed)
-	t.Border = ui.Hex(p.border)
-	t.Text = ui.Hex(p.text)
-	t.TextMuted = ui.Hex(p.textMuted)
-	t.Danger = ui.Hex(p.danger)
-	if p.accentHover != "" && p.accentPressed != "" && p.accentText != "" {
-		t.Accent = ui.Hex(p.accent)
-		t.AccentHover = ui.Hex(p.accentHover)
-		t.AccentPressed = ui.Hex(p.accentPressed)
-		t.AccentText = ui.Hex(p.accentText)
-		t.InactiveAccent = t.Accent
-	} else {
-		ApplyAccent(t, ui.Hex(p.accent), dark)
-	}
-	t.Radius = m.RadiusControl
-	t.Spacing = 4.8
-	t.FontSize = 13.5
-	if font != "" {
-		t.Font = font
-	} else if f := defaultThemeFontForOS(runtime.GOOS); f != "" {
-		t.Font = f
-	}
-	return t
-}
-
 type presetSpec struct {
-	id             string
-	light          palette
-	dark           palette
-	metrics        Metrics
-	motion         Motion
-	cardActions    CardActionStyle
-	scrollbar      ScrollbarStyle
-	switchStyle    SwitchStyle
-	scrollTop      ScrollTopStyle
-	orderBadge     OrderBadgeStyle
-	tags           TagStyle
-	effects        Effects
-	surfaceOpacity float32
-	font           string
-	name           func(locales.Messages) string
-	keywords       string
+	id          string
+	metrics     Metrics
+	motion      Motion
+	cardActions CardActionStyle
+	scrollbar   ScrollbarStyle
+	switchStyle SwitchStyle
+	scrollTop   ScrollTopStyle
+	orderBadge  OrderBadgeStyle
+	tags        TagStyle
+	backdrop    *BackdropPreset
+	effects     Effects
+	name        func(locales.Messages) string
+	keywords    string
 }
 
-func makePreset(spec presetSpec) Preset {
-	light := buildThemeFromPalette(false, spec.light, spec.metrics, spec.font)
-	dark := buildThemeFromPalette(true, spec.dark, spec.metrics, spec.font)
-	if spec.surfaceOpacity > 0 {
-		ApplySurfaceOpacity(light, spec.surfaceOpacity)
-		ApplySurfaceOpacity(dark, spec.surfaceOpacity)
+func makeBuiltinPreset(spec presetSpec) Preset {
+	m := loadBuiltinManifest(builtin.FS, spec.id)
+	font := firstFontFamily(m.Fonts.Body)
+	if spec.id == "terminal" {
+		font = defaultTerminalFontForOS(runtime.GOOS)
 	}
-	ApplyScrollbar(light, spec.scrollbar)
-	ApplyScrollbar(dark, spec.scrollbar)
+	var light, dark *ui.Theme
+	if spec.id == "default" {
+		light = LightDefault
+		dark = DarkDefault
+	} else if spec.id == "mica" {
+		light = cloneThemeWithStyle(LightDefault, spec.metrics.RadiusControl, spec.scrollbar)
+		dark = cloneThemeWithStyle(DarkDefault, spec.metrics.RadiusControl, spec.scrollbar)
+	} else {
+		light = buildThemeFromColorMap(false, m.Light, spec.metrics, font)
+		dark = buildThemeFromColorMap(true, m.Dark, spec.metrics, font)
+		if m.SurfaceOpacity > 0 {
+			ApplySurfaceOpacity(light, m.SurfaceOpacity)
+			ApplySurfaceOpacity(dark, m.SurfaceOpacity)
+		}
+		ApplyScrollbar(light, spec.scrollbar)
+		ApplyScrollbar(dark, spec.scrollbar)
+	}
 	return Preset{
 		ID:             spec.id,
+		Version:        m.Version,
+		Author:         m.Author,
+		Description:    m.Description,
+		Builtin:        true,
 		Light:          light,
 		Dark:           dark,
 		Metrics:        spec.metrics,
@@ -171,9 +106,10 @@ func makePreset(spec presetSpec) Preset {
 		ScrollTop:      spec.scrollTop,
 		OrderBadge:     spec.orderBadge,
 		Tags:           spec.tags,
+		Backdrop:       spec.backdrop,
 		Effects:        spec.effects,
-		SurfaceOpacity: spec.surfaceOpacity,
-		Font:           spec.font,
+		SurfaceOpacity: m.SurfaceOpacity,
+		Font:           font,
 		Name:           spec.name,
 		Keywords:       spec.keywords,
 	}
@@ -610,175 +546,73 @@ var (
 
 // All holds the 10 built-in theme presets (Default, Mica, Acrylic, and 7 solid themes).
 var All = []Preset{
-	{
-		ID:          "default",
-		Light:       LightDefault,
-		Dark:        DarkDefault,
-		Metrics:     DefaultMetrics,
-		Motion:      defaultMotion,
-		CardActions: DefaultCardActionStyle,
-		Scrollbar:   DefaultScrollbarStyle,
-		Switch:      DefaultSwitchStyle,
-		ScrollTop:   DefaultScrollTopStyle,
-		OrderBadge:  DefaultOrderBadgeStyle,
-		Tags:        DefaultTagStyle,
-		Name:        func(m locales.Messages) string { return m.ThemeDefault() },
-		Keywords:    "default classic green solid 默认 预设 纯色",
-	},
-	{
-		ID:          "mica",
-		Light:       cloneThemeWithStyle(LightDefault, micaMetrics.RadiusControl, micaScrollbar),
-		Dark:        cloneThemeWithStyle(DarkDefault, micaMetrics.RadiusControl, micaScrollbar),
-		Metrics:     micaMetrics,
-		Motion:      smoothMotion,
-		CardActions: micaCardActions,
-		Scrollbar:   micaScrollbar,
-		Switch:      micaSwitch,
-		ScrollTop:   micaScrollTop,
-		OrderBadge:  micaOrderBadge,
-		Tags:        micaTags,
-		Backdrop:    &micaBackdrop,
-		Name:        func(m locales.Messages) string { return m.ThemeMica() },
-		Keywords:    "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
-	},
-	{
-		ID: "acrylic",
-		Light: func() *ui.Theme {
-			t := buildThemeFromPalette(false, palette{
-				bg: "#eef2f7", surface: "#ffffff", surfaceHover: "#f4f7fb", surfacePressed: "#e6ecf5",
-				border: "#dce4ef", text: "#182235", textMuted: "#586477", accent: "#10b981", danger: "#c42b1c",
-			}, acrylicMetrics, "")
-			ApplyScrollbar(t, acrylicScrollbar)
-			return t
-		}(),
-		Dark: func() *ui.Theme {
-			t := buildThemeFromPalette(true, palette{
-				bg: "#141720", surface: "#202430", surfaceHover: "#2a3040", surfacePressed: "#343b4f",
-				border: "#3e475c", text: "#eef2fb", textMuted: "#a6b2c7", accent: "#10b981", danger: "#f87171",
-			}, acrylicMetrics, "")
-			ApplyScrollbar(t, acrylicScrollbar)
-			return t
-		}(),
-		Metrics:     acrylicMetrics,
-		Motion:      smoothMotion,
-		CardActions: acrylicCardActions,
-		Scrollbar:   acrylicScrollbar,
-		Switch:      acrylicSwitch,
-		ScrollTop:   acrylicScrollTop,
-		OrderBadge:  acrylicOrderBadge,
-		Tags:        acrylicTags,
-		Backdrop:    &acrylicBackdrop,
-		Name:        func(m locales.Messages) string { return m.ThemeAcrylic() },
-		Keywords:    "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
-	},
-	makePreset(presetSpec{
-		id: "sakura",
-		light: palette{
-			bg: "#fff5f7", surface: "#ffffff", surfaceHover: "#fff0f4", surfacePressed: "#ffe4ec",
-			border: "#f4d8e2", text: "#3a2430", textMuted: "#735564", accent: "#c92a63", danger: "#c42840",
-		},
-		dark: palette{
-			bg: "#1c1218", surface: "#271a22", surfaceHover: "#32222c", surfacePressed: "#3d2a36",
-			border: "#543b4a", text: "#faf0f4", textMuted: "#cfb2c1", accent: "#f472a6", danger: "#fb7185",
-		},
-		metrics: sakuraMetrics, motion: bouncyMotion, cardActions: sakuraCardActions, scrollbar: sakuraScrollbar,
-		switchStyle: sakuraSwitch, scrollTop: sakuraScrollTop, orderBadge: sakuraOrderBadge, tags: sakuraTags,
-		effects: Effects{Ground: GroundSakura}, surfaceOpacity: 0.94,
+	makeBuiltinPreset(presetSpec{
+		id: "default", metrics: DefaultMetrics, motion: defaultMotion, cardActions: DefaultCardActionStyle,
+		scrollbar: DefaultScrollbarStyle, switchStyle: DefaultSwitchStyle, scrollTop: DefaultScrollTopStyle,
+		orderBadge: DefaultOrderBadgeStyle, tags: DefaultTagStyle,
+		name:     func(m locales.Messages) string { return m.ThemeDefault() },
+		keywords: "default classic green solid 默认 预设 纯色",
+	}),
+	makeBuiltinPreset(presetSpec{
+		id: "mica", metrics: micaMetrics, motion: smoothMotion, cardActions: micaCardActions,
+		scrollbar: micaScrollbar, switchStyle: micaSwitch, scrollTop: micaScrollTop,
+		orderBadge: micaOrderBadge, tags: micaTags, backdrop: &micaBackdrop,
+		name:     func(m locales.Messages) string { return m.ThemeMica() },
+		keywords: "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
+	}),
+	makeBuiltinPreset(presetSpec{
+		id: "acrylic", metrics: acrylicMetrics, motion: smoothMotion, cardActions: acrylicCardActions,
+		scrollbar: acrylicScrollbar, switchStyle: acrylicSwitch, scrollTop: acrylicScrollTop,
+		orderBadge: acrylicOrderBadge, tags: acrylicTags, backdrop: &acrylicBackdrop,
+		name:     func(m locales.Messages) string { return m.ThemeAcrylic() },
+		keywords: "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
+	}),
+	makeBuiltinPreset(presetSpec{
+		id: "sakura", metrics: sakuraMetrics, motion: bouncyMotion, cardActions: sakuraCardActions,
+		scrollbar: sakuraScrollbar, switchStyle: sakuraSwitch, scrollTop: sakuraScrollTop,
+		orderBadge: sakuraOrderBadge, tags: sakuraTags, effects: Effects{Ground: GroundSakura},
 		name:     func(m locales.Messages) string { return m.ThemeSakura() },
 		keywords: "sakura pink cherry blossom 樱花 櫻花 粉",
 	}),
-	makePreset(presetSpec{
-		id: "walnut",
-		light: palette{
-			bg: "#f9f2e9", surface: "#fffaf4", surfaceHover: "#f5ece1", surfacePressed: "#ebdfd0",
-			border: "#e6d7c6", text: "#26170b", textMuted: "#65503f", accent: "#b84d06", danger: "#b42d1c",
-		},
-		dark: palette{
-			bg: "#20140b", surface: "#2b1c11", surfaceHover: "#362417", surfacePressed: "#422d1e",
-			border: "#573d2a", text: "#f8f3eb", textMuted: "#ccb7a1", accent: "#fa8927", danger: "#ff6e5f",
-		},
-		metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions, scrollbar: walnutScrollbar,
-		switchStyle: walnutSwitch, scrollTop: walnutScrollTop, orderBadge: walnutOrderBadge, tags: walnutTags,
-		effects: Effects{Ground: GroundWarmVignette}, surfaceOpacity: 0.95,
+	makeBuiltinPreset(presetSpec{
+		id: "walnut", metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions,
+		scrollbar: walnutScrollbar, switchStyle: walnutSwitch, scrollTop: walnutScrollTop,
+		orderBadge: walnutOrderBadge, tags: walnutTags, effects: Effects{Ground: GroundWarmVignette},
 		name:     func(m locales.Messages) string { return m.ThemeWalnut() },
 		keywords: "walnut warm amber brown wood 胡桃 暖棕",
 	}),
-	makePreset(presetSpec{
-		id: "cyberpunk",
-		light: palette{
-			bg: "#f3f0ff", surface: "#ffffff", surfaceHover: "#f6f2ff", surfacePressed: "#ebe3ff",
-			border: "#c4b5fd", text: "#1a1033", textMuted: "#0c6982", accent: "#d1186a", danger: "#d41942",
-		},
-		dark: palette{
-			bg: "#0a0718", surface: "#140e29", surfaceHover: "#1e163d", surfacePressed: "#291e52",
-			border: "#4b4d96", text: "#eef8ff", textMuted: "#8be0f0", accent: "#ff4da6", danger: "#ff5c7c",
-		},
-		metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions, scrollbar: cyberpunkScrollbar,
-		switchStyle: cyberpunkSwitch, scrollTop: cyberpunkScrollTop, orderBadge: cyberpunkOrderBadge, tags: cyberpunkTags,
-		effects: Effects{Ground: GroundCyberpunk}, surfaceOpacity: 0.90,
+	makeBuiltinPreset(presetSpec{
+		id: "cyberpunk", metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions,
+		scrollbar: cyberpunkScrollbar, switchStyle: cyberpunkSwitch, scrollTop: cyberpunkScrollTop,
+		orderBadge: cyberpunkOrderBadge, tags: cyberpunkTags, effects: Effects{Ground: GroundCyberpunk},
 		name:     func(m locales.Messages) string { return m.ThemeCyberpunk() },
 		keywords: "cyberpunk neon synthwave magenta cyan 赛博朋克 賽博龐克 霓虹",
 	}),
-	makePreset(presetSpec{
-		id: "gold",
-		light: palette{
-			bg: "#f8f4eb", surface: "#fffdf8", surfaceHover: "#f5efe0", surfacePressed: "#ebe2cc",
-			border: "#dfd1b0", text: "#221c10", textMuted: "#66573b", accent: "#8f670e", danger: "#c53030",
-		},
-		dark: palette{
-			bg: "#0e0d0b", surface: "#171510", surfaceHover: "#221e16", surfacePressed: "#2e281d",
-			border: "#5e4e30", text: "#f7f1e3", textMuted: "#c7b68e", accent: "#e5c158", danger: "#f87171",
-		},
-		metrics: goldMetrics, motion: withHoverLift(smoothMotion, -2), cardActions: goldCardActions, scrollbar: goldScrollbar,
-		switchStyle: goldSwitch, scrollTop: goldScrollTop, orderBadge: goldOrderBadge, tags: goldTags,
-		effects: Effects{Ground: GroundGold}, surfaceOpacity: 0.94,
+	makeBuiltinPreset(presetSpec{
+		id: "gold", metrics: goldMetrics, motion: withHoverLift(smoothMotion, -2), cardActions: goldCardActions,
+		scrollbar: goldScrollbar, switchStyle: goldSwitch, scrollTop: goldScrollTop,
+		orderBadge: goldOrderBadge, tags: goldTags, effects: Effects{Ground: GroundGold},
 		name:     func(m locales.Messages) string { return m.ThemeGold() },
 		keywords: "gold obsidian luxury champagne amber 曜金 黑金 鎏金 金色",
 	}),
-	makePreset(presetSpec{
-		id: "mono",
-		light: palette{
-			bg: "#ffffff", surface: "#ffffff", surfaceHover: "#f5f5f5", surfacePressed: "#e5e5e5",
-			border: "#262626", text: "#0a0a0a", textMuted: "#525252", accent: "#111111", danger: "#c81e1e",
-		},
-		dark: palette{
-			bg: "#090909", surface: "#121212", surfaceHover: "#1c1c1c", surfacePressed: "#272727",
-			border: "#484848", text: "#fafafa", textMuted: "#ababab", accent: "#f5f5f5", danger: "#f87171",
-		},
-		metrics: monoMetrics, motion: withHoverLift(snappyMotion, -1), cardActions: monoCardActions, scrollbar: monoScrollbar,
-		switchStyle: monoSwitch, scrollTop: monoScrollTop, orderBadge: monoOrderBadge, tags: monoTags,
+	makeBuiltinPreset(presetSpec{
+		id: "mono", metrics: monoMetrics, motion: withHoverLift(snappyMotion, -1), cardActions: monoCardActions,
+		scrollbar: monoScrollbar, switchStyle: monoSwitch, scrollTop: monoScrollTop,
+		orderBadge: monoOrderBadge, tags: monoTags,
 		name:     func(m locales.Messages) string { return m.ThemeMono() },
 		keywords: "mono monochrome minimal ink black white 极简黑白 極簡黑白 黑白 极简",
 	}),
-	makePreset(presetSpec{
-		id: "mochi",
-		light: palette{
-			bg: "#f7f3ff", surface: "#ffffff", surfaceHover: "#f9f5ff", surfacePressed: "#eee6ff",
-			border: "#e6dcf8", text: "#34264a", textMuted: "#675780", accent: "#7c3aed", danger: "#c81e1e",
-		},
-		dark: palette{
-			bg: "#181424", surface: "#231d33", surfaceHover: "#2d2642", surfacePressed: "#372f50",
-			border: "#4c416e", text: "#f3efff", textMuted: "#bfb3d9", accent: "#a78bfa", danger: "#fb7185",
-		},
-		metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions, scrollbar: mochiScrollbar,
-		switchStyle: mochiSwitch, scrollTop: mochiScrollTop, orderBadge: mochiOrderBadge, tags: mochiTags,
-		effects: Effects{Ground: GroundMochiSparkles}, surfaceOpacity: 0.93,
+	makeBuiltinPreset(presetSpec{
+		id: "mochi", metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions,
+		scrollbar: mochiScrollbar, switchStyle: mochiSwitch, scrollTop: mochiScrollTop,
+		orderBadge: mochiOrderBadge, tags: mochiTags, effects: Effects{Ground: GroundMochiSparkles},
 		name:     func(m locales.Messages) string { return m.ThemeMochi() },
 		keywords: "mochi lavender purple violet 麻薯 麻糬 紫",
 	}),
-	makePreset(presetSpec{
-		id: "terminal",
-		light: palette{
-			bg: "#f2f5f2", surface: "#fbfdfb", surfaceHover: "#edf3ed", surfacePressed: "#e0ebe0",
-			border: "#cad9ca", text: "#0d220d", textMuted: "#446144", accent: "#15803d", danger: "#c81e1e",
-		},
-		dark: palette{
-			bg: "#070c07", surface: "#0d160d", surfaceHover: "#152315", surfacePressed: "#1c2f1c",
-			border: "#2f5a2f", text: "#c8fac4", textMuted: "#82c97e", accent: "#34d369", danger: "#ff6b63",
-		},
-		metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions, scrollbar: terminalScrollbar,
-		switchStyle: terminalSwitch, scrollTop: terminalScrollTop, orderBadge: terminalOrderBadge, tags: terminalTags,
-		effects: Effects{Scanlines: true}, font: defaultTerminalFontForOS(runtime.GOOS),
+	makeBuiltinPreset(presetSpec{
+		id: "terminal", metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions,
+		scrollbar: terminalScrollbar, switchStyle: terminalSwitch, scrollTop: terminalScrollTop,
+		orderBadge: terminalOrderBadge, tags: terminalTags, effects: Effects{Scanlines: true},
 		name:     func(m locales.Messages) string { return m.ThemeTerminal() },
 		keywords: "terminal phosphor matrix green 终端 終端 极客",
 	}),
@@ -909,6 +743,11 @@ type ResolveOptions struct {
 
 // Resolve computes the effective *ui.Theme from user preferences and system state.
 func Resolve(opts ResolveOptions) *ui.Theme {
+	return ResolvePreset(ByID(opts.ThemeID), opts)
+}
+
+// ResolvePreset computes the effective *ui.Theme for preset from user preferences and system state.
+func ResolvePreset(preset Preset, opts ResolveOptions) *ui.Theme {
 	useDark := opts.SystemDark
 	switch opts.ColorMode {
 	case "dark":
@@ -916,7 +755,6 @@ func Resolve(opts ResolveOptions) *ui.Theme {
 	case "light":
 		useDark = false
 	}
-	preset := ByID(opts.ThemeID)
 	base := preset.ThemeFor(useDark)
 	vibrancy := opts.Vibrancy && preset.Backdrop != nil
 	scale := opts.TextScale

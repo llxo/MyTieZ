@@ -1,0 +1,32 @@
+{
+  "id": "cyberpunk",
+  "name": "Cyberpunk",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Neon synthwave magenta and cyan over deep indigo.",
+  "scheme": "dark",
+  "light": {
+    "bg": "#f3f0ff",
+    "surface": "#ffffff",
+    "surface-hover": "#f6f2ff",
+    "surface-pressed": "#ebe3ff",
+    "border": "#c4b5fd",
+    "text": "#1a1033",
+    "text-muted": "#0c6982",
+    "accent": "#d1186a",
+    "danger": "#d41942"
+  },
+  "dark": {
+    "bg": "#0a0718",
+    "surface": "#140e29",
+    "surface-hover": "#1e163d",
+    "surface-pressed": "#291e52",
+    "border": "#4b4d96",
+    "text": "#eef8ff",
+    "text-muted": "#8be0f0",
+    "accent": "#ff4da6",
+    "danger": "#ff5c7c"
+  },
+  "radius": "8px",
+  "surface_opacity": 0.90
+}

@@ -1,0 +1,31 @@
+{
+  "id": "acrylic",
+  "name": "Acrylic",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Frosted Acrylic glass backdrop with cool tinted surfaces.",
+  "scheme": "light",
+  "light": {
+    "bg": "#eef2f7",
+    "surface": "#ffffff",
+    "surface-hover": "#f4f7fb",
+    "surface-pressed": "#e6ecf5",
+    "border": "#dce4ef",
+    "text": "#182235",
+    "text-muted": "#586477",
+    "accent": "#10b981",
+    "danger": "#c42b1c"
+  },
+  "dark": {
+    "bg": "#141720",
+    "surface": "#202430",
+    "surface-hover": "#2a3040",
+    "surface-pressed": "#343b4f",
+    "border": "#3e475c",
+    "text": "#eef2fb",
+    "text-muted": "#a6b2c7",
+    "accent": "#10b981",
+    "danger": "#f87171"
+  },
+  "radius": "20px"
+}

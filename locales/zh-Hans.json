@@ -523,5 +523,43 @@
   "previewActionPasteSelection": "粘贴选中",
   "previewActionCopySelection": "复制选中",
   "previewEmptyHint": "悬停左侧记录查看预览",
-  "settingsGroupAbout": "重置与关于"
+  "settingsGroupAbout": "重置与关于",
+  "settingsSectionThemeColors": "主题与配色",
+  "settingsSectionDisplayLayout": "显示与排版",
+  "settingsThemeImportA11y": "导入主题",
+  "settingsThemeExportA11y": "导出当前主题",
+  "settingsThemeImportDialogTitle": "导入主题配置",
+  "settingsThemeExportDialogTitle": "导出主题配置",
+  "settingsThemeFilterJSON": "主题文件 (JSON)",
+  "settingsThemeExportDone": "主题已导出",
+  "settingsThemeExportErr": "导出主题失败: {err}",
+  "@settingsThemeExportErr": {
+    "placeholders": {
+      "err": { "type": "String" }
+    }
+  },
+  "settingsThemeImportDone": "已导入主题「{name}」",
+  "@settingsThemeImportDone": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "settingsThemeImportErr": "导入主题失败: {err}",
+  "@settingsThemeImportErr": {
+    "placeholders": {
+      "err": { "type": "String" }
+    }
+  },
+  "settingsThemeDeleteA11y": "删除自定义主题 {name}",
+  "@settingsThemeDeleteA11y": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "settingsThemeDeleted": "已删除主题「{name}」",
+  "@settingsThemeDeleted": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  }
 }

@@ -1102,6 +1102,25 @@ func TestThemeSettingNormalizationAndPersistence(t *testing.T) {
 	if loadedUnknown.Theme != "default" {
 		t.Fatalf("expected unknown stored theme normalized to %q, got %q", "default", loadedUnknown.Theme)
 	}
+
+	// Custom theme present under baseDir/themes/<id>/theme.json is preserved by LoadSettings.
+	customDir := filepath.Join(st.BaseDir(), "themes", "paper-mint")
+	if err := os.MkdirAll(customDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(customDir, "theme.json"), []byte(`{"id":"paper-mint","name":"Paper Mint"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE app_settings SET value = ? WHERE key = 'config'`, `{"theme":"paper-mint"}`); err != nil {
+		t.Fatal(err)
+	}
+	loadedCustom, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loadedCustom.Theme != "paper-mint" {
+		t.Fatalf("expected installed custom theme %q preserved, got %q", "paper-mint", loadedCustom.Theme)
+	}
 }
 
 func TestMultiDimensionalSortAndUsageTracking(t *testing.T) {

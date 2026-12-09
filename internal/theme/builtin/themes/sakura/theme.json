@@ -1,0 +1,32 @@
+{
+  "id": "sakura",
+  "name": "Sakura",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Soft cherry blossom pinks with pill-rounded controls.",
+  "scheme": "light",
+  "light": {
+    "bg": "#fff5f7",
+    "surface": "#ffffff",
+    "surface-hover": "#fff0f4",
+    "surface-pressed": "#ffe4ec",
+    "border": "#f4d8e2",
+    "text": "#3a2430",
+    "text-muted": "#735564",
+    "accent": "#c92a63",
+    "danger": "#c42840"
+  },
+  "dark": {
+    "bg": "#1c1218",
+    "surface": "#271a22",
+    "surface-hover": "#32222c",
+    "surface-pressed": "#3d2a36",
+    "border": "#543b4a",
+    "text": "#faf0f4",
+    "text-muted": "#cfb2c1",
+    "accent": "#f472a6",
+    "danger": "#fb7185"
+  },
+  "radius": "22px",
+  "surface_opacity": 0.94
+}

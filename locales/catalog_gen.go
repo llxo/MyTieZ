@@ -3843,3 +3843,141 @@ func SettingsGroupAbout() string { return In(i18n.Locale()).SettingsGroupAbout()
 func (msgs Messages) SettingsGroupAbout() string {
 	return Catalog.Format(msgs.locale, "settingsGroupAbout", nil)
 }
+
+// SettingsSectionThemeColors says "主题与配色"
+// in the language the app shows.
+func SettingsSectionThemeColors() string { return In(i18n.Locale()).SettingsSectionThemeColors() }
+
+// SettingsSectionThemeColors says "主题与配色"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionThemeColors() string {
+	return Catalog.Format(msgs.locale, "settingsSectionThemeColors", nil)
+}
+
+// SettingsSectionDisplayLayout says "显示与排版"
+// in the language the app shows.
+func SettingsSectionDisplayLayout() string { return In(i18n.Locale()).SettingsSectionDisplayLayout() }
+
+// SettingsSectionDisplayLayout says "显示与排版"
+// in the language of msgs.
+func (msgs Messages) SettingsSectionDisplayLayout() string {
+	return Catalog.Format(msgs.locale, "settingsSectionDisplayLayout", nil)
+}
+
+// SettingsThemeImportA11y says "导入主题"
+// in the language the app shows.
+func SettingsThemeImportA11y() string { return In(i18n.Locale()).SettingsThemeImportA11y() }
+
+// SettingsThemeImportA11y says "导入主题"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeImportA11y() string {
+	return Catalog.Format(msgs.locale, "settingsThemeImportA11y", nil)
+}
+
+// SettingsThemeExportA11y says "导出当前主题"
+// in the language the app shows.
+func SettingsThemeExportA11y() string { return In(i18n.Locale()).SettingsThemeExportA11y() }
+
+// SettingsThemeExportA11y says "导出当前主题"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeExportA11y() string {
+	return Catalog.Format(msgs.locale, "settingsThemeExportA11y", nil)
+}
+
+// SettingsThemeImportDialogTitle says "导入主题配置"
+// in the language the app shows.
+func SettingsThemeImportDialogTitle() string {
+	return In(i18n.Locale()).SettingsThemeImportDialogTitle()
+}
+
+// SettingsThemeImportDialogTitle says "导入主题配置"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeImportDialogTitle() string {
+	return Catalog.Format(msgs.locale, "settingsThemeImportDialogTitle", nil)
+}
+
+// SettingsThemeExportDialogTitle says "导出主题配置"
+// in the language the app shows.
+func SettingsThemeExportDialogTitle() string {
+	return In(i18n.Locale()).SettingsThemeExportDialogTitle()
+}
+
+// SettingsThemeExportDialogTitle says "导出主题配置"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeExportDialogTitle() string {
+	return Catalog.Format(msgs.locale, "settingsThemeExportDialogTitle", nil)
+}
+
+// SettingsThemeFilterJSON says "主题文件 (JSON)"
+// in the language the app shows.
+func SettingsThemeFilterJSON() string { return In(i18n.Locale()).SettingsThemeFilterJSON() }
+
+// SettingsThemeFilterJSON says "主题文件 (JSON)"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeFilterJSON() string {
+	return Catalog.Format(msgs.locale, "settingsThemeFilterJSON", nil)
+}
+
+// SettingsThemeExportDone says "主题已导出"
+// in the language the app shows.
+func SettingsThemeExportDone() string { return In(i18n.Locale()).SettingsThemeExportDone() }
+
+// SettingsThemeExportDone says "主题已导出"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeExportDone() string {
+	return Catalog.Format(msgs.locale, "settingsThemeExportDone", nil)
+}
+
+// SettingsThemeExportErr says "导出主题失败: {err}"
+// in the language the app shows.
+func SettingsThemeExportErr(err string) string { return In(i18n.Locale()).SettingsThemeExportErr(err) }
+
+// SettingsThemeExportErr says "导出主题失败: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeExportErr(err string) string {
+	return Catalog.Format(msgs.locale, "settingsThemeExportErr", map[string]any{"err": err})
+}
+
+// SettingsThemeImportDone says "已导入主题「{name}」"
+// in the language the app shows.
+func SettingsThemeImportDone(name string) string {
+	return In(i18n.Locale()).SettingsThemeImportDone(name)
+}
+
+// SettingsThemeImportDone says "已导入主题「{name}」"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeImportDone(name string) string {
+	return Catalog.Format(msgs.locale, "settingsThemeImportDone", map[string]any{"name": name})
+}
+
+// SettingsThemeImportErr says "导入主题失败: {err}"
+// in the language the app shows.
+func SettingsThemeImportErr(err string) string { return In(i18n.Locale()).SettingsThemeImportErr(err) }
+
+// SettingsThemeImportErr says "导入主题失败: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeImportErr(err string) string {
+	return Catalog.Format(msgs.locale, "settingsThemeImportErr", map[string]any{"err": err})
+}
+
+// SettingsThemeDeleteA11y says "删除自定义主题 {name}"
+// in the language the app shows.
+func SettingsThemeDeleteA11y(name string) string {
+	return In(i18n.Locale()).SettingsThemeDeleteA11y(name)
+}
+
+// SettingsThemeDeleteA11y says "删除自定义主题 {name}"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeDeleteA11y(name string) string {
+	return Catalog.Format(msgs.locale, "settingsThemeDeleteA11y", map[string]any{"name": name})
+}
+
+// SettingsThemeDeleted says "已删除主题「{name}」"
+// in the language the app shows.
+func SettingsThemeDeleted(name string) string { return In(i18n.Locale()).SettingsThemeDeleted(name) }
+
+// SettingsThemeDeleted says "已删除主题「{name}」"
+// in the language of msgs.
+func (msgs Messages) SettingsThemeDeleted(name string) string {
+	return Catalog.Format(msgs.locale, "settingsThemeDeleted", map[string]any{"name": name})
+}

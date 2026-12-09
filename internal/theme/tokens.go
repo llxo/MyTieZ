@@ -825,6 +825,10 @@ type BackdropPreset struct {
 // Preset defines a complete theme bundle including light/dark palettes, metrics, motion, control styles, scrollbar, backdrop, and effects.
 type Preset struct {
 	ID             string
+	Version        string
+	Author         string
+	Description    string
+	Builtin        bool
 	Light          *ui.Theme
 	Dark           *ui.Theme
 	Metrics        Metrics

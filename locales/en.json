@@ -389,5 +389,18 @@
   "previewActionPasteSelection": "Paste Selection",
   "previewActionCopySelection": "Copy Selection",
   "previewEmptyHint": "Hover an item on the left to preview",
-  "settingsGroupAbout": "Reset & About"
+  "settingsGroupAbout": "Reset & About",
+  "settingsSectionThemeColors": "Theme & Colors",
+  "settingsSectionDisplayLayout": "Display & Typography",
+  "settingsThemeImportA11y": "Import Theme",
+  "settingsThemeExportA11y": "Export Current Theme",
+  "settingsThemeImportDialogTitle": "Import Theme",
+  "settingsThemeExportDialogTitle": "Export Theme",
+  "settingsThemeFilterJSON": "Theme File (JSON)",
+  "settingsThemeExportDone": "Theme exported",
+  "settingsThemeExportErr": "Failed to export theme: {err}",
+  "settingsThemeImportDone": "Imported theme \"{name}\"",
+  "settingsThemeImportErr": "Failed to import theme: {err}",
+  "settingsThemeDeleteA11y": "Delete custom theme {name}",
+  "settingsThemeDeleted": "Deleted theme \"{name}\""
 }

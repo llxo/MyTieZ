@@ -1,7 +1,13 @@
 package app
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
 	"mytiez/internal/theme"
+	"mytiez/locales"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -34,6 +40,9 @@ var applyThemeSourceFn = func(source mygo.ThemeSource) {
 }
 
 type themeCacheState struct {
+	customLoaded  bool
+	customDir     string
+	custom        []theme.Preset
 	presetValid   bool
 	presetID      string
 	preset        theme.Preset
@@ -46,11 +55,63 @@ type themeCacheState struct {
 	resolvedTheme *ui.Theme
 }
 
+func (a *clipApp) themesDir() string {
+	if a.themeCache.customDir != "" {
+		return a.themeCache.customDir
+	}
+	if a.store != nil && a.store.BaseDir() != "" {
+		return filepath.Join(a.store.BaseDir(), "themes")
+	}
+	return ""
+}
+
+func (a *clipApp) customThemes() []theme.Preset {
+	if !a.themeCache.customLoaded {
+		a.themeCache.customLoaded = true
+		a.themeCache.custom = theme.LoadCustomThemes(a.themesDir())
+	}
+	return a.themeCache.custom
+}
+
+func (a *clipApp) reloadCustomThemes() {
+	a.themeCache.customLoaded = true
+	a.themeCache.custom = theme.LoadCustomThemes(a.themesDir())
+	a.themeCache.presetValid = false
+	a.themeCache.metricsValid = false
+	a.themeCache.resolvedValid = false
+}
+
+func (a *clipApp) allThemes() []theme.Preset {
+	custom := a.customThemes()
+	out := make([]theme.Preset, 0, len(theme.All)+len(custom))
+	out = append(out, theme.All...)
+	out = append(out, custom...)
+	return out
+}
+
+func (a *clipApp) findThemePreset(id string) (theme.Preset, bool) {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	for _, p := range a.customThemes() {
+		if p.ID == norm {
+			return p, true
+		}
+	}
+	for _, p := range theme.All {
+		if p.ID == norm {
+			return p, true
+		}
+	}
+	return theme.All[0], false
+}
+
 func (a *clipApp) activePreset() theme.Preset {
 	if a.themeCache.presetValid && a.themeCache.presetID == a.settings.Theme {
 		return a.themeCache.preset
 	}
-	p := theme.ByID(a.settings.Theme)
+	p, ok := a.findThemePreset(a.settings.Theme)
+	if !ok {
+		p = theme.All[0]
+	}
 	a.themeCache.presetValid = true
 	a.themeCache.presetID = a.settings.Theme
 	a.themeCache.preset = p
@@ -225,9 +286,146 @@ func (a *clipApp) resolveTheme(c *ui.Context) *ui.Theme {
 	if a.themeCache.resolvedValid && a.themeCache.resolvedOpts == opts {
 		return a.themeCache.resolvedTheme
 	}
-	resolved := theme.Resolve(opts)
+	resolved := theme.ResolvePreset(a.activePreset(), opts)
 	a.themeCache.resolvedValid = true
 	a.themeCache.resolvedOpts = opts
 	a.themeCache.resolvedTheme = resolved
 	return resolved
+}
+
+func (a *clipApp) exportCurrentThemeJSON(msgs locales.Messages) ([]byte, string, error) {
+	preset := a.activePreset()
+	manifest := theme.ManifestFromPreset(preset, preset.Name(msgs), theme.ResolveOptions{
+		AccentColor:     a.settings.AccentColor,
+		BackgroundColor: a.settings.BackgroundColor,
+		SurfaceColor:    a.settings.SurfaceColor,
+		SurfaceOpacity:  a.settings.SurfaceOpacity,
+		BorderColor:     a.settings.BorderColor,
+		TextColor:       a.settings.TextColor,
+		FontFamily:      a.settings.FontFamily,
+	}, a.settings.CardRadius)
+	data, err := theme.MarshalThemeManifest(manifest)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, fmt.Sprintf("%s.theme.json", preset.ID), nil
+}
+
+func (a *clipApp) applyImportedManifest(m theme.ThemeManifest, msgs locales.Messages) error {
+	saved, err := theme.SaveCustomTheme(a.themesDir(), m, a.customThemes())
+	if err != nil {
+		return err
+	}
+	a.reloadCustomThemes()
+	a.settings.Theme = saved.ID
+	a.settings.AccentColor = ""
+	a.richCache.clear()
+	a.tags.clearRenderCache()
+	a.applyColorMode()
+	a.applyBackdrop()
+	a.persistSettings()
+	a.setStatus(msgs.SettingsThemeImportDone(saved.Name))
+	return nil
+}
+
+func (a *clipApp) deleteCustomTheme(id string, msgs locales.Messages) {
+	preset, ok := a.findThemePreset(id)
+	if !ok || preset.Builtin {
+		return
+	}
+	name := preset.Name(msgs)
+	if err := theme.DeleteCustomTheme(a.themesDir(), preset.ID); err != nil {
+		a.setStatus(msgs.SettingsThemeImportErr(err.Error()))
+		return
+	}
+	a.reloadCustomThemes()
+	if strings.EqualFold(a.settings.Theme, preset.ID) {
+		a.setTheme("default")
+	}
+	a.setStatus(msgs.SettingsThemeDeleted(name))
+}
+
+func (a *clipApp) startExportTheme(msgs locales.Messages) {
+	if a.panelWin.pickingApp {
+		return
+	}
+	data, defaultName, err := a.exportCurrentThemeJSON(msgs)
+	if err != nil {
+		a.setStatus(msgs.SettingsThemeExportErr(err.Error()))
+		return
+	}
+	panel := a.panel
+	a.panelWin.pickingApp = true
+	go func() {
+		dstPath, saveErr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent:      panel,
+			Title:       msgs.SettingsThemeExportDialogTitle(),
+			DefaultPath: defaultName,
+			Filters: []mygo.FileFilter{
+				{Name: msgs.SettingsThemeFilterJSON(), Extensions: []string{"json"}},
+			},
+		})
+		if saveErr == nil && strings.TrimSpace(dstPath) != "" {
+			saveErr = os.WriteFile(dstPath, data, 0o644)
+		}
+		if panel == nil {
+			return
+		}
+		panel.Update(func() {
+			a.panelWin.pickingApp = false
+			if saveErr != nil {
+				a.setStatus(msgs.SettingsThemeExportErr(saveErr.Error()))
+				return
+			}
+			if strings.TrimSpace(dstPath) != "" {
+				a.setStatus(msgs.SettingsThemeExportDone())
+			}
+		})
+	}()
+}
+
+func (a *clipApp) startImportTheme(msgs locales.Messages) {
+	if a.panelWin.pickingApp {
+		return
+	}
+	panel := a.panel
+	a.panelWin.pickingApp = true
+	go func() {
+		paths, openErr := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: panel,
+			Title:  msgs.SettingsThemeImportDialogTitle(),
+			Filters: []mygo.FileFilter{
+				{Name: msgs.SettingsThemeFilterJSON(), Extensions: []string{"json"}},
+			},
+		})
+		var manifest theme.ThemeManifest
+		var parseErr error
+		if openErr == nil && len(paths) > 0 && strings.TrimSpace(paths[0]) != "" {
+			var raw []byte
+			raw, parseErr = os.ReadFile(paths[0])
+			if parseErr == nil {
+				manifest, parseErr = theme.ParseThemeManifest(raw)
+			}
+		}
+		if panel == nil {
+			return
+		}
+		panel.Update(func() {
+			a.panelWin.pickingApp = false
+			if openErr != nil {
+				a.setStatus(msgs.SettingsThemeImportErr(openErr.Error()))
+				return
+			}
+			if len(paths) == 0 || strings.TrimSpace(paths[0]) == "" {
+				return
+			}
+			if parseErr != nil {
+				a.setStatus(msgs.SettingsThemeImportErr(parseErr.Error()))
+				return
+			}
+			if err := a.applyImportedManifest(manifest, msgs); err != nil {
+				a.setStatus(msgs.SettingsThemeImportErr(err.Error()))
+			}
+		})
+	}()
 }

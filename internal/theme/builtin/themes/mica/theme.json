@@ -1,0 +1,31 @@
+{
+  "id": "mica",
+  "name": "Mica",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Translucent Windows 11 Mica backdrop with crisp Fluent surfaces.",
+  "scheme": "light",
+  "light": {
+    "bg": "#f4f6f9",
+    "surface": "#ffffff",
+    "surface-hover": "#f8fafc",
+    "surface-pressed": "#eef2f6",
+    "border": "#e4e7ec",
+    "text": "#182235",
+    "text-muted": "#5d6676",
+    "accent": "#10b981",
+    "danger": "#c42b1c"
+  },
+  "dark": {
+    "bg": "#181818",
+    "surface": "#242424",
+    "surface-hover": "#2e2e2e",
+    "surface-pressed": "#383838",
+    "border": "#444444",
+    "text": "#eeeeee",
+    "text-muted": "#adadad",
+    "accent": "#10b981",
+    "danger": "#f87171"
+  },
+  "radius": "16px"
+}

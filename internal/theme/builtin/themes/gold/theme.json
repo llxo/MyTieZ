@@ -1,0 +1,32 @@
+{
+  "id": "gold",
+  "name": "Gold",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Obsidian and champagne gold palette with subtle warmth.",
+  "scheme": "dark",
+  "light": {
+    "bg": "#f8f4eb",
+    "surface": "#fffdf8",
+    "surface-hover": "#f5efe0",
+    "surface-pressed": "#ebe2cc",
+    "border": "#dfd1b0",
+    "text": "#221c10",
+    "text-muted": "#66573b",
+    "accent": "#8f670e",
+    "danger": "#c53030"
+  },
+  "dark": {
+    "bg": "#0e0d0b",
+    "surface": "#171510",
+    "surface-hover": "#221e16",
+    "surface-pressed": "#2e281d",
+    "border": "#5e4e30",
+    "text": "#f7f1e3",
+    "text-muted": "#c7b68e",
+    "accent": "#e5c158",
+    "danger": "#f87171"
+  },
+  "radius": "14px",
+  "surface_opacity": 0.94
+}

@@ -1,0 +1,32 @@
+{
+  "id": "walnut",
+  "name": "Walnut",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Warm walnut wood neutrals with amber tangerine accents.",
+  "scheme": "light",
+  "light": {
+    "bg": "#f9f2e9",
+    "surface": "#fffaf4",
+    "surface-hover": "#f5ece1",
+    "surface-pressed": "#ebdfd0",
+    "border": "#e6d7c6",
+    "text": "#26170b",
+    "text-muted": "#65503f",
+    "accent": "#b84d06",
+    "danger": "#b42d1c"
+  },
+  "dark": {
+    "bg": "#20140b",
+    "surface": "#2b1c11",
+    "surface-hover": "#362417",
+    "surface-pressed": "#422d1e",
+    "border": "#573d2a",
+    "text": "#f8f3eb",
+    "text-muted": "#ccb7a1",
+    "accent": "#fa8927",
+    "danger": "#ff6e5f"
+  },
+  "radius": "10px",
+  "surface_opacity": 0.95
+}

@@ -389,5 +389,18 @@
   "previewActionPasteSelection": "貼上選取",
   "previewActionCopySelection": "複製選取",
   "previewEmptyHint": "懸停左側記錄檢視預覽",
-  "settingsGroupAbout": "重設與關於"
+  "settingsGroupAbout": "重設與關於",
+  "settingsSectionThemeColors": "主題與配色",
+  "settingsSectionDisplayLayout": "顯示與排版",
+  "settingsThemeImportA11y": "匯入主題",
+  "settingsThemeExportA11y": "匯出目前主題",
+  "settingsThemeImportDialogTitle": "匯入主題設定",
+  "settingsThemeExportDialogTitle": "匯出主題設定",
+  "settingsThemeFilterJSON": "主題檔案 (JSON)",
+  "settingsThemeExportDone": "主題已匯出",
+  "settingsThemeExportErr": "匯出主題失敗: {err}",
+  "settingsThemeImportDone": "已匯入主題「{name}」",
+  "settingsThemeImportErr": "匯入主題失敗: {err}",
+  "settingsThemeDeleteA11y": "刪除自訂主題 {name}",
+  "settingsThemeDeleted": "已刪除主題「{name}」"
 }
