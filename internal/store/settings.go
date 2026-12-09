@@ -154,19 +154,6 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		return DefaultSettings(), err
 	}
-	if !cfg.NoFocusMode {
-		var rawMap map[string]json.RawMessage
-		if json.Unmarshal([]byte(raw), &rawMap) == nil {
-			if _, ok := rawMap["no_focus_mode"]; !ok {
-				var legacy struct {
-					HotkeyNoFocus bool `json:"hotkey_no_focus"`
-				}
-				if json.Unmarshal([]byte(raw), &legacy) == nil && legacy.HotkeyNoFocus {
-					cfg.NoFocusMode = true
-				}
-			}
-		}
-	}
 	switch cfg.FollowMouseAnchor {
 	case "top_left", "side_center", "vertical_center":
 	default:
@@ -174,24 +161,6 @@ func (s *Store) LoadSettings() (Settings, error) {
 	}
 	if cfg.ColorMode != "system" && cfg.ColorMode != "light" && cfg.ColorMode != "dark" {
 		cfg.ColorMode = "system"
-	}
-	if strings.TrimSpace(cfg.Theme) == "" || cfg.Theme == "default" {
-		var rawMap map[string]json.RawMessage
-		if json.Unmarshal([]byte(raw), &rawMap) == nil {
-			if _, hasTheme := rawMap["theme"]; !hasTheme {
-				var legacy struct {
-					BackdropMode string `json:"backdrop_mode"`
-				}
-				if json.Unmarshal([]byte(raw), &legacy) == nil {
-					switch legacy.BackdropMode {
-					case "mica", "mica_alt":
-						cfg.Theme = "mica"
-					case "acrylic", "acrylic_base":
-						cfg.Theme = "acrylic"
-					}
-				}
-			}
-		}
 	}
 	cfg.Theme = NormalizeThemeID(cfg.Theme)
 	cfg.AccentColor = NormalizeHexColor(cfg.AccentColor)

@@ -219,7 +219,6 @@ func OpenStore(baseDir string) (*Store, error) {
 	st := &Store{db: db, baseDir: baseDir, imageDir: imageDir}
 	st.revision.Store(1)
 	st.tagRevision.Store(1)
-	st.alignSensitiveEncryption()
 	return st, nil
 }
 
@@ -253,14 +252,6 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	if _, err := db.Exec(schema); err != nil {
 		return err
 	}
-	if err := ensureColumns(db, "clip_items", [][2]string{
-		{"tags_json", "TEXT NOT NULL DEFAULT '[]'"},
-		{"pin_order", "INTEGER NOT NULL DEFAULT 0"},
-		{"use_count", "INTEGER NOT NULL DEFAULT 0"},
-		{"last_used_at", "INTEGER NOT NULL DEFAULT 0"},
-	}); err != nil {
-		return err
-	}
 	const indexes = `
 CREATE INDEX IF NOT EXISTS idx_clip_items_order ON clip_items(pinned DESC, pin_order ASC, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_clip_items_order_id ON clip_items(pinned DESC, pin_order ASC, updated_at DESC, id DESC);
@@ -272,40 +263,6 @@ CREATE INDEX IF NOT EXISTS idx_clip_items_tags ON clip_items(tags_json) WHERE ta
 `
 	_, err := db.Exec(indexes)
 	return err
-}
-
-func ensureColumns(db *sql.DB, table string, cols [][2]string) error {
-	rows, err := db.Query("PRAGMA table_info(" + table + ")")
-	if err != nil {
-		return err
-	}
-	existing := make(map[string]struct{}, 24)
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull, pk int
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		existing[name] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	_ = rows.Close()
-
-	for _, col := range cols {
-		if _, ok := existing[col[0]]; ok {
-			continue
-		}
-		if _, err := db.Exec("ALTER TABLE " + table + " ADD COLUMN " + col[0] + " " + col[1]); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *Store) BaseDir() string {
@@ -424,84 +381,4 @@ func decryptItemFields(it *ClipItem) error {
 		return err
 	}
 	return nil
-}
-
-func (s *Store) alignSensitiveEncryption() {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	prefixLen := len(EncryptPrefix)
-	rows, err := s.db.Query(`
-SELECT id, text_content, html_content, preview, tags_json
-FROM clip_items
-WHERE (
-	(substr(text_content, 1, ?) = ? OR substr(preview, 1, ?) = ? OR substr(html_content, 1, ?) = ?)
-	AND NOT (
-		tags_json != '[]' AND tags_json != ''
-		AND (lower(tags_json) LIKE '%"sensitive"%' OR tags_json LIKE '%"密码"%' OR lower(tags_json) LIKE '%"password"%')
-	)
-) OR (
-	tags_json != '[]' AND tags_json != ''
-	AND (lower(tags_json) LIKE '%sensitive%' OR tags_json LIKE '%密码%' OR lower(tags_json) LIKE '%password%')
-	AND (
-		(text_content != '' AND substr(text_content, 1, ?) != ?)
-		OR (preview != '' AND substr(preview, 1, ?) != ?)
-		OR (html_content != '' AND substr(html_content, 1, ?) != ?)
-	)
-)
-`,
-		prefixLen, EncryptPrefix, prefixLen, EncryptPrefix, prefixLen, EncryptPrefix,
-		prefixLen, EncryptPrefix, prefixLen, EncryptPrefix, prefixLen, EncryptPrefix,
-	)
-	if err != nil {
-		return
-	}
-	type alignRow struct {
-		id      int64
-		text    string
-		html    string
-		preview string
-	}
-	var updates []alignRow
-	for rows.Next() {
-		var id int64
-		var text, html, preview, tagsJSON string
-		if err := rows.Scan(&id, &text, &html, &preview, &tagsJSON); err != nil {
-			continue
-		}
-		var tags []string
-		if tagsJSON != "" && tagsJSON != "[]" {
-			_ = json.Unmarshal([]byte(tagsJSON), &tags)
-		}
-		nextText, nextHTML, nextPreview, err := encryptSensitiveFields(text, html, preview, HasSensitiveTag(tags))
-		if err != nil {
-			continue
-		}
-		if nextText != text || nextHTML != html || nextPreview != preview {
-			updates = append(updates, alignRow{
-				id:      id,
-				text:    nextText,
-				html:    nextHTML,
-				preview: nextPreview,
-			})
-		}
-	}
-	_ = rows.Close()
-	if len(updates) == 0 {
-		return
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, u := range updates {
-		if _, err := tx.Exec(
-			`UPDATE clip_items SET text_content = ?, html_content = ?, preview = ? WHERE id = ?`,
-			u.text, u.html, u.preview, u.id,
-		); err != nil {
-			return
-		}
-	}
-	_ = tx.Commit()
 }
