@@ -135,10 +135,7 @@ func (a *clipApp) hidePanelWindow() {
 	a.stopKeyRouting()
 	a.edgeDock.pos = dockNone
 	a.noActivate.routedSearch = false
-	if len(a.revealedSensitive) > 0 {
-		a.revealedSensitive = nil
-		a.revealedVer++
-	}
+	a.sensitive.clear()
 	a.uiScale.dragging = false
 	a.confirm.closeAll()
 	a.closeTextEditor()

@@ -160,8 +160,8 @@ func TestStickerOpenFromCardMenuAndActionBar(t *testing.T) {
 	if got := a.openImageSticker(imgItem); got != nil {
 		t.Fatalf("expected nil sticker when image file is missing")
 	}
-	if a.pendingToast != locales.StatusImgMissing() {
-		t.Fatalf("expected missing image toast %q, got %q", locales.StatusImgMissing(), a.pendingToast)
+	if a.toast.message != locales.StatusImgMissing() {
+		t.Fatalf("expected missing image toast %q, got %q", locales.StatusImgMissing(), a.toast.message)
 	}
 }
 

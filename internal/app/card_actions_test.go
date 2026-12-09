@@ -79,8 +79,8 @@ func TestSaveImageAsContextMenuAction(t *testing.T) {
 	})
 	_ = os.Remove(imgItem.ImagePath)
 	a.saveImageAs(imgItem)
-	if dialogCalled || a.pendingToast != locales.StatusImgMissing() {
-		t.Fatalf("expected missing image toast without dialog, called=%v toast=%q", dialogCalled, a.pendingToast)
+	if dialogCalled || a.toast.message != locales.StatusImgMissing() {
+		t.Fatalf("expected missing image toast without dialog, called=%v toast=%q", dialogCalled, a.toast.message)
 	}
 }
 

@@ -41,33 +41,31 @@ type clipApp struct {
 	filterIdx      int // 0: all, 1: text, 2: image, 3: file, 4: link, 5: code, 6: rich text
 	selected       int
 	listUI         historyListUIState
-	settingsScroll ui.ScrollState
 	tags           tagState
 	loaded         loadedHistoryState
 	sortMenu       sortMenuState
 	tray           trayState
 
-	thumbs            *bitmapCache
-	appIcons          *bitmapCache
-	richCache         richSpanCacheState
-	themeCache        themeCacheState
-	renderCache       cardRenderCacheState
-	revealedSensitive map[int64]bool
-	revealedVer       uint64
-	extEdit           externalEditState
-	cardMenu          cardMenuState
+	thumbs      *bitmapCache
+	appIcons    *bitmapCache
+	richCache   richSpanCacheState
+	themeCache  themeCacheState
+	renderCache cardRenderCacheState
+	sensitive   sensitiveRevealState
+	extEdit     externalEditState
+	cardMenu    cardMenuState
 
-	panelWin     panelWindowState
-	noActivate   noActivateState
-	edgeDock     edgeDockState
-	panelSize    panelSizeState
-	adminOps     adminOpsState
-	quitting     bool
-	persist      settingsPersistState
-	memTrim      memTrimState
-	updater      updaterState
+	panelWin  panelWindowState
+	noActivate noActivateState
+	edgeDock  edgeDockState
+	panelSize panelSizeState
+	adminOps  adminOpsState
+	quitting  bool
+	persist   settingsPersistState
+	memTrim   memTrimState
+	updater   updaterState
 
-	showSettings   bool
+	settingsPage   settingsPageState
 	confirm        confirmDialogState
 	clearUndo      clearUndoState
 	scrollUI       scrollRevealState
@@ -80,10 +78,9 @@ type clipApp struct {
 	copyRulesUI    copyRulesUIState
 	hotkeyRec      hotkeyRecorderState
 	queue          pasteQueueState
-	multiSelect         multiSelectState
-	pendingToast        string
-	pendingToastTimeout time.Duration
-	saveQueue           saveQueueState
+	multiSelect    multiSelectState
+	toast          toastState
+	saveQueue      saveQueueState
 	backup         backupDialogState
 	textEditor     textEditorState
 	widePreview    widePreviewState
@@ -322,7 +319,7 @@ func (a *clipApp) unloadHiddenIdleState() {
 	a.items = nil
 	a.selected = -1
 	a.loaded.revision = 0
-	a.revealedVer++
+	a.sensitive.ver++
 	a.cardMenu.clearStatCache()
 	a.cardMenu.fileOpen = nil
 

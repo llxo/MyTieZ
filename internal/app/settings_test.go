@@ -36,7 +36,7 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(250 * time.Millisecond)
-	if !a.showSettings || !tt.HasText("常规与启动") || !tt.HasText("窗口行为") || !tt.HasText("快捷键") || !tt.HasText("剪贴板行为") {
+	if !a.settingsPage.open || !tt.HasText("常规与启动") || !tt.HasText("窗口行为") || !tt.HasText("快捷键") || !tt.HasText("剪贴板行为") {
 		t.Fatalf("expected settings groups visible, texts=%q", tt.Texts())
 	}
 	if a.expanded.general || tt.HasText("开机自启动") {
@@ -293,7 +293,7 @@ func TestSettingsFollowMouseAnchorUI(t *testing.T) {
 	defer st.Close()
 
 	a := newClipApp(st, nil)
-	a.showSettings, a.expanded.window = true, true
+	a.settingsPage.open, a.expanded.window = true, true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 
@@ -335,7 +335,7 @@ func TestResetSettingsModalConfirm(t *testing.T) {
 
 	a := newClipApp(st, nil)
 	a.reload()
-	a.showSettings = true
+	a.settingsPage.open = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 	tt.Wheel(panelWidth/2, panelHeight/2, 0, 160)
@@ -353,9 +353,9 @@ func TestResetSettingsModalConfirm(t *testing.T) {
 
 	// Escape should dismiss only the global modal and keep settings open.
 	tt.Key(0, ui.KeyEscape)
-	if a.confirm.resetSettings || !a.showSettings || !a.settings.CompactMode {
+	if a.confirm.resetSettings || !a.settingsPage.open || !a.settings.CompactMode {
 		t.Fatalf("expected Escape to dismiss modal while keeping settings open and unchanged, open=%v showSettings=%v compact=%v",
-			a.confirm.resetSettings, a.showSettings, a.settings.CompactMode)
+			a.confirm.resetSettings, a.settingsPage.open, a.settings.CompactMode)
 	}
 
 	if err := tt.Click("恢复初始设置"); err != nil {
@@ -640,9 +640,9 @@ func TestFontPickerLazyAndPersistence(t *testing.T) {
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}
-	if a.showSettings || !a.expanded.appearance || a.expanded.fontPicker || a.expanded.accentPicker || a.fontPicker.query != "" || a.settingsScroll != (ui.ScrollState{}) {
+	if a.settingsPage.open || !a.expanded.appearance || a.expanded.fontPicker || a.expanded.accentPicker || a.fontPicker.query != "" || a.settingsPage.scroll != (ui.ScrollState{}) {
 		t.Fatalf("expected sub-pickers settled and appearance preserved on close: show=%v expanded=%+v query=%q scroll=%+v",
-			a.showSettings, a.expanded, a.fontPicker.query, a.settingsScroll)
+			a.settingsPage.open, a.expanded, a.fontPicker.query, a.settingsPage.scroll)
 	}
 }
 
@@ -673,7 +673,7 @@ func TestColorModeSyncsThemeSource(t *testing.T) {
 
 func TestSettingsSearchAndEscape(t *testing.T) {
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.general = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
@@ -744,17 +744,17 @@ func TestSettingsSearchAndEscape(t *testing.T) {
 
 	// 4. First Escape clears query; second closes floating search; third closes settings.
 	tt.Key(0, ui.KeyEscape)
-	if a.settingsSearch.query != "" || !a.settingsSearch.open || !a.showSettings || !a.expanded.general {
+	if a.settingsSearch.query != "" || !a.settingsSearch.open || !a.settingsPage.open || !a.expanded.general {
 		t.Fatalf("expected first Escape to clear query while keeping floating search open, query=%q searchOpen=%v show=%v general=%v",
-			a.settingsSearch.query, a.settingsSearch.open, a.showSettings, a.expanded.general)
+			a.settingsSearch.query, a.settingsSearch.open, a.settingsPage.open, a.expanded.general)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.settingsSearch.open || !a.showSettings {
+	if a.settingsSearch.open || !a.settingsPage.open {
 		t.Fatalf("expected second Escape to close floating search while staying in settings, searchOpen=%v show=%v",
-			a.settingsSearch.open, a.showSettings)
+			a.settingsSearch.open, a.settingsPage.open)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.showSettings {
+	if a.settingsPage.open {
 		t.Fatalf("expected third Escape to close settings")
 	}
 }
@@ -762,7 +762,7 @@ func TestSettingsSearchAndEscape(t *testing.T) {
 func TestSettingsSearchClearAndEscapeAfterBlur(t *testing.T) {
 	msgs := locales.In("zh-Hans")
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 
@@ -804,7 +804,7 @@ func TestSettingsSearchClearAndEscapeAfterBlur(t *testing.T) {
 
 func TestSettingsHotkeyRecordingCancelsWhenHiddenBySearchOrCollapse(t *testing.T) {
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 
@@ -853,7 +853,7 @@ func TestSettingsHotkeyRecordingCancelsWhenHiddenBySearchOrCollapse(t *testing.T
 func TestSettingsSearchExpandsPrivacyAndCopyRuleSubgroups(t *testing.T) {
 	msgs := locales.In("zh-Hans")
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.settings.PrivacyProtection = true
 	a.settings.CopyRulesEnabled = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
@@ -1011,7 +1011,7 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 
 func TestThemePickerUIAndSearch(t *testing.T) {
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 
@@ -1049,7 +1049,7 @@ func TestThemePickerUIAndSearch(t *testing.T) {
 
 func TestUIScaleSettingAndZoom(t *testing.T) {
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	var gotZoom, gotContentW float32
 	tt := ui.NewTester(func(c *ui.Context) {
 		a.view(c)

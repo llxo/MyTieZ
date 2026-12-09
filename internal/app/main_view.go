@@ -132,7 +132,7 @@ func (a *clipApp) view(c *ui.Context) {
 	}
 
 	ui.Box(c.Key("app-pages")).Fill().Clip().Children(func() {
-		if a.showSettings {
+		if a.settingsPage.open {
 			if !a.hotkeyRec.recording && !a.hasBlockingModal() {
 				if c.Shortcut(ui.Ctrl, ui.KeyF) {
 					a.openSettingsSearch()
@@ -147,7 +147,7 @@ func (a *clipApp) view(c *ui.Context) {
 				}
 			}
 		}
-		if a.showSettings {
+		if a.settingsPage.open {
 			a.settingsView(c)
 		} else {
 			a.mainView(c)
@@ -242,7 +242,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 				a.renderHeaderIconBtn(c, iconSettings, msgs.HeaderSettings(), false, false, func() {
 					a.closeFileMenus()
 					a.closeTextEditor()
-					a.showSettings = true
+					a.settingsPage.open = true
 					a.stopKeyRouting()
 				})
 				a.renderHeaderIconBtn(c, iconClear, msgs.HeaderHide(), false, true, func() {
@@ -358,7 +358,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 		a.listUI.list.Key = func(i int) any { return items[i].ID }
 		a.listUI.list.Label = func(i int) string {
 			it := items[i]
-			if store.HasSensitiveTag(it.Tags) && !a.revealedSensitive[it.ID] {
+			if store.HasSensitiveTag(it.Tags) && !a.sensitive.isRevealed(it.ID) {
 				return msgs.CardSensitiveHidden()
 			}
 			return it.Preview
@@ -476,19 +476,24 @@ const (
 	clearUndoToastDuration = 4 * time.Second
 )
 
+type toastState struct {
+	message string
+	timeout time.Duration
+}
+
 func (a *clipApp) flushPendingToast(c *ui.Context) {
-	if a.pendingToast != "" {
-		timeout := a.pendingToastTimeout
+	if a.toast.message != "" {
+		timeout := a.toast.timeout
 		if timeout <= 0 {
 			timeout = statusToastDuration
 		}
 		c.AddToast(ui.Toast{
-			ID:      a.pendingToast,
-			Title:   a.pendingToast,
+			ID:      a.toast.message,
+			Title:   a.toast.message,
 			Timeout: timeout,
 		})
-		a.pendingToast = ""
-		a.pendingToastTimeout = 0
+		a.toast.message = ""
+		a.toast.timeout = 0
 	}
 	if a.clearUndo.closeToast {
 		a.clearUndo.closeToast = false
@@ -680,7 +685,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	card.
 		Children(func() {
 			isSensitive := store.HasSensitiveTag(item.Tags)
-			isRevealed := isSensitive && a.revealedSensitive[item.ID]
+			isRevealed := isSensitive && a.sensitive.isRevealed(item.ID)
 			ui.Row(c).MinHeight(m.CardActionSize).AlignItems(ui.Center).Gap(4).Children(func() {
 				if a.multiSelect.active {
 					a.renderCardOrderBadge(c, t, multiPos, multiPos > 0)
@@ -1105,16 +1110,36 @@ func (a *clipApp) renderCardActionBtn(c *ui.Context, icon *ui.SVG, label string,
 	a.styleCardActionButton(c, ui.ButtonBase(c), icon, label, active, danger).OnClick(onClick)
 }
 
-func (a *clipApp) toggleSensitiveReveal(id int64) {
-	if a.revealedSensitive == nil {
-		a.revealedSensitive = make(map[int64]bool)
+type sensitiveRevealState struct {
+	revealed map[int64]bool
+	ver      uint64
+}
+
+func (s *sensitiveRevealState) isRevealed(id int64) bool {
+	return s.revealed[id]
+}
+
+func (s *sensitiveRevealState) toggle(id int64) {
+	if s.revealed == nil {
+		s.revealed = make(map[int64]bool)
 	}
-	if a.revealedSensitive[id] {
-		delete(a.revealedSensitive, id)
+	if s.revealed[id] {
+		delete(s.revealed, id)
 	} else {
-		a.revealedSensitive[id] = true
+		s.revealed[id] = true
 	}
-	a.revealedVer++
+	s.ver++
+}
+
+func (s *sensitiveRevealState) clear() {
+	if len(s.revealed) > 0 {
+		s.revealed = nil
+		s.ver++
+	}
+}
+
+func (a *clipApp) toggleSensitiveReveal(id int64) {
+	a.sensitive.toggle(id)
 }
 
 func (a *clipApp) renderSensitiveImageMask(c *ui.Context, t *ui.Theme, msgs locales.Messages) {
@@ -1284,7 +1309,7 @@ func (a *clipApp) syncThumbWindowIfNeeded(items []store.ClipItem, firstVisible, 
 		firstID:      firstID,
 		lastID:       lastID,
 		loadedRev:    a.loaded.revision,
-		revealedVer:  a.revealedVer,
+		revealedVer:  a.sensitive.ver,
 		thumbsMutGen: a.thumbs.mutGen.Load(),
 	}
 	if a.renderCache.thumbSync == sig {
@@ -1322,7 +1347,7 @@ func (a *clipApp) syncThumbWindow(items []store.ClipItem, firstVisible, lastVisi
 		if item.Kind != store.KindImage || item.ImagePath == "" {
 			continue
 		}
-		if store.HasSensitiveTag(item.Tags) && !a.revealedSensitive[item.ID] {
+		if store.HasSensitiveTag(item.Tags) && !a.sensitive.isRevealed(item.ID) {
 			a.thumbs.evict(item.ImagePath)
 			continue
 		}

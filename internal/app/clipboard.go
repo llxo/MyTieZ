@@ -476,7 +476,7 @@ func (a *clipApp) plainPasteUsesSelection(panelVisible bool) bool {
 	if !panelVisible {
 		return false
 	}
-	if a.showSettings || a.tags.editingID != 0 || a.multiSelect.active ||
+	if a.settingsPage.open || a.tags.editingID != 0 || a.multiSelect.active ||
 		a.hasBlockingModal() {
 		return false
 	}

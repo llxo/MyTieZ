@@ -146,8 +146,8 @@ func TestMultiSelectQueueCopyAndDelete(t *testing.T) {
 	a.enterMultiSelectWith(itTxt.ID)
 	a.toggleMultiSelectItem(itImg.ID)
 	a.copyMultiSelected()
-	if a.pendingToast != locales.MultiSelectCopiedPartial(1, 2) {
-		t.Fatalf("expected partial copy toast %q, got %q", locales.MultiSelectCopiedPartial(1, 2), a.pendingToast)
+	if a.toast.message != locales.MultiSelectCopiedPartial(1, 2) {
+		t.Fatalf("expected partial copy toast %q, got %q", locales.MultiSelectCopiedPartial(1, 2), a.toast.message)
 	}
 }
 
@@ -185,14 +185,14 @@ func TestSeqPasteHotkeyValidationAndSettingsRender(t *testing.T) {
 	}
 	it, _ := st.UpsertText("queued-item")
 	a.startManualPasteQueue([]int64{it.ID})
-	if a.activeSequentialPasteHotkey() != "" || a.pendingToast != locales.QueueStartedNoHotkeyToast(1) {
-		t.Fatalf("expected conflict fallback toast, active=%q toast=%q", a.activeSequentialPasteHotkey(), a.pendingToast)
+	if a.activeSequentialPasteHotkey() != "" || a.toast.message != locales.QueueStartedNoHotkeyToast(1) {
+		t.Fatalf("expected conflict fallback toast, active=%q toast=%q", a.activeSequentialPasteHotkey(), a.toast.message)
 	}
 	a.clearPasteQueue()
 	a.applyGlobalPlainPasteHotkey("")
 
 	// Render settings view with sequential paste controls.
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.shortcuts = true
 	a.expanded.clipboard = true
 	tt := ui.NewTester(a.view, panelWidth, 1400)

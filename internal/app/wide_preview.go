@@ -368,7 +368,7 @@ func (a *clipApp) renderWidePreviewPane(c *ui.Context, items []store.ClipItem, p
 		var currentSelectedText string
 		ui.Scroll(c.Key("wide-preview-scroll")).TrackScroll(&a.widePreview.scroll).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(4, 2, 8, 2).Gap(10).Children(func() {
-				isHiddenSensitive := store.HasSensitiveTag(fullItem.Tags) && !a.revealedSensitive[fullItem.ID]
+				isHiddenSensitive := store.HasSensitiveTag(fullItem.Tags) && !a.sensitive.isRevealed(fullItem.ID)
 				if isHiddenSensitive {
 					a.widePreview.clearSelection()
 					if fullItem.Kind == store.KindImage {
@@ -590,7 +590,7 @@ func (a *clipApp) renderWidePreviewToolbar(c *ui.Context, item store.ClipItem, c
 			}
 
 			if store.HasSensitiveTag(item.Tags) {
-				isRevealed := a.revealedSensitive[item.ID]
+				isRevealed := a.sensitive.isRevealed(item.ID)
 				eyeIcon := iconEye
 				eyeLabel := msgs.CardSensitiveShow()
 				if isRevealed {

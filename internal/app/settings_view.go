@@ -12,6 +12,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type settingsPageState struct {
+	open   bool
+	scroll ui.ScrollState
+}
+
 // Zero value keeps every group collapsed by default.
 type settingsGroupExpanded struct {
 	general          bool
@@ -107,7 +112,7 @@ func (a *clipApp) openSettingsSearch() {
 func (a *clipApp) clearSettingsSearch() {
 	a.cancelHotkeyRecording()
 	a.settingsSearch.query = ""
-	a.settingsScroll = ui.ScrollState{}
+	a.settingsPage.scroll = ui.ScrollState{}
 	a.settingsSearch.focusPending = true
 	a.settingsSearch.wasFocused = false
 	a.activatePanelForInput()
@@ -120,7 +125,7 @@ func (a *clipApp) closeSettingsSearch() {
 	a.settingsSearch.wasFocused = false
 	if a.settingsSearch.query != "" {
 		a.settingsSearch.query = ""
-		a.settingsScroll = ui.ScrollState{}
+		a.settingsPage.scroll = ui.ScrollState{}
 	}
 }
 
@@ -165,7 +170,7 @@ func (a *clipApp) toggleSettingsSearch() {
 
 func (a *clipApp) closeSettings() {
 	a.cancelHotkeyRecording()
-	a.showSettings = false
+	a.settingsPage.open = false
 	a.settingsSearch.open = false
 	a.settingsSearch.focusPending = false
 	a.settingsSearch.wasFocused = false
@@ -179,7 +184,7 @@ func (a *clipApp) closeSettings() {
 	a.expanded.copyRulesApps = false
 	a.expanded.copyRulesCleanup = false
 	a.copyRulesUI.appInput = ""
-	a.settingsScroll = ui.ScrollState{}
+	a.settingsPage.scroll = ui.ScrollState{}
 	a.settingsWide.navScroll = ui.ScrollState{}
 	a.fontPicker.query = ""
 	a.fontPicker.list = ui.ListState{}
@@ -236,7 +241,7 @@ func (a *clipApp) settingsView(c *ui.Context) {
 			})
 		})
 
-		scrolled := a.settingsScroll.Y > 2
+		scrolled := a.settingsPage.scroll.Y > 2
 		seam := ui.Box(c.Key("settings-top-seam")).FillWidth().Height(1)
 		fade := seam.Animate("seam", b2f(scrolled), 140*time.Millisecond)
 		seam.Background(t.Border.Alpha(0.16 + 0.42*fade))
@@ -286,7 +291,7 @@ func attachSettingsTopScrollShadow(scroll ui.Element, fade float32, t *ui.Theme)
 func (a *clipApp) renderSettingsSingleBody(c *ui.Context, msgs locales.Messages, groups []settingGroupDef, query string, searching bool, fade float32) {
 	t := c.Theme()
 	m := a.themeMetrics()
-	scroll := ui.Scroll(c.Key("settings-scroll")).TrackScroll(&a.settingsScroll).Fill()
+	scroll := ui.Scroll(c.Key("settings-scroll")).TrackScroll(&a.settingsPage.scroll).Fill()
 	attachSettingsTopScrollShadow(scroll, fade, t)
 	topPad := float32(12)
 	if searching && a.settingsSearch.open {
@@ -419,7 +424,7 @@ func (a *clipApp) renderSettingsNavItem(c *ui.Context, key, label string, icon *
 			}
 			a.cancelHotkeyRecording()
 			a.settingsWide.activeKey = key
-			a.settingsScroll = ui.ScrollState{}
+			a.settingsPage.scroll = ui.ScrollState{}
 		}).
 		Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
@@ -430,7 +435,7 @@ func (a *clipApp) renderSettingsNavItem(c *ui.Context, key, label string, icon *
 }
 
 func (a *clipApp) renderSettingsWideContent(c *ui.Context, msgs locales.Messages, groups []settingGroupDef, fade float32, t *ui.Theme) {
-	scroll := ui.Scroll(c.Key("settings-wide-content-scroll")).TrackScroll(&a.settingsScroll).Fill()
+	scroll := ui.Scroll(c.Key("settings-wide-content-scroll")).TrackScroll(&a.settingsPage.scroll).Fill()
 	attachSettingsTopScrollShadow(scroll, fade, t)
 
 	scroll.Children(func() {
@@ -508,7 +513,7 @@ func (a *clipApp) renderSettingsFloatingSearch(c *ui.Context, msgs locales.Messa
 				Placeholder(msgs.SettingsSearchPlaceholder()).
 				Label(msgs.SettingsSearchLabel())
 			if in.Changed() {
-				a.settingsScroll = ui.ScrollState{}
+				a.settingsPage.scroll = ui.ScrollState{}
 			}
 			if a.settingsSearch.query != "" {
 				clr := ui.ButtonBase(c.Key("settings-search-clear")).Size(24, 24).Center().

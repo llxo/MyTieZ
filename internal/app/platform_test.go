@@ -92,46 +92,46 @@ func TestDarwinUnsupportedFeatureGuardsSilent(t *testing.T) {
 	}
 
 	// 1. Restart as admin
-	a.pendingToast = ""
+	a.toast.message = ""
 	a.restartAsAdmin(locales.Messages{})
-	if a.adminOps.restarting || a.pendingToast != "" {
-		t.Fatalf("restartAsAdmin: restarting=%v toast=%q want empty", a.adminOps.restarting, a.pendingToast)
+	if a.adminOps.restarting || a.toast.message != "" {
+		t.Fatalf("restartAsAdmin: restarting=%v toast=%q want empty", a.adminOps.restarting, a.toast.message)
 	}
 
 	// 2. Elevated autostart
-	a.pendingToast = ""
+	a.toast.message = ""
 	a.setAutoStartMode("admin")
-	if a.settings.ElevatedAutoStart || a.pendingToast != "" {
-		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want empty", a.settings.ElevatedAutoStart, a.pendingToast)
+	if a.settings.ElevatedAutoStart || a.toast.message != "" {
+		t.Fatalf("setAutoStartMode(admin): elevated=%v toast=%q want empty", a.settings.ElevatedAutoStart, a.toast.message)
 	}
 
 	// 3. No-focus mode
-	a.pendingToast = ""
+	a.toast.message = ""
 	a.applyNoFocusMode(true)
-	if a.settings.NoFocusMode || a.pendingToast != "" {
-		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want empty", a.settings.NoFocusMode, a.pendingToast)
+	if a.settings.NoFocusMode || a.toast.message != "" {
+		t.Fatalf("applyNoFocusMode(true): noFocus=%v toast=%q want empty", a.settings.NoFocusMode, a.toast.message)
 	}
 
 	// 4. Win+V override
-	a.pendingToast = ""
+	a.toast.message = ""
 	a.settings.OverrideWinV = true
 	a.applyWinVOverride()
-	if a.settings.OverrideWinV || a.pendingToast != "" {
-		t.Fatalf("applyWinVOverride: override=%v toast=%q want empty", a.settings.OverrideWinV, a.pendingToast)
+	if a.settings.OverrideWinV || a.toast.message != "" {
+		t.Fatalf("applyWinVOverride: override=%v toast=%q want empty", a.settings.OverrideWinV, a.toast.message)
 	}
 
 	// 5. Paste method choice (non-ctrl_v silently ignored, ctrl_v allowed)
 	for _, method := range []string{"auto", "shift_insert", "game_mode"} {
-		a.pendingToast = ""
+		a.toast.message = ""
 		a.setPasteMethod(method)
-		if a.settings.PasteMethod != "ctrl_v" || a.pendingToast != "" {
-			t.Fatalf("setPasteMethod(%q): method=%q toast=%q want empty", method, a.settings.PasteMethod, a.pendingToast)
+		if a.settings.PasteMethod != "ctrl_v" || a.toast.message != "" {
+			t.Fatalf("setPasteMethod(%q): method=%q toast=%q want empty", method, a.settings.PasteMethod, a.toast.message)
 		}
 	}
-	a.pendingToast = ""
+	a.toast.message = ""
 	a.setPasteMethod("ctrl_v")
-	if a.settings.PasteMethod != "ctrl_v" || a.pendingToast != "" {
-		t.Fatalf("setPasteMethod(ctrl_v): method=%q toast=%q", a.settings.PasteMethod, a.pendingToast)
+	if a.settings.PasteMethod != "ctrl_v" || a.toast.message != "" {
+		t.Fatalf("setPasteMethod(ctrl_v): method=%q toast=%q", a.settings.PasteMethod, a.toast.message)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 		t.Fatalf("expected tray created on darwin even when HideTrayIcon=true, created=%d", len(*created))
 	}
 
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.general = true
 	a.expanded.window = true
 	a.expanded.shortcuts = true
@@ -326,7 +326,7 @@ func TestDarwinFontPickerAliasesSearchAndOrdering(t *testing.T) {
 	})
 
 	st, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.settingsWide.activeKey = "appearance"
 	a.expanded.appearance = true
 	a.expanded.fontPicker = true
@@ -416,7 +416,7 @@ func TestPastePermissionPrecheckShowsToastWithoutHiding(t *testing.T) {
 
 	_, a := newTestAppWithStore(t)
 	a.pasteItemWithOptions(store.ClipItem{Kind: store.KindText, Text: "hello"}, pasteOptions{})
-	if a.pendingToast != locales.StatusAccessibilityRequired() {
-		t.Fatalf("expected accessibility toast %q, got %q", locales.StatusAccessibilityRequired(), a.pendingToast)
+	if a.toast.message != locales.StatusAccessibilityRequired() {
+		t.Fatalf("expected accessibility toast %q, got %q", locales.StatusAccessibilityRequired(), a.toast.message)
 	}
 }

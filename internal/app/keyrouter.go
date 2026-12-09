@@ -21,7 +21,7 @@ const (
 
 func (a *clipApp) shouldRouteKeys() bool {
 	return a.panel != nil && mygo.App.IsReady() && a.panel.IsVisible() &&
-		a.settings.NoFocusMode && a.noActivate.active && !a.showSettings &&
+		a.settings.NoFocusMode && a.noActivate.active && !a.settingsPage.open &&
 		a.tags.editingID == 0 && !a.hotkeyRec.recording && !a.hasBlockingModal() && !a.panelWin.blocksBlur()
 }
 

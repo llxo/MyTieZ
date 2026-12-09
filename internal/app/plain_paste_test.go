@@ -140,11 +140,11 @@ func TestGlobalPlainPasteHotkeyAndLatestItem(t *testing.T) {
 	if !a.plainPasteUsesSelection(true) {
 		t.Fatalf("expected selection used when panel visible and list uncovered")
 	}
-	a.showSettings = true
+	a.settingsPage.open = true
 	if a.plainPasteUsesSelection(true) {
 		t.Fatalf("expected selection ignored while settings page is open")
 	}
-	a.showSettings = false
+	a.settingsPage.open = false
 	a.multiSelect.active = true
 	if a.plainPasteUsesSelection(true) {
 		t.Fatalf("expected selection ignored in multi-select mode")
@@ -152,7 +152,7 @@ func TestGlobalPlainPasteHotkeyAndLatestItem(t *testing.T) {
 	a.multiSelect.active = false
 
 	// Verify settings UI renders with Auto paste method and global plain paste recorder.
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.shortcuts = true
 	a.expanded.clipboard = true
 	tt := ui.NewTester(a.view, panelWidth, 1400)

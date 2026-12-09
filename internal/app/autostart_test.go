@@ -53,7 +53,7 @@ func TestElevatedAutoStartMutualExclusionAndRollback(t *testing.T) {
 	msgs := locales.In("zh-Hans")
 
 	st, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.general = true
 	a.settings.AutoStart = true
 
@@ -149,7 +149,7 @@ func TestSetAutoStartModeOffClearsBothWhenCoexisting(t *testing.T) {
 		t.Fatalf("expected ElevatedAutoStart=false and AutoStart=true on std error, got elev=%v std=%v",
 			a.settings.ElevatedAutoStart, a.settings.AutoStart)
 	}
-	if a.pendingToast == "" {
+	if a.toast.message == "" {
 		t.Fatalf("expected error status toast when disabling coexisting standard autostart fails")
 	}
 }

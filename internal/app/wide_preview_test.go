@@ -154,7 +154,7 @@ func TestWidePreviewImageMetadataAndStickerAction(t *testing.T) {
 
 func TestSettingsWideSplitLayout(t *testing.T) {
 	a := newClipApp(nil, nil)
-	a.showSettings = true
+	a.settingsPage.open = true
 
 	// 1. 窄屏下使用单栏折叠分组，不显示侧栏「重置与关于」导航项
 	tt := ui.NewTester(a.view, 549, panelHeight)
@@ -175,15 +175,15 @@ func TestSettingsWideSplitLayout(t *testing.T) {
 	}
 
 	// 3. 点击左侧「外观与主题」切换右侧内容并重置滚动
-	a.settingsScroll.Y = 120
+	a.settingsPage.scroll.Y = 120
 	if err := tt.Click("外观与主题"); err != nil {
 		t.Fatalf("click appearance nav: %v", err)
 	}
 	if a.settingsWide.activeKey != "appearance" {
 		t.Fatalf("expected activeKey=appearance, got %q", a.settingsWide.activeKey)
 	}
-	if a.settingsScroll.Y != 0 {
-		t.Fatalf("expected content scroll to reset on section switch, got %v", a.settingsScroll.Y)
+	if a.settingsPage.scroll.Y != 0 {
+		t.Fatalf("expected content scroll to reset on section switch, got %v", a.settingsPage.scroll.Y)
 	}
 
 	// 4. 点击左侧「重置与关于」展示重置按钮与版本信息
@@ -462,11 +462,11 @@ func TestWidePreviewInlineEditorIsolationAndToolbarMultiFile(t *testing.T) {
 	if a.textEditor.open {
 		t.Fatalf("expected opening settings to close active text editor")
 	}
-	if !a.showSettings {
+	if !a.settingsPage.open {
 		t.Fatalf("expected settings view to open")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.showSettings {
+	if a.settingsPage.open {
 		t.Fatalf("expected Escape in settings to return to main view without being blocked by stale textEditor")
 	}
 

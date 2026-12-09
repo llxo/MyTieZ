@@ -167,8 +167,8 @@ func TestUnifiedContextMenuAcrossAllCardKinds(t *testing.T) {
 		if tc.find == "single-doc.txt" {
 			showInfo, _ := tt.AccessByRole(ui.RoleMenuItem, msgs.FileMenuShowInFolder())
 			clickCenter(tt, showInfo.Bounds)
-			if !slices.Equal(*shown, []string{singleFile}) || len(*opened) != 0 || a.pendingToast != "" {
-				t.Fatalf("expected ShowInFolder(%q) without open/toast, got shown=%q opened=%q toast=%q", singleFile, *shown, *opened, a.pendingToast)
+			if !slices.Equal(*shown, []string{singleFile}) || len(*opened) != 0 || a.toast.message != "" {
+				t.Fatalf("expected ShowInFolder(%q) without open/toast, got shown=%q opened=%q toast=%q", singleFile, *shown, *opened, a.toast.message)
 			}
 		} else {
 			tt.Key(0, ui.KeyEscape)
@@ -437,8 +437,8 @@ func TestFileOpenAndHidePanel(t *testing.T) {
 	a2 := newTestAppWithFiles(t, []string{missing})
 	a2.noActivate.routedSearch = true
 	a2.openItem(a2.items[0])
-	if len(*opened) != 1 || a2.pendingToast != locales.StatusFileMissing() || !a2.noActivate.routedSearch {
-		t.Fatalf("expected missing file toast without hiding panel, toast=%q active=%v", a2.pendingToast, a2.noActivate.routedSearch)
+	if len(*opened) != 1 || a2.toast.message != locales.StatusFileMissing() || !a2.noActivate.routedSearch {
+		t.Fatalf("expected missing file toast without hiding panel, toast=%q active=%v", a2.toast.message, a2.noActivate.routedSearch)
 	}
 
 	// Multi-file fallback: reveals first existing file & hides panel without opening all.

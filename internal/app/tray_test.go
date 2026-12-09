@@ -103,7 +103,7 @@ func TestHideTrayIconToggleStartupAndReset(t *testing.T) {
 	}
 
 	// 2. Toggle switch ON in Settings -> destroys tray, clears trayOpenItem, persists setting.
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.general = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
@@ -188,7 +188,7 @@ func TestHideTrayIconIgnoredInDevMode(t *testing.T) {
 	tray := (*created)[0]
 
 	// Switching HideTrayIcon off then on in Settings still persists, while keeping tray visible in dev mode.
-	a.showSettings = true
+	a.settingsPage.open = true
 	a.expanded.general = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
@@ -235,8 +235,8 @@ func TestEnsureTrayErrorSetsStatus(t *testing.T) {
 	if a.tray.handle != nil {
 		t.Fatalf("expected nil tray on creation error")
 	}
-	if !strings.Contains(a.pendingToast, "shell tray unavailable") {
-		t.Fatalf("expected tray creation error toast, got %q", a.pendingToast)
+	if !strings.Contains(a.toast.message, "shell tray unavailable") {
+		t.Fatalf("expected tray creation error toast, got %q", a.toast.message)
 	}
 }
 
@@ -248,7 +248,7 @@ func TestSettingsFooterQuitButtonWhenTrayHidden(t *testing.T) {
 
 	msgs := locales.In("zh-Hans")
 	_, a := newTestAppWithStore(t)
-	a.showSettings = true
+	a.settingsPage.open = true
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()

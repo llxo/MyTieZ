@@ -844,9 +844,9 @@ func TestClearAllModalConfirm(t *testing.T) {
 
 	// Escape should dismiss only the global modal and keep settings open.
 	tt.Key(0, ui.KeyEscape)
-	if a.confirm.clearAll || !a.showSettings || len(a.items) != 3 {
+	if a.confirm.clearAll || !a.settingsPage.open || len(a.items) != 3 {
 		t.Fatalf("expected Escape to dismiss modal while keeping settings open and items intact, open=%v showSettings=%v len=%d",
-			a.confirm.clearAll, a.showSettings, len(a.items))
+			a.confirm.clearAll, a.settingsPage.open, len(a.items))
 	}
 
 	if err := tt.Click("清空全部"); err != nil {
