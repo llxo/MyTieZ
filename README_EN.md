@@ -6,8 +6,9 @@ A lightweight desktop clipboard manager built with Go and the native UI framewor
 
 ## Download
 
-- **Windows Installer (amd64, v0.1.9)**: [mytiez-setup-0.1.9-amd64.exe](https://github.com/llxo/MyTieZ/releases/download/v0.1.9/mytiez-setup-0.1.9-amd64.exe)
-- **Windows Portable (amd64, v0.1.9)**: [mytiez-portable-0.1.9-amd64.zip](https://github.com/llxo/MyTieZ/releases/download/v0.1.9/mytiez-portable-0.1.9-amd64.zip)
+- **Windows Installer (amd64, v0.2.0)**: [mytiez-setup-0.2.0-amd64.exe](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-setup-0.2.0-amd64.exe)
+- **Windows Portable (amd64, v0.2.0)**: [mytiez-portable-0.2.0-amd64.zip](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-portable-0.2.0-amd64.zip)
+- **macOS Installer (arm64, v0.2.0)**: [mytiez-0.2.0-arm64.dmg](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-0.2.0-arm64.dmg)
 - **All Releases**: [GitHub Releases](https://github.com/llxo/MyTieZ/releases/latest)
 
 ## Screenshots
@@ -39,7 +40,11 @@ A lightweight desktop clipboard manager built with Go and the native UI framewor
 ## Platform Support
 
 - **Windows (Primary)**: Full support for clipboard watching, auto-paste, `Win+V` override, source app detection, system tray, and auto-update.
-- **macOS (Basic)**: UI, clipboard watching/writing, search, tags, and tray build and run directly; native system bridges for auto-paste, source app capture, and foreground tracking are currently stubs (clicking an item copies it to the clipboard).
+- **macOS (Experimental)**: Core features are available (including clipboard watching/writing, auto-paste, source app detection, search, tags, tray, and auto-update), with a few platform edge cases remaining (for example, global shortcuts cannot open the panel while a password input field has focus due to macOS Secure Input). **Note: macOS builds have not been rigorously tested, and installers are not signed or notarized with an Apple Developer ID.** After opening the `.dmg` and dragging `MyTieZ.app` to `Applications`, if macOS reports the app as damaged or from an unidentified developer, run the following command in Terminal before opening it:
+
+  ```bash
+  xattr -cr /Applications/MyTieZ.app
+  ```
 
 ## Development & Testing
 

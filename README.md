@@ -6,8 +6,9 @@
 
 ## 下载安装
 
-- **Windows 安装包（amd64，v0.1.9）**：[mytiez-setup-0.1.9-amd64.exe](https://github.com/llxo/MyTieZ/releases/download/v0.1.9/mytiez-setup-0.1.9-amd64.exe)
-- **Windows 便携版（amd64，v0.1.9）**：[mytiez-portable-0.1.9-amd64.zip](https://github.com/llxo/MyTieZ/releases/download/v0.1.9/mytiez-portable-0.1.9-amd64.zip)
+- **Windows 安装包（amd64，v0.2.0）**：[mytiez-setup-0.2.0-amd64.exe](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-setup-0.2.0-amd64.exe)
+- **Windows 便携版（amd64，v0.2.0）**：[mytiez-portable-0.2.0-amd64.zip](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-portable-0.2.0-amd64.zip)
+- **macOS 安装包（arm64，v0.2.0）**：[mytiez-0.2.0-arm64.dmg](https://github.com/llxo/MyTieZ/releases/download/v0.2.0/mytiez-0.2.0-arm64.dmg)
 - **全部版本**：[GitHub Releases](https://github.com/llxo/MyTieZ/releases/latest)
 
 ## 界面预览
@@ -39,7 +40,11 @@
 ## 平台支持说明
 
 - **Windows（主力支持）**：完整支持剪贴板监听、自动粘贴、`Win+V` 接管、来源应用识别、系统托盘与自动更新。
-- **macOS（基础可用）**：UI、剪贴板监听与读写、搜索、标签与托盘均可正常构建运行；自动粘贴、来源应用捕获与前台窗口追踪目前为跨平台占位实现，点击条目仅写入剪贴板。
+- **macOS（实验性支持）**：主要功能可用（包括剪贴板监听与读写、自动粘贴、来源应用识别、搜索、标签、托盘与自动更新等），仅存在部分平台细节边界待完善（例如密码输入框处于焦点时受系统安全输入机制影响无法通过快捷键呼出面板）。**注意：macOS 版本尚未经过严格测试，且安装包未经 Apple 开发者签名与公证**；下载 `.dmg` 并将 `MyTieZ.app` 拖入「应用程序」后，若系统提示“已损坏”或“无法验证开发者”，请在终端执行以下命令解除隔离后再打开：
+
+  ```bash
+  xattr -cr /Applications/MyTieZ.app
+  ```
 
 ## 开发与测试
 

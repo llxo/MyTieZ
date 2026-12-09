@@ -1,7 +1,7 @@
 {
   "name": "MyTieZ",
   "identifier": "io.github.llxo.mytiez",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "out": "build",
   "resourcesExclude": [
     "icon.png",
