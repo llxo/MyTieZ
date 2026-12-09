@@ -1236,6 +1236,117 @@ func TestAppearanceLayoutAndThemeExchange(t *testing.T) {
 	}
 }
 
+func TestCustomCardStyleRendersInMainListCleanly(t *testing.T) {
+	st, a := newTestAppWithStore(t)
+	if _, err := st.SaveText("First styled card", store.SaveOptions{}); err != nil {
+		t.Fatalf("SaveText 1: %v", err)
+	}
+	if _, err := st.SaveText("Second styled card", store.SaveOptions{}); err != nil {
+		t.Fatalf("SaveText 2: %v", err)
+	}
+	a.reload()
+
+	m, err := theme.ParseThemeManifest([]byte(`{
+		"id": "card-pro",
+		"name": "Card Pro",
+		"scheme": "dark",
+		"colors": {
+			"bg": "#080b16",
+			"surface": "#11172a",
+			"surface-hover": "#1a2340",
+			"surface-pressed": "#222e52",
+			"border": "#2a3b68",
+			"text": "#f1f5f9",
+			"text-muted": "#94a3b8",
+			"accent": "#38bdf8"
+		},
+		"radius": "14px",
+		"pill_controls": true,
+		"chrome": {
+			"rest_bg_mix": 0.05,
+			"rest_border_alpha": 0.85,
+			"hover_bg_accent_mix": 0.16,
+			"hover_border_mix": 0.65,
+			"border_gradient": { "from": "accent", "to": "#f43f8e", "alpha": 0.65, "angle": 90 },
+			"inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.12 },
+			"active_glow": { "x": 0, "y": 0, "blur": 10, "color": "accent", "alpha": 0.36 }
+		},
+		"card": {
+			"gradient": { "from": "surface", "to": "surface-hover", "angle": 140 },
+			"border_widths": [1, 1, 1, 3],
+			"border_gradient": { "from": "accent", "to": "#f43f8e", "alpha": 0.70, "angle": 90 },
+			"shadow": { "x": 0, "y": 4, "blur": 14, "color": "accent", "alpha": 0.14, "hover_alpha": 0.30 },
+			"inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.12 },
+			"hover_lift": -3
+		},
+		"card_actions": {
+			"ghost_rest": true,
+			"hover_bg_accent_mix": 0.22,
+			"hover_border_mix": 0.75
+		},
+		"effects": {
+			"layers": [
+				{ "type": "radial", "anchor": "top-right", "x": "14%", "y": "10%", "radius": 260, "from": "accent", "to": "transparent", "alpha": 0.16 },
+				{ "type": "radial", "anchor": "bottom-left", "x": "18%", "y": "14%", "radius": 240, "from": "#f43f8e", "to": "transparent", "alpha": 0.14 },
+				{ "type": "sparkle", "anchor": "top-right", "x": 36, "y": 124, "radius": 7, "rotate": 20, "color": "accent", "alpha": 0.20 }
+			]
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(card-pro): %v", err)
+	}
+	if err := a.applyImportedManifest(m, locales.In("zh-Hans")); err != nil {
+		t.Fatalf("applyImportedManifest: %v", err)
+	}
+	if a.themeMotion().CardHoverLift != -3 {
+		t.Fatalf("expected CardHoverLift=-3, got %v", a.themeMotion().CardHoverLift)
+	}
+
+	tt := ui.NewTester(a.view, panelWidth, panelHeight)
+	tt.Frame()
+	if !tt.HasText("First styled card") || !tt.HasText("Second styled card") {
+		t.Fatalf("expected clipboard cards rendered with custom CardStyle, texts=%q", tt.Texts())
+	}
+	styledImg := tt.Image()
+	if styledImg == nil || styledImg.Bounds().Dx() != panelWidth || styledImg.Bounds().Dy() != panelHeight {
+		t.Fatalf("unexpected headless image bounds: %v", styledImg)
+	}
+	textRect, ok := tt.Find("Second styled card")
+	if !ok {
+		t.Fatalf("expected Second styled card bounds")
+	}
+	// Verify card left/right border gradient pixels render visibly along the card edges.
+	foundLeftCyan, foundRightMagenta := false, false
+	yMid := int(textRect.Y + textRect.H/2)
+	for x := max(0, int(textRect.X)); x <= min(panelWidth-1, int(textRect.X)+4); x++ {
+		px := styledImg.RGBAAt(x, yMid)
+		if px.A > 0 && int(px.B) > int(px.R)+20 && px.B >= 100 {
+			foundLeftCyan = true
+			break
+		}
+	}
+	for x := max(0, int(textRect.X+textRect.W)-4); x <= min(panelWidth-1, int(textRect.X+textRect.W)); x++ {
+		px := styledImg.RGBAAt(x, yMid)
+		if px.A > 0 && int(px.R) > int(px.G)+20 && px.R >= 100 {
+			foundRightMagenta = true
+			break
+		}
+	}
+	if !foundLeftCyan || !foundRightMagenta {
+		t.Fatalf("expected left cyan (%v) and right magenta (%v) border gradient pixels at card edges (rect=%+v)", foundLeftCyan, foundRightMagenta, textRect)
+	}
+
+	// Exercise hover & selected transitions on styled cards.
+	a.selected = 0
+	tt.Move(panelWidth/2, 220)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if afterImg := tt.Image(); afterImg == nil || afterImg.Bounds() != styledImg.Bounds() {
+		t.Fatalf("expected valid headless image after hover/select transition")
+	}
+}
+
+
 
 
 

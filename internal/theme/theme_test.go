@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"image"
 	"slices"
 	"testing"
 
@@ -319,7 +320,9 @@ func TestEffectsPaintGroundAndOverlayRenderCleanly(t *testing.T) {
 				{"type": "bracket", "anchor": "top-right", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "accent", "alpha": 0.25},
 				{"type": "bracket", "anchor": "bottom-left", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "border", "alpha": 0.25},
 				{"type": "bracket", "anchor": "bottom-right", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "#ff2a7a", "alpha": 0.25},
-				{"type": "petal", "anchor": "top-right", "x": "10%", "y": 40, "rx": 14, "ry": 7, "color": "accent", "alpha": 0.12},
+				{"type": "radial", "anchor": "top-right", "x": "18%", "y": "14%", "radius": 240, "from": "accent", "to": "transparent", "alpha": 0.14},
+				{"type": "petal", "anchor": "top-right", "x": "10%", "y": 40, "rx": 14, "ry": 7, "rotate": -28, "color": "accent", "alpha": 0.12},
+				{"type": "rect", "anchor": "bottom-left", "x": 20, "y": 48, "w": 20, "h": 2, "rotate": 35, "color": "#ff2a7a", "alpha": 0.18},
 				{"type": "sparkle", "anchor": "bottom-left", "x": 30, "y": 40, "radius": 6, "color": "text-muted", "alpha": 0.15},
 				{"type": "scanlines", "stage": "overlay", "scheme": "dark", "color": "#000000", "alpha": 0.03, "step": 5, "thickness": 1}
 			]
@@ -368,9 +371,32 @@ func TestEffectsPaintGroundAndOverlayRenderCleanly(t *testing.T) {
 				}, size[0], size[1])
 				tt.Frame()
 				tt.Frame()
+				img := tt.Image()
+				if img == nil || img.Bounds().Dx() != size[0] || img.Bounds().Dy() != size[1] {
+					t.Fatalf("%s/%s size %v: unexpected headless image bounds %v", preset.ID, tc.name, size, img)
+				}
+				if (preset.Effects.HasGround() || preset.Effects.HasOverlay()) && !imageHasVariation(img) {
+					t.Fatalf("%s/%s size %v: expected non-uniform pixels when ground/overlay effects are enabled", preset.ID, tc.name, size)
+				}
 			}
 		}
 	}
+}
+
+func imageHasVariation(img *image.RGBA) bool {
+	b := img.Bounds()
+	if b.Empty() {
+		return false
+	}
+	first := img.RGBAAt(b.Min.X, b.Min.Y)
+	for y := b.Min.Y; y < b.Max.Y; y += 3 {
+		for x := b.Min.X; x < b.Max.X; x += 3 {
+			if img.RGBAAt(x, y) != first {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func TestEffectsPathCacheZeroAllocsInSteadyState(t *testing.T) {
@@ -378,9 +404,10 @@ func TestEffectsPathCacheZeroAllocsInSteadyState(t *testing.T) {
 	keys := []pathCacheKey{
 		{kind: pathKindGrid, x: 0, y: 0, w: 400, h: 660, step: 28, thickness: 1},
 		{kind: pathKindScanlines, x: 0, y: 0, w: 400, h: 660, step: 4, thickness: 1},
+		{kind: pathKindRect, x: 20, y: 48, w: 20, h: 2, rotate: 35},
 		{kind: pathKindBracket, anchor: 3, x: 392, y: 652, arm: 16, thickness: 1.5},
-		{kind: pathKindPetal, x: 356, y: 46, rx: 15, ry: 8},
-		{kind: pathKindSparkle, x: 362, y: 42, radius: 7.5},
+		{kind: pathKindPetal, x: 356, y: 46, rx: 15, ry: 8, rotate: -28},
+		{kind: pathKindSparkle, x: 362, y: 42, radius: 7.5, rotate: 15},
 	}
 	for _, k := range keys {
 		if got := getOrBuildEffectPath(k); got == nil {

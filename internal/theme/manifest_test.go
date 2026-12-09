@@ -245,3 +245,190 @@ func TestParseThemeManifestRejectsInvalidBackdropAndEffects(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestCardStyleRoundTripAndValidation(t *testing.T) {
+	raw := []byte(`{
+		"id": "neon-card",
+		"name": "Neon Card",
+		"scheme": "dark",
+		"colors": {
+			"bg": "#080b16",
+			"surface": "#11172a",
+			"surface-hover": "#1a2340",
+			"surface-pressed": "#222e52",
+			"border": "#2a3b68",
+			"text": "#f1f5f9",
+			"text-muted": "#94a3b8",
+			"accent": "#38bdf8"
+		},
+		"card": {
+			"gradient": { "from": "surface", "to": "surface-hover", "angle": 145 },
+			"border_widths": [1, 1, 1, 3],
+			"border_style": "dashed",
+			"border_gradient": { "from": "accent", "to": "#f43f8e", "alpha": 0.75, "angle": 90 },
+			"shadow": { "x": 0, "y": 4, "blur": 14, "color": "accent", "alpha": 0.14, "hover_alpha": 0.30 },
+			"inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.12 },
+			"hover_lift": -3.5
+		}
+	}`)
+	m, err := ParseThemeManifest(raw)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(neon-card): %v", err)
+	}
+	p := PresetFromManifest(m, false)
+	if p.Card == nil || p.Card.Gradient == nil || p.Card.BorderGradient == nil || p.Card.Shadow == nil || p.Card.InsetShadow == nil {
+		t.Fatalf("expected full CardStyle populated, got %+v", p.Card)
+	}
+	if p.Motion.CardHoverLift != -3.5 {
+		t.Fatalf("expected CardHoverLift=-3.5, got %v", p.Motion.CardHoverLift)
+	}
+
+	exported := ManifestFromPreset(p, "Neon Card", ResolveOptions{}, 0)
+	encoded, err := MarshalThemeManifest(exported)
+	if err != nil {
+		t.Fatalf("MarshalThemeManifest: %v", err)
+	}
+	reparsed, err := ParseThemeManifest(encoded)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(re-exported): %v", err)
+	}
+	rebuilt := PresetFromManifest(reparsed, false)
+	if !reflect.DeepEqual(rebuilt.Card, p.Card) || rebuilt.Motion.CardHoverLift != p.Motion.CardHoverLift {
+		t.Fatalf("card style round-trip mismatch:\ngot:  card=%+v lift=%v\nwant: card=%+v lift=%v",
+			rebuilt.Card, rebuilt.Motion.CardHoverLift, p.Card, p.Motion.CardHoverLift)
+	}
+
+	baseColors := `"colors":{"bg":"#080b16","surface":"#11172a","text":"#f1f5f9","accent":"#38bdf8"}`
+	invalid := []string{
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"border_style":"dotted"}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"border_width":10}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"hover_lift":-20}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"shadow":{"blur":80}}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"shadow":{"alpha":1.5}}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"gradient":{"from":"","to":"surface"}}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"card":{"border_gradient":{"from":"accent","to":"badcolor"}}}`, baseColors),
+	}
+	for i, bad := range invalid {
+		if _, err := ParseThemeManifest([]byte(bad)); err == nil {
+			t.Errorf("invalid case %d: expected error for %s", i, bad)
+		}
+	}
+}
+
+func TestManifestChromeControlsRadialAndRotateRoundTrip(t *testing.T) {
+	raw := []byte(`{
+		"id": "full-chrome",
+		"name": "Full Chrome",
+		"scheme": "dark",
+		"backdrop": "acrylic",
+		"backdrop_options": {
+			"root_overlay_dark": 0.42,
+			"surface_dark": 0.12,
+			"border_dark": 0.16
+		},
+		"pill_controls": true,
+		"colors": {
+			"bg": "#080b16",
+			"surface": "#11172a",
+			"surface-hover": "#1a2340",
+			"surface-pressed": "#222e52",
+			"border": "#2a3b68",
+			"text": "#f1f5f9",
+			"text-muted": "#94a3b8",
+			"accent": "#38bdf8"
+		},
+		"radius": "14px",
+		"chrome": {
+			"ghost_rest": true,
+			"rest_bg_mix": 0.06,
+			"rest_border_alpha": 0.75,
+			"hover_bg_accent_mix": 0.18,
+			"hover_border_mix": 0.65,
+			"border_gradient": { "from": "accent", "to": "#f43f8e", "alpha": 0.60, "angle": 90 },
+			"inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.14 },
+			"active_glow": { "x": 0, "y": 0, "blur": 12, "color": "accent", "alpha": 0.40 }
+		},
+		"card_actions": {
+			"pill": false,
+			"radius": 6,
+			"ghost_rest": true,
+			"hover_bg_accent_mix": 0.20,
+			"hover_border_mix": 0.70
+		},
+		"tags": {
+			"pill": true,
+			"saturation": 0.82,
+			"accent_mix": 0.35,
+			"border_width": 1.5,
+			"shadow_blur": 10
+		},
+		"scrollbar": {
+			"thumb_width": 6,
+			"track_width": 10,
+			"square": true,
+			"flush": true,
+			"accent_mix": 0.50,
+			"track_alpha_dark": 0.08
+		},
+		"effects": {
+			"layers": [
+				{ "type": "radial", "anchor": "top-right", "x": "15%", "y": "12%", "radius": 260, "from": "accent", "to": "transparent", "alpha": 0.18 },
+				{ "type": "petal", "anchor": "top-right", "x": 40, "y": 40, "rx": 14, "ry": 7, "rotate": -32, "color": "accent", "alpha": 0.12 },
+				{ "type": "rect", "anchor": "bottom-left", "x": 20, "y": 20, "w": 24, "h": 2, "rotate": 45, "color": "#f43f8e", "alpha": 0.25 }
+			]
+		}
+	}`)
+	m, err := ParseThemeManifest(raw)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(full-chrome): %v", err)
+	}
+	p := PresetFromManifest(m, false)
+	if !p.Metrics.PillControls || p.Metrics.HeaderBtnRadius != p.Metrics.HeaderBtnSize/2 {
+		t.Fatalf("expected pill_controls=true and circular header buttons, got %+v", p.Metrics)
+	}
+	if p.Backdrop == nil || p.Backdrop.RootOverlayDark != 0.42 || p.Backdrop.SurfaceDark != 0.12 {
+		t.Fatalf("expected backdrop_options applied, got %+v", p.Backdrop)
+	}
+	if p.Chrome == nil || p.Chrome.BorderGradient == nil || p.Chrome.ActiveGlow == nil {
+		t.Fatalf("expected ChromeStyle populated, got %+v", p.Chrome)
+	}
+	if p.CardActions.Pill || p.CardActions.Radius != 6 || !p.CardActions.GhostRest {
+		t.Fatalf("expected card_actions patch applied, got %+v", p.CardActions)
+	}
+	if !p.Tags.Pill || p.Tags.Saturation != 0.82 || p.Tags.AccentMix != 0.35 {
+		t.Fatalf("expected tags patch applied, got %+v", p.Tags)
+	}
+	if !p.Scrollbar.Square || !p.Scrollbar.Flush || p.Scrollbar.ThumbWidth != 6 {
+		t.Fatalf("expected scrollbar patch applied, got %+v", p.Scrollbar)
+	}
+
+	exported := ManifestFromPreset(p, "Full Chrome", ResolveOptions{}, 0)
+	encoded, err := MarshalThemeManifest(exported)
+	if err != nil {
+		t.Fatalf("MarshalThemeManifest: %v", err)
+	}
+	reparsed, err := ParseThemeManifest(encoded)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(re-exported): %v", err)
+	}
+	rebuilt := PresetFromManifest(reparsed, false)
+	if !reflect.DeepEqual(rebuilt.Chrome, p.Chrome) || !reflect.DeepEqual(rebuilt.Controls, p.Controls) || !reflect.DeepEqual(rebuilt.Effects, p.Effects) {
+		t.Fatalf("round-trip mismatch:\ngot:  chrome=%+v controls=%+v effects=%+v\nwant: chrome=%+v controls=%+v effects=%+v",
+			rebuilt.Chrome, rebuilt.Controls, rebuilt.Effects, p.Chrome, p.Controls, p.Effects)
+	}
+
+	baseColors := `"colors":{"bg":"#080b16","surface":"#11172a","text":"#f1f5f9","accent":"#38bdf8"}`
+	invalid := []string{
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"backdrop_options":{"surface_dark":0.2}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X","backdrop":"mica",%s,"backdrop_options":{"surface_dark":2.0}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"chrome":{"rest_bg_mix":1.5}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"tags":{"saturation":1.2}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"scrollbar":{"thumb_width":40}}`, baseColors),
+		fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"petal","rx":10,"ry":5,"rotate":400,"color":"accent","alpha":0.1}]}}`, baseColors),
+	}
+	for i, bad := range invalid {
+		if _, err := ParseThemeManifest([]byte(bad)); err == nil {
+			t.Errorf("invalid case %d: expected error for %s", i, bad)
+		}
+	}
+}

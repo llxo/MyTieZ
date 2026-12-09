@@ -88,6 +88,11 @@ func makeBuiltinPreset(spec presetSpec) Preset {
 		ApplyScrollbar(light, spec.scrollbar)
 		ApplyScrollbar(dark, spec.scrollbar)
 	}
+	motion := spec.motion
+	cardStyle := cloneCardStyle(m.Card)
+	if cardStyle != nil && cardStyle.HoverLift != nil {
+		motion.CardHoverLift = *cardStyle.HoverLift
+	}
 	return Preset{
 		ID:             spec.id,
 		Version:        m.Version,
@@ -97,7 +102,8 @@ func makeBuiltinPreset(spec presetSpec) Preset {
 		Light:          light,
 		Dark:           dark,
 		Metrics:        spec.metrics,
-		Motion:         spec.motion,
+		Motion:         motion,
+		Card:           cardStyle,
 		CardActions:    spec.cardActions,
 		Scrollbar:      spec.scrollbar,
 		Switch:         spec.switchStyle,

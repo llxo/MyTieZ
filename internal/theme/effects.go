@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"math"
 	"strings"
 	"sync"
 
@@ -14,6 +15,7 @@ type pathCacheKind uint8
 const (
 	pathKindGrid pathCacheKind = iota + 1
 	pathKindScanlines
+	pathKindRect
 	pathKindBracket
 	pathKindPetal
 	pathKindSparkle
@@ -29,6 +31,7 @@ type pathCacheKey struct {
 	arm       float32
 	rx, ry    float32
 	radius    float32
+	rotate    float32
 }
 
 var effectPathCache = struct {
@@ -255,11 +258,18 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 	switch layer.Type {
 	case EffectGradient:
 		paintGradientLayer(p, r, layer, t)
+	case EffectRadial:
+		paintRadialLayer(p, r, layer, t)
 	case EffectRect:
 		box := resolveLayerBox(r, layer)
 		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
 		if col.A > 0 && box.W > 0 && box.H > 0 {
-			p.Fill(box, col, max(0, layer.Radius))
+			if layer.Rotate != 0 {
+				key := pathCacheKey{kind: pathKindRect, x: box.X, y: box.Y, w: box.W, h: box.H, rotate: layer.Rotate}
+				p.FillPath(getOrBuildEffectPath(key), col)
+			} else {
+				p.Fill(box, col, max(0, layer.Radius))
+			}
 		}
 	case EffectGrid:
 		box := resolveLayerBox(r, layer)
@@ -315,7 +325,7 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 		if thick <= 0 {
 			thick = 1.5
 		}
-		key := pathCacheKey{kind: pathKindBracket, anchor: anchorCode(layer.Anchor), x: cx, y: cy, arm: arm, thickness: thick}
+		key := pathCacheKey{kind: pathKindBracket, anchor: anchorCode(layer.Anchor), x: cx, y: cy, arm: arm, thickness: thick, rotate: layer.Rotate}
 		p.FillPath(getOrBuildEffectPath(key), col)
 	case EffectPetal:
 		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
@@ -330,7 +340,7 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 			return
 		}
 		cx, cy := resolveLayerPoint(r, layer)
-		key := pathCacheKey{kind: pathKindPetal, x: cx, y: cy, rx: rx, ry: ry}
+		key := pathCacheKey{kind: pathKindPetal, x: cx, y: cy, rx: rx, ry: ry, rotate: layer.Rotate}
 		p.FillPath(getOrBuildEffectPath(key), col)
 	case EffectSparkle:
 		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
@@ -338,16 +348,12 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 			return
 		}
 		cx, cy := resolveLayerPoint(r, layer)
-		key := pathCacheKey{kind: pathKindSparkle, x: cx, y: cy, radius: layer.Radius}
+		key := pathCacheKey{kind: pathKindSparkle, x: cx, y: cy, radius: layer.Radius, rotate: layer.Rotate}
 		p.FillPath(getOrBuildEffectPath(key), col)
 	}
 }
 
-func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
-	box := resolveLayerBox(r, layer)
-	if box.W <= 0 || box.H <= 0 {
-		return
-	}
+func resolveGradientEndpoints(layer EffectLayer, t *ui.Theme) (fromCol, toCol ui.Color) {
 	fromSpec, toSpec := layer.From, layer.To
 	if fromSpec == "" && toSpec == "" {
 		fromSpec = layer.Color
@@ -362,8 +368,15 @@ func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme
 	if toAlpha <= 0 {
 		toAlpha = baseAlpha
 	}
-	fromCol := resolveLayerColor(fromSpec, fromAlpha, t)
-	toCol := resolveLayerColor(toSpec, toAlpha, t)
+	return resolveLayerColor(fromSpec, fromAlpha, t), resolveLayerColor(toSpec, toAlpha, t)
+}
+
+func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
+	box := resolveLayerBox(r, layer)
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	fromCol, toCol := resolveGradientEndpoints(layer, t)
 	if fromCol.A == 0 && toCol.A == 0 {
 		return
 	}
@@ -379,6 +392,41 @@ func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme
 	}, max(0, layer.Radius))
 }
 
+func paintRadialLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
+	fromCol, toCol := resolveGradientEndpoints(layer, t)
+	if fromCol.A == 0 && toCol.A == 0 {
+		return
+	}
+	box := r
+	if layer.W.Set || layer.H.Set {
+		box = resolveLayerBox(r, layer)
+	}
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	center := ui.Point{X: 0.5, Y: 0.5}
+	if layer.Anchor != "" || layer.X.Set || layer.Y.Set {
+		cx, cy := resolveLayerPoint(box, layer)
+		center = ui.Point{
+			X: (cx - box.X) / box.W,
+			Y: (cy - box.Y) / box.H,
+		}
+		if center == (ui.Point{}) {
+			center.X = 0.0001
+		}
+	}
+	stops := [2]ui.GradientStop{
+		{Color: fromCol, At: 0},
+		{Color: toCol, At: 1},
+	}
+	p.FillRadialGradient(box, ui.RadialGradient{
+		Stops:  stops[:],
+		Center: center,
+		Radius: max(0, layer.Radius),
+		Oklab:  true,
+	}, 0)
+}
+
 func selectLayerAlpha(lightAlpha, darkAlpha float32, dark bool) float32 {
 	a := lightAlpha
 	if dark && darkAlpha > 0 {
@@ -390,13 +438,21 @@ func selectLayerAlpha(lightAlpha, darkAlpha float32, dark bool) float32 {
 	return min(a, MaxEffectAlpha)
 }
 
-func resolveLayerColor(spec string, alpha float32, t *ui.Theme) ui.Color {
+func resolveThemeColorSpec(spec string, alpha float32, t *ui.Theme) ui.Color {
 	col, ok := lookupEffectBaseColor(spec, t)
 	if !ok || col.A == 0 {
 		return ui.Transparent
 	}
 	if alpha > 0 {
-		return col.Alpha(min(alpha, MaxEffectAlpha))
+		return col.Alpha(min(alpha, 1))
+	}
+	return col
+}
+
+func resolveLayerColor(spec string, alpha float32, t *ui.Theme) ui.Color {
+	col := resolveThemeColorSpec(spec, alpha, t)
+	if col.A == 0 {
+		return ui.Transparent
 	}
 	maxA := uint8(MaxEffectAlpha * 255)
 	if col.A > maxA {
@@ -421,6 +477,10 @@ func lookupEffectBaseColor(spec string, t *ui.Theme) (ui.Color, bool) {
 		return t.Background, true
 	case "surface":
 		return t.Surface, true
+	case "surface-hover":
+		return t.SurfaceHover, true
+	case "surface-pressed":
+		return t.SurfacePressed, true
 	}
 
 	effectColorCache.mu.RLock()
@@ -523,8 +583,21 @@ func getOrBuildEffectPath(key pathCacheKey) *ui.Path {
 	return path
 }
 
+func rotPt(cx, cy, x, y, cosA, sinA float32) (float32, float32) {
+	if cosA == 1 && sinA == 0 {
+		return x, y
+	}
+	dx, dy := x-cx, y-cy
+	return cx + dx*cosA - dy*sinA, cy + dx*sinA + dy*cosA
+}
+
 func buildEffectPath(key pathCacheKey) *ui.Path {
 	path := new(ui.Path)
+	cosA, sinA := float32(1), float32(0)
+	if key.rotate != 0 {
+		rad := float64(key.rotate) * math.Pi / 180
+		cosA, sinA = float32(math.Cos(rad)), float32(math.Sin(rad))
+	}
 	switch key.kind {
 	case pathKindGrid:
 		x0, x1 := key.x, key.x+key.w
@@ -540,30 +613,49 @@ func buildEffectPath(key pathCacheKey) *ui.Path {
 		for y := key.y; y < key.y+key.h; y += key.step {
 			path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+key.thickness).LineTo(x0, y+key.thickness).Close()
 		}
+	case pathKindRect:
+		cx, cy := key.x+key.w*0.5, key.y+key.h*0.5
+		x0, y0 := rotPt(cx, cy, key.x, key.y, cosA, sinA)
+		x1, y1 := rotPt(cx, cy, key.x+key.w, key.y, cosA, sinA)
+		x2, y2 := rotPt(cx, cy, key.x+key.w, key.y+key.h, cosA, sinA)
+		x3, y3 := rotPt(cx, cy, key.x, key.y+key.h, cosA, sinA)
+		path.MoveTo(x0, y0).LineTo(x1, y1).LineTo(x2, y2).LineTo(x3, y3).Close()
 	case pathKindBracket:
 		sx, sy := anchorSigns(key.anchor)
 		cx, cy := key.x, key.y
-		path.MoveTo(cx, cy).
-			LineTo(cx+sx*key.arm, cy).
-			LineTo(cx+sx*key.arm, cy+sy*key.thickness).
-			LineTo(cx+sx*key.thickness, cy+sy*key.thickness).
-			LineTo(cx+sx*key.thickness, cy+sy*key.arm).
-			LineTo(cx, cy+sy*key.arm).
-			Close()
+		p0x, p0y := rotPt(cx, cy, cx, cy, cosA, sinA)
+		p1x, p1y := rotPt(cx, cy, cx+sx*key.arm, cy, cosA, sinA)
+		p2x, p2y := rotPt(cx, cy, cx+sx*key.arm, cy+sy*key.thickness, cosA, sinA)
+		p3x, p3y := rotPt(cx, cy, cx+sx*key.thickness, cy+sy*key.thickness, cosA, sinA)
+		p4x, p4y := rotPt(cx, cy, cx+sx*key.thickness, cy+sy*key.arm, cosA, sinA)
+		p5x, p5y := rotPt(cx, cy, cx, cy+sy*key.arm, cosA, sinA)
+		path.MoveTo(p0x, p0y).LineTo(p1x, p1y).LineTo(p2x, p2y).LineTo(p3x, p3y).LineTo(p4x, p4y).LineTo(p5x, p5y).Close()
 	case pathKindPetal:
 		cx, cy := key.x, key.y
-		path.MoveTo(cx-key.rx, cy).
-			QuadTo(cx, cy-key.ry*1.4, cx+key.rx, cy).
-			QuadTo(cx, cy+key.ry*1.4, cx-key.rx, cy).
+		lx, ly := rotPt(cx, cy, cx-key.rx, cy, cosA, sinA)
+		tcx, tcy := rotPt(cx, cy, cx, cy-key.ry*1.4, cosA, sinA)
+		rx, ry := rotPt(cx, cy, cx+key.rx, cy, cosA, sinA)
+		bcx, bcy := rotPt(cx, cy, cx, cy+key.ry*1.4, cosA, sinA)
+		path.MoveTo(lx, ly).
+			QuadTo(tcx, tcy, rx, ry).
+			QuadTo(bcx, bcy, lx, ly).
 			Close()
 	case pathKindSparkle:
 		cx, cy, rad := key.x, key.y, key.radius
 		inner := rad * 0.24
-		path.MoveTo(cx, cy-rad).
-			QuadTo(cx+inner, cy-inner, cx+rad, cy).
-			QuadTo(cx+inner, cy+inner, cx, cy+rad).
-			QuadTo(cx-inner, cy+inner, cx-rad, cy).
-			QuadTo(cx-inner, cy-inner, cx, cy-rad).
+		p0x, p0y := rotPt(cx, cy, cx, cy-rad, cosA, sinA)
+		c0x, c0y := rotPt(cx, cy, cx+inner, cy-inner, cosA, sinA)
+		p1x, p1y := rotPt(cx, cy, cx+rad, cy, cosA, sinA)
+		c1x, c1y := rotPt(cx, cy, cx+inner, cy+inner, cosA, sinA)
+		p2x, p2y := rotPt(cx, cy, cx, cy+rad, cosA, sinA)
+		c2x, c2y := rotPt(cx, cy, cx-inner, cy+inner, cosA, sinA)
+		p3x, p3y := rotPt(cx, cy, cx-rad, cy, cosA, sinA)
+		c3x, c3y := rotPt(cx, cy, cx-inner, cy-inner, cosA, sinA)
+		path.MoveTo(p0x, p0y).
+			QuadTo(c0x, c0y, p1x, p1y).
+			QuadTo(c1x, c1y, p2x, p2y).
+			QuadTo(c2x, c2y, p3x, p3y).
+			QuadTo(c3x, c3y, p0x, p0y).
 			Close()
 	}
 	return path

@@ -36,20 +36,27 @@ type ThemeEffects struct {
 
 // ThemeManifest defines the unified theme.json format shared by built-in and imported themes.
 type ThemeManifest struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Version        string            `json:"version,omitempty"`
-	Author         string            `json:"author,omitempty"`
-	Description    string            `json:"description,omitempty"`
-	Scheme         string            `json:"scheme,omitempty"`
-	Backdrop       string            `json:"backdrop,omitempty"`
-	Effects        *ThemeEffects     `json:"effects,omitempty"`
-	Colors         map[string]string `json:"colors,omitempty"`
-	Light          map[string]string `json:"light,omitempty"`
-	Dark           map[string]string `json:"dark,omitempty"`
-	Fonts          ThemeFonts        `json:"fonts,omitempty"`
-	Radius         string            `json:"radius,omitempty"`
-	SurfaceOpacity float32           `json:"surface_opacity,omitempty"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Version         string            `json:"version,omitempty"`
+	Author          string            `json:"author,omitempty"`
+	Description     string            `json:"description,omitempty"`
+	Scheme          string            `json:"scheme,omitempty"`
+	Backdrop        string            `json:"backdrop,omitempty"`
+	BackdropOptions *BackdropOptions  `json:"backdrop_options,omitempty"`
+	PillControls    *bool             `json:"pill_controls,omitempty"`
+	Chrome          *ChromeStyle      `json:"chrome,omitempty"`
+	Card            *CardStyle        `json:"card,omitempty"`
+	CardActions     *CardActionPatch  `json:"card_actions,omitempty"`
+	Tags            *TagStylePatch    `json:"tags,omitempty"`
+	Scrollbar       *ScrollbarPatch   `json:"scrollbar,omitempty"`
+	Effects         *ThemeEffects     `json:"effects,omitempty"`
+	Colors          map[string]string `json:"colors,omitempty"`
+	Light           map[string]string `json:"light,omitempty"`
+	Dark            map[string]string `json:"dark,omitempty"`
+	Fonts           ThemeFonts        `json:"fonts,omitempty"`
+	Radius          string            `json:"radius,omitempty"`
+	SurfaceOpacity  float32           `json:"surface_opacity,omitempty"`
 }
 
 var themeIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -100,6 +107,39 @@ func ParseThemeManifest(data []byte) (ThemeManifest, error) {
 	}
 	if err := validatePaletteMap("dark", m.Dark); err != nil {
 		return ThemeManifest{}, err
+	}
+	if m.BackdropOptions != nil {
+		if m.Backdrop == "" {
+			return ThemeManifest{}, errors.New("theme.json: backdrop_options requires backdrop to be \"mica\" or \"acrylic\"")
+		}
+		if err := validateBackdropOptions(m.BackdropOptions); err != nil {
+			return ThemeManifest{}, err
+		}
+	}
+	if m.Chrome != nil {
+		if err := validateChromeStyle(m.Chrome); err != nil {
+			return ThemeManifest{}, err
+		}
+	}
+	if m.Card != nil {
+		if err := validateAndNormalizeCardStyle(m.Card); err != nil {
+			return ThemeManifest{}, err
+		}
+	}
+	if m.CardActions != nil {
+		if err := validateCardActionPatch(m.CardActions); err != nil {
+			return ThemeManifest{}, err
+		}
+	}
+	if m.Tags != nil {
+		if err := validateTagStylePatch(m.Tags); err != nil {
+			return ThemeManifest{}, err
+		}
+	}
+	if m.Scrollbar != nil {
+		if err := validateScrollbarPatch(m.Scrollbar); err != nil {
+			return ThemeManifest{}, err
+		}
 	}
 	if m.Effects != nil {
 		if err := validateAndNormalizeEffects(m.Effects); err != nil {
@@ -210,6 +250,12 @@ func ManifestFromPreset(p Preset, name string, opts ResolveOptions, cardRadius f
 		author = "MyTieZ"
 	}
 
+	var pillControls *bool
+	if p.Metrics.PillControls != metricsFromRadius(radiusCard).PillControls {
+		v := p.Metrics.PillControls
+		pillControls = &v
+	}
+
 	m := ThemeManifest{
 		ID:             p.ID,
 		Name:           name,
@@ -218,10 +264,19 @@ func ManifestFromPreset(p Preset, name string, opts ResolveOptions, cardRadius f
 		Description:    p.Description,
 		Scheme:         scheme,
 		Backdrop:       p.Backdrop.Kind(),
+		PillControls:   pillControls,
+		Chrome:         cloneChromeStyle(p.Chrome),
+		Card:           cloneCardStyle(p.Card),
 		Effects:        manifestEffectsFromPreset(p.Effects),
 		Fonts:          ThemeFonts{Body: fontBody},
 		Radius:         fmt.Sprintf("%gpx", radiusCard),
 		SurfaceOpacity: opacity,
+	}
+	if p.Controls != nil {
+		m.BackdropOptions = cloneBackdropOptions(p.Controls.BackdropOptions)
+		m.CardActions = cloneCardActionPatch(p.Controls.CardActions)
+		m.Tags = cloneTagStylePatch(p.Controls.Tags)
+		m.Scrollbar = cloneScrollbarPatch(p.Controls.Scrollbar)
 	}
 	if !p.Builtin && p.Light == p.Dark && p.Light != nil {
 		m.Colors = themeToColorMap(light)
@@ -263,6 +318,14 @@ func PresetFromManifest(m ThemeManifest, builtin bool) Preset {
 	if r, ok := parseCSSLength(m.Radius); ok && r > 0 {
 		metrics = metricsFromRadius(r)
 	}
+	if m.PillControls != nil {
+		metrics.PillControls = *m.PillControls
+		if metrics.PillControls {
+			metrics.HeaderBtnRadius = metrics.HeaderBtnSize / 2
+		} else {
+			metrics.HeaderBtnRadius = min(metrics.HeaderBtnSize/2, max(3, metrics.RadiusGroup-1))
+		}
+	}
 	font := firstFontFamily(m.Fonts.Body)
 	if font == "" {
 		font = firstFontFamily(m.Fonts.Display)
@@ -290,6 +353,35 @@ func PresetFromManifest(m ThemeManifest, builtin bool) Preset {
 		orderBadge.Pill, orderBadge.Radius = false, max(4, metrics.RadiusMicro)
 		tags.Pill, tags.Radius = false, max(4, metrics.RadiusMicro)
 	}
+	if m.PillControls != nil {
+		pill := *m.PillControls
+		cardActions.Pill = pill
+		switchStyle.Pill = pill
+		scrollTop.Pill = pill
+		orderBadge.Pill = pill
+		tags.Pill = pill
+		if !pill {
+			if cardActions.Radius <= 0 {
+				cardActions.Radius = max(4, metrics.RadiusMicro+1)
+			}
+			if switchStyle.Radius <= 0 {
+				switchStyle.Radius = max(4, metrics.RadiusMicro+2)
+				switchStyle.KnobRadius = max(2, switchStyle.Radius-2)
+			}
+			if scrollTop.Radius <= 0 {
+				scrollTop.Radius = max(6, metrics.RadiusGroup)
+			}
+			if orderBadge.Radius <= 0 {
+				orderBadge.Radius = max(4, metrics.RadiusMicro)
+			}
+			if tags.Radius <= 0 {
+				tags.Radius = max(4, metrics.RadiusMicro)
+			}
+		}
+	}
+	applyCardActionPatch(&cardActions, m.CardActions)
+	applyTagStylePatch(&tags, m.Tags)
+	applyScrollbarPatch(&scrollbar, m.Scrollbar)
 
 	var lightTheme, darkTheme *ui.Theme
 	switch {
@@ -333,6 +425,24 @@ func PresetFromManifest(m ThemeManifest, builtin bool) Preset {
 		ApplyScrollbar(darkTheme, scrollbar)
 	}
 
+	cardStyle := cloneCardStyle(m.Card)
+	chromeStyle := cloneChromeStyle(m.Chrome)
+	motion := defaultMotion
+	if cardStyle != nil && cardStyle.HoverLift != nil {
+		motion.CardHoverLift = *cardStyle.HoverLift
+	}
+	backdrop := backdropPresetFor(m.Backdrop)
+	applyBackdropOptions(backdrop, m.BackdropOptions)
+	var controls *ControlOverrides
+	if m.BackdropOptions != nil || m.CardActions != nil || m.Tags != nil || m.Scrollbar != nil {
+		controls = &ControlOverrides{
+			BackdropOptions: cloneBackdropOptions(m.BackdropOptions),
+			CardActions:     cloneCardActionPatch(m.CardActions),
+			Tags:            cloneTagStylePatch(m.Tags),
+			Scrollbar:       cloneScrollbarPatch(m.Scrollbar),
+		}
+	}
+
 	displayName := m.Name
 	return Preset{
 		ID:             m.ID,
@@ -343,14 +453,17 @@ func PresetFromManifest(m ThemeManifest, builtin bool) Preset {
 		Light:          lightTheme,
 		Dark:           darkTheme,
 		Metrics:        metrics,
-		Motion:         defaultMotion,
+		Motion:         motion,
+		Card:           cardStyle,
+		Chrome:         chromeStyle,
+		Controls:       controls,
 		CardActions:    cardActions,
 		Scrollbar:      scrollbar,
 		Switch:         switchStyle,
 		ScrollTop:      scrollTop,
 		OrderBadge:     orderBadge,
 		Tags:           tags,
-		Backdrop:       backdropPresetFor(m.Backdrop),
+		Backdrop:       backdrop,
 		Effects:        effectsFromManifest(m.Effects),
 		SurfaceOpacity: m.SurfaceOpacity,
 		Font:           font,
@@ -366,6 +479,9 @@ func metricsFromRadius(r float32) Metrics {
 	m.RadiusGroup = max(2, float32(math.Round(float64(m.RadiusCard)*0.65)))
 	m.RadiusMicro = max(2, float32(math.Round(float64(m.RadiusCard)*0.35)))
 	m.PillControls = m.RadiusCard >= 20
+	if m.PillControls {
+		m.HeaderBtnRadius = m.HeaderBtnSize / 2
+	}
 	return m
 }
 
@@ -745,7 +861,7 @@ func validateAndNormalizeEffectLayer(idx int, l *EffectLayer) error {
 	l.To = strings.TrimSpace(l.To)
 
 	switch l.Type {
-	case EffectGradient, EffectGrid, EffectScanlines, EffectRect, EffectBracket, EffectPetal, EffectSparkle:
+	case EffectGradient, EffectRadial, EffectGrid, EffectScanlines, EffectRect, EffectBracket, EffectPetal, EffectSparkle:
 	default:
 		return fmt.Errorf("theme.json: effects.layers[%d]: unknown type %q", idx, l.Type)
 	}
@@ -796,13 +912,20 @@ func validateAndNormalizeEffectLayer(idx int, l *EffectLayer) error {
 	if l.Angle != nil && (math.IsNaN(float64(*l.Angle)) || math.IsInf(float64(*l.Angle), 0)) {
 		return fmt.Errorf("theme.json: effects.layers[%d].angle is invalid", idx)
 	}
+	if err := validateEffectScalar(idx, "rotate", l.Rotate, -360, 360); err != nil {
+		return err
+	}
 	if err := validateEffectScalar(idx, "thickness", l.Thickness, 0, 64); err != nil {
 		return err
 	}
 	if err := validateEffectScalar(idx, "arm", l.Arm, 0, 512); err != nil {
 		return err
 	}
-	if err := validateEffectScalar(idx, "radius", l.Radius, 0, 512); err != nil {
+	maxRad := float32(512)
+	if l.Type == EffectRadial {
+		maxRad = 2048
+	}
+	if err := validateEffectScalar(idx, "radius", l.Radius, 0, maxRad); err != nil {
 		return err
 	}
 	if err := validateEffectScalar(idx, "rx", l.RX, 0, 512); err != nil {
@@ -818,7 +941,7 @@ func validateAndNormalizeEffectLayer(idx int, l *EffectLayer) error {
 	}
 
 	switch l.Type {
-	case EffectGradient:
+	case EffectGradient, EffectRadial:
 		if l.From == "" && l.To == "" {
 			if err := validateEffectColorSpec(idx, "color", l.Color, l.Scheme, l.Alpha, l.AlphaDark); err != nil {
 				return err
@@ -1025,5 +1148,377 @@ func effectsFromManifest(e *ThemeEffects) Effects {
 		Ground:    ground,
 		Scanlines: e.Scanlines,
 		Layers:    cloneEffectLayers(e.Layers),
+	}
+}
+
+func validateAndNormalizeCardStyle(c *CardStyle) error {
+	c.BorderStyle = strings.ToLower(strings.TrimSpace(c.BorderStyle))
+	if c.BorderStyle != "" && c.BorderStyle != "solid" && c.BorderStyle != "dashed" {
+		return fmt.Errorf("theme.json: card.border_style must be \"solid\" or \"dashed\", got %q", c.BorderStyle)
+	}
+	if c.BorderWidth != nil {
+		if err := validateFloatRange("card.border_width", *c.BorderWidth, 0, 6); err != nil {
+			return err
+		}
+	}
+	for i, w := range c.BorderWidths {
+		if err := validateFloatRange(fmt.Sprintf("card.border_widths[%d]", i), w, 0, 6); err != nil {
+			return err
+		}
+	}
+	if c.HoverLift != nil {
+		if err := validateFloatRange("card.hover_lift", *c.HoverLift, -12, 4); err != nil {
+			return err
+		}
+	}
+	if c.Gradient != nil {
+		if err := validateCardGradient("card.gradient", c.Gradient); err != nil {
+			return err
+		}
+	}
+	if c.BorderGradient != nil {
+		if err := validateCardGradient("card.border_gradient", c.BorderGradient); err != nil {
+			return err
+		}
+	}
+	if c.Shadow != nil {
+		if err := validateCardShadow("card.shadow", c.Shadow); err != nil {
+			return err
+		}
+	}
+	if c.InsetShadow != nil {
+		if err := validateCardShadow("card.inset_shadow", c.InsetShadow); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCardGradient(field string, g *CardGradient) error {
+	g.From = strings.TrimSpace(g.From)
+	g.To = strings.TrimSpace(g.To)
+	if g.From == "" || g.To == "" {
+		return fmt.Errorf("theme.json: %s requires both from and to colors", field)
+	}
+	if strings.EqualFold(g.From, "transparent") && strings.EqualFold(g.To, "transparent") {
+		return fmt.Errorf("theme.json: %s from and to cannot both be transparent", field)
+	}
+	if err := validateCardColorSpec(field+".from", g.From); err != nil {
+		return err
+	}
+	if err := validateCardColorSpec(field+".to", g.To); err != nil {
+		return err
+	}
+	if math.IsNaN(float64(g.Angle)) || math.IsInf(float64(g.Angle), 0) {
+		return fmt.Errorf("theme.json: %s.angle is invalid", field)
+	}
+	for _, pair := range []struct {
+		name string
+		val  float32
+	}{
+		{"alpha", g.Alpha},
+		{"alpha_dark", g.AlphaDark},
+		{"from_alpha", g.FromAlpha},
+		{"from_alpha_dark", g.FromAlphaDark},
+		{"to_alpha", g.ToAlpha},
+		{"to_alpha_dark", g.ToAlphaDark},
+	} {
+		if err := validateFloatRange(field+"."+pair.name, pair.val, 0, 1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCardShadow(field string, s *CardShadow) error {
+	s.Color = strings.TrimSpace(s.Color)
+	if s.Color != "" {
+		if err := validateCardColorSpec(field+".color", s.Color); err != nil {
+			return err
+		}
+	}
+	for _, item := range []struct {
+		name     string
+		val      float32
+		min, max float32
+	}{
+		{"x", s.X, -24, 24},
+		{"y", s.Y, -24, 24},
+		{"blur", s.Blur, 0, 48},
+		{"spread", s.Spread, -12, 24},
+		{"alpha", s.Alpha, 0, 1},
+		{"alpha_dark", s.AlphaDark, 0, 1},
+		{"hover_alpha", s.HoverAlpha, 0, 1},
+		{"hover_alpha_dark", s.HoverAlphaDark, 0, 1},
+	} {
+		if err := validateFloatRange(field+"."+item.name, item.val, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCardColorSpec(field, raw string) error {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	switch norm {
+	case "transparent", "accent", "text", "text-muted", "border", "bg", "background", "surface", "surface-hover", "surface-pressed":
+		return nil
+	default:
+		if _, ok := parseManifestColor(norm); !ok {
+			return fmt.Errorf("theme.json: %s invalid color %q", field, raw)
+		}
+		return nil
+	}
+}
+
+func validateFloatRange(field string, v, minV, maxV float32) error {
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v < minV || v > maxV {
+		return fmt.Errorf("theme.json: %s (%g) out of range [%g, %g]", field, v, minV, maxV)
+	}
+	return nil
+}
+
+func validateFloatPtr(field string, p *float32, minV, maxV float32) error {
+	if p == nil {
+		return nil
+	}
+	return validateFloatRange(field, *p, minV, maxV)
+}
+
+func validateChromeStyle(c *ChromeStyle) error {
+	for _, item := range []struct {
+		name     string
+		val      float32
+		min, max float32
+	}{
+		{"chrome.rest_bg_mix", c.RestBgMix, 0, 1},
+		{"chrome.hover_bg_accent_mix", c.HoverBgAccentMix, 0, 1},
+		{"chrome.hover_border_mix", c.HoverBorderMix, 0, 1},
+	} {
+		if err := validateFloatRange(item.name, item.val, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	if err := validateFloatPtr("chrome.rest_border_alpha", c.RestBorderAlpha, 0, 1); err != nil {
+		return err
+	}
+	if err := validateFloatPtr("chrome.border_width", c.BorderWidth, 0, 6); err != nil {
+		return err
+	}
+	if c.BorderGradient != nil {
+		if err := validateCardGradient("chrome.border_gradient", c.BorderGradient); err != nil {
+			return err
+		}
+	}
+	if c.InsetShadow != nil {
+		if err := validateCardShadow("chrome.inset_shadow", c.InsetShadow); err != nil {
+			return err
+		}
+	}
+	if c.ActiveGlow != nil {
+		if err := validateCardShadow("chrome.active_glow", c.ActiveGlow); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateBackdropOptions(b *BackdropOptions) error {
+	for _, item := range []struct {
+		name     string
+		ptr      *float32
+		min, max float32
+	}{
+		{"backdrop_options.root_overlay_light", b.RootOverlayLight, 0, 0.95},
+		{"backdrop_options.root_overlay_dark", b.RootOverlayDark, 0, 0.95},
+		{"backdrop_options.surface_light", b.SurfaceLight, 0.05, 1},
+		{"backdrop_options.surface_dark", b.SurfaceDark, 0.05, 1},
+		{"backdrop_options.border_light", b.BorderLight, 0, 1},
+		{"backdrop_options.border_dark", b.BorderDark, 0, 1},
+	} {
+		if err := validateFloatPtr(item.name, item.ptr, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCardActionPatch(p *CardActionPatch) error {
+	for _, item := range []struct {
+		name     string
+		ptr      *float32
+		min, max float32
+	}{
+		{"card_actions.radius", p.Radius, 0, 32},
+		{"card_actions.rest_bg_mix", p.RestBgMix, 0, 1},
+		{"card_actions.rest_border_alpha", p.RestBorderAlpha, 0, 1},
+		{"card_actions.hover_bg_accent_mix", p.HoverBgAccentMix, 0, 1},
+		{"card_actions.hover_border_mix", p.HoverBorderMix, 0, 1},
+	} {
+		if err := validateFloatPtr(item.name, item.ptr, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateTagStylePatch(p *TagStylePatch) error {
+	if p.Saturation != nil {
+		v := *p.Saturation
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
+			return fmt.Errorf("theme.json: tags.saturation (%g) out of range [0, 1]", v)
+		}
+	}
+	for _, item := range []struct {
+		name     string
+		ptr      *float32
+		min, max float32
+	}{
+		{"tags.radius", p.Radius, 0, 32},
+		{"tags.accent_mix", p.AccentMix, 0, 1},
+		{"tags.border_width", p.BorderWidth, 0.5, 4},
+		{"tags.shadow_blur", p.ShadowBlur, 0, 24},
+	} {
+		if err := validateFloatPtr(item.name, item.ptr, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateScrollbarPatch(p *ScrollbarPatch) error {
+	for _, item := range []struct {
+		name     string
+		ptr      *float32
+		min, max float32
+	}{
+		{"scrollbar.thumb_width", p.ThumbWidth, 2, 16},
+		{"scrollbar.track_width", p.TrackWidth, 4, 24},
+		{"scrollbar.radius", p.Radius, 0, 16},
+		{"scrollbar.accent_mix", p.AccentMix, 0, 1},
+		{"scrollbar.track_alpha_light", p.TrackAlphaLight, 0, 0.5},
+		{"scrollbar.track_alpha_dark", p.TrackAlphaDark, 0, 0.5},
+	} {
+		if err := validateFloatPtr(item.name, item.ptr, item.min, item.max); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyBackdropOptions(b *BackdropPreset, o *BackdropOptions) {
+	if b == nil || o == nil {
+		return
+	}
+	if o.RootOverlayLight != nil {
+		b.RootOverlayLight = *o.RootOverlayLight
+	}
+	if o.RootOverlayDark != nil {
+		b.RootOverlayDark = *o.RootOverlayDark
+	}
+	if o.SurfaceLight != nil {
+		b.SurfaceLight = *o.SurfaceLight
+		b.SurfaceHoverLight = min(1, b.SurfaceLight+0.12)
+		b.SurfacePressLight = min(1, b.SurfaceLight+0.18)
+	}
+	if o.SurfaceDark != nil {
+		b.SurfaceDark = *o.SurfaceDark
+		b.SurfaceHoverDark = min(1, b.SurfaceDark+0.04)
+		b.SurfacePressDark = min(1, b.SurfaceDark+0.08)
+	}
+	if o.BorderLight != nil {
+		b.BorderLight = *o.BorderLight
+	}
+	if o.BorderDark != nil {
+		b.BorderDark = *o.BorderDark
+	}
+}
+
+func applyCardActionPatch(s *CardActionStyle, p *CardActionPatch) {
+	if p == nil {
+		return
+	}
+	if p.Pill != nil {
+		s.Pill = *p.Pill
+	}
+	if p.Radius != nil {
+		s.Radius = *p.Radius
+	}
+	if p.GhostRest != nil {
+		s.GhostRest = *p.GhostRest
+	}
+	if p.RestBgMix != nil {
+		s.RestBgMix = *p.RestBgMix
+	}
+	if p.RestBorderAlpha != nil {
+		s.RestBorderAlpha = *p.RestBorderAlpha
+	}
+	if p.HoverBgAccentMix != nil {
+		s.HoverBgAccentMix = *p.HoverBgAccentMix
+	}
+	if p.HoverBorderMix != nil {
+		s.HoverBorderMix = *p.HoverBorderMix
+	}
+}
+
+func applyTagStylePatch(s *TagStyle, p *TagStylePatch) {
+	if p == nil {
+		return
+	}
+	if p.Pill != nil {
+		s.Pill = *p.Pill
+	}
+	if p.Radius != nil {
+		s.Radius = *p.Radius
+	}
+	if p.Saturation != nil {
+		s.Saturation = *p.Saturation
+	}
+	if p.AccentMix != nil {
+		s.AccentMix = *p.AccentMix
+	}
+	if p.BorderWidth != nil {
+		s.BorderWidth = *p.BorderWidth
+		s.AppliedBorderWidth = *p.BorderWidth + 0.5
+	}
+	if p.ShadowBlur != nil {
+		s.ShadowBlur = *p.ShadowBlur
+		s.ShadowHoverBlur = *p.ShadowBlur * 1.5
+		if *p.ShadowBlur == 0 {
+			s.ShadowAlphaLight, s.ShadowHoverAlphaLight = 0, 0
+			s.ShadowAlphaDark, s.ShadowHoverAlphaDark = 0, 0
+		}
+	}
+}
+
+func applyScrollbarPatch(s *ScrollbarStyle, p *ScrollbarPatch) {
+	if p == nil {
+		return
+	}
+	if p.ThumbWidth != nil {
+		s.ThumbWidth = *p.ThumbWidth
+		s.TrackWidth = max(s.TrackWidth, s.ThumbWidth)
+	}
+	if p.TrackWidth != nil {
+		s.TrackWidth = max(s.ThumbWidth, *p.TrackWidth)
+	}
+	if p.Radius != nil {
+		s.Radius = *p.Radius
+	}
+	if p.Square != nil {
+		s.Square = *p.Square
+	}
+	if p.Flush != nil {
+		s.Flush = *p.Flush
+	}
+	if p.AccentMix != nil {
+		s.AccentMix = *p.AccentMix
+		s.ActiveAccentMix = max(s.ActiveAccentMix, *p.AccentMix)
+	}
+	if p.TrackAlphaLight != nil {
+		s.TrackAlphaLight = *p.TrackAlphaLight
+	}
+	if p.TrackAlphaDark != nil {
+		s.TrackAlphaDark = *p.TrackAlphaDark
 	}
 }

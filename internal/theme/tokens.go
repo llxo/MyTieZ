@@ -806,6 +806,7 @@ type EffectKind string
 
 const (
 	EffectGradient  EffectKind = "gradient"
+	EffectRadial    EffectKind = "radial"
 	EffectGrid      EffectKind = "grid"
 	EffectScanlines EffectKind = "scanlines"
 	EffectRect      EffectKind = "rect"
@@ -965,6 +966,7 @@ type EffectLayer struct {
 	ToAlpha       float32      `json:"to_alpha,omitempty"`
 	ToAlphaDark   float32      `json:"to_alpha_dark,omitempty"`
 	Angle         *float32     `json:"angle,omitempty"`
+	Rotate        float32      `json:"rotate,omitempty"`
 	Step          float32      `json:"step,omitempty"`
 	Thickness     float32      `json:"thickness,omitempty"`
 	Arm           float32      `json:"arm,omitempty"`
@@ -1061,7 +1063,470 @@ func (b *BackdropPreset) Kind() string {
 	return ""
 }
 
-// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, control styles, scrollbar, backdrop, and effects.
+// CardGradient defines a linear gradient fill or border gradient on clipboard cards.
+type CardGradient struct {
+	From          string  `json:"from"`
+	To            string  `json:"to"`
+	Alpha         float32 `json:"alpha,omitempty"`
+	AlphaDark     float32 `json:"alpha_dark,omitempty"`
+	FromAlpha     float32 `json:"from_alpha,omitempty"`
+	FromAlphaDark float32 `json:"from_alpha_dark,omitempty"`
+	ToAlpha       float32 `json:"to_alpha,omitempty"`
+	ToAlphaDark   float32 `json:"to_alpha_dark,omitempty"`
+	Angle         float32 `json:"angle,omitempty"`
+}
+
+// CardShadow defines an outer drop shadow/glow or inner shadow/highlight on clipboard cards.
+type CardShadow struct {
+	X              float32 `json:"x,omitempty"`
+	Y              float32 `json:"y,omitempty"`
+	Blur           float32 `json:"blur,omitempty"`
+	Spread         float32 `json:"spread,omitempty"`
+	Color          string  `json:"color,omitempty"`
+	Alpha          float32 `json:"alpha,omitempty"`
+	AlphaDark      float32 `json:"alpha_dark,omitempty"`
+	HoverAlpha     float32 `json:"hover_alpha,omitempty"`
+	HoverAlphaDark float32 `json:"hover_alpha_dark,omitempty"`
+}
+
+// CardStyle declares optional card surface gradients, borders, shadows, and hover lift tokens.
+type CardStyle struct {
+	Gradient       *CardGradient `json:"gradient,omitempty"`
+	BorderWidth    *float32      `json:"border_width,omitempty"`
+	BorderWidths   [4]float32    `json:"border_widths,omitzero"`
+	BorderStyle    string        `json:"border_style,omitempty"`
+	BorderGradient *CardGradient `json:"border_gradient,omitempty"`
+	Shadow         *CardShadow   `json:"shadow,omitempty"`
+	InsetShadow    *CardShadow   `json:"inset_shadow,omitempty"`
+	HoverLift      *float32      `json:"hover_lift,omitempty"`
+}
+
+// HasCustomBorderWidths reports whether per-side border widths are configured.
+func (s *CardStyle) HasCustomBorderWidths() bool {
+	if s == nil {
+		return false
+	}
+	return s.BorderWidths[0] > 0 || s.BorderWidths[1] > 0 || s.BorderWidths[2] > 0 || s.BorderWidths[3] > 0
+}
+
+func cloneCardGradient(g *CardGradient) *CardGradient {
+	if g == nil {
+		return nil
+	}
+	cp := *g
+	return &cp
+}
+
+func cloneCardShadow(s *CardShadow) *CardShadow {
+	if s == nil {
+		return nil
+	}
+	cp := *s
+	return &cp
+}
+
+func cloneCardStyle(s *CardStyle) *CardStyle {
+	if s == nil {
+		return nil
+	}
+	cp := CardStyle{
+		Gradient:       cloneCardGradient(s.Gradient),
+		BorderWidths:   s.BorderWidths,
+		BorderStyle:    s.BorderStyle,
+		BorderGradient: cloneCardGradient(s.BorderGradient),
+		Shadow:         cloneCardShadow(s.Shadow),
+		InsetShadow:    cloneCardShadow(s.InsetShadow),
+	}
+	if s.BorderWidth != nil {
+		w := *s.BorderWidth
+		cp.BorderWidth = &w
+	}
+	if s.HoverLift != nil {
+		l := *s.HoverLift
+		cp.HoverLift = &l
+	}
+	return &cp
+}
+
+func selectCardAlpha(lightAlpha, darkAlpha float32, dark bool) float32 {
+	a := lightAlpha
+	if dark && darkAlpha > 0 {
+		a = darkAlpha
+	}
+	if a <= 0 {
+		return 0
+	}
+	return min(a, 1)
+}
+
+func resolveCardGradient(g *CardGradient, t *ui.Theme) ui.LinearGradient {
+	baseAlpha := selectCardAlpha(g.Alpha, g.AlphaDark, t.Dark)
+	fromAlpha := selectCardAlpha(g.FromAlpha, g.FromAlphaDark, t.Dark)
+	if fromAlpha <= 0 {
+		fromAlpha = baseAlpha
+	}
+	toAlpha := selectCardAlpha(g.ToAlpha, g.ToAlphaDark, t.Dark)
+	if toAlpha <= 0 {
+		toAlpha = baseAlpha
+	}
+	angle := g.Angle
+	if angle == 0 {
+		angle = 135
+	}
+	return ui.LinearGradient{
+		From:  resolveThemeColorSpec(g.From, fromAlpha, t),
+		To:    resolveThemeColorSpec(g.To, toAlpha, t),
+		Angle: angle,
+		Oklab: true,
+	}
+}
+
+func defaultCardShadowAlpha(t *ui.Theme, hovered, pressed, selected bool) float32 {
+	switch {
+	case pressed:
+		if t.Dark {
+			return 0.16
+		}
+		return 0.04
+	case selected || hovered:
+		if t.Dark {
+			return 0.28
+		}
+		return 0.08
+	default:
+		return 0
+	}
+}
+
+func resolveCardShadow(cs *CardShadow, t *ui.Theme, hovered, pressed, selected, allowHover bool) (x, y, blur, spread float32, col ui.Color) {
+	x, y, blur, spread = cs.X, cs.Y, cs.Blur, cs.Spread
+	if x == 0 && y == 0 && blur == 0 && spread == 0 {
+		y, blur = 4, 12
+	}
+	alpha := selectCardAlpha(cs.Alpha, cs.AlphaDark, t.Dark)
+	if allowHover {
+		switch {
+		case pressed:
+			if alpha > 0 {
+				alpha *= 0.55
+			} else {
+				alpha = defaultCardShadowAlpha(t, false, true, false)
+			}
+		case selected || hovered:
+			if ha := selectCardAlpha(cs.HoverAlpha, cs.HoverAlphaDark, t.Dark); ha > 0 {
+				alpha = ha
+			}
+		}
+	}
+	spec := cs.Color
+	if spec == "" {
+		spec = "#000000"
+	}
+	return x, y, blur, spread, resolveThemeColorSpec(spec, alpha, t)
+}
+
+// Apply styles a clipboard card element according to s (or baseline defaults when s is nil).
+func (s *CardStyle) Apply(card ui.Element, t *ui.Theme, bg, borderColor ui.Color, hovered, pressed, selected, dragOver bool) {
+	if !pressed && s != nil && s.Gradient != nil {
+		g := resolveCardGradient(s.Gradient, t)
+		if selected {
+			g.From = g.From.Mix(t.Accent, 0.10)
+			g.To = g.To.Mix(t.Accent, 0.10)
+		} else if hovered {
+			g.From = g.From.Mix(t.SurfaceHover, 0.35)
+			g.To = g.To.Mix(t.SurfaceHover, 0.35)
+		}
+		card.LinearGradient(g)
+	} else {
+		card.Background(bg)
+	}
+
+	bw := float32(1)
+	hasCustomWidths := false
+	var widths [4]float32
+	if s != nil {
+		if s.HasCustomBorderWidths() {
+			hasCustomWidths = true
+			widths = s.BorderWidths
+		} else if s.BorderWidth != nil {
+			bw = max(0, *s.BorderWidth)
+		}
+		if s.BorderStyle == "dashed" {
+			card.BorderStyle(ui.BorderDashed)
+		}
+	}
+
+	if dragOver || selected {
+		if hasCustomWidths {
+			card.BorderWidth(widths[0], widths[1], widths[2], widths[3]).BorderColor(t.Accent)
+		} else {
+			card.Border(max(1.5, bw), t.Accent)
+		}
+	} else {
+		if hasCustomWidths {
+			card.BorderWidth(widths[0], widths[1], widths[2], widths[3]).BorderColor(borderColor)
+		} else if bw > 0 {
+			card.Border(bw, borderColor)
+		}
+		if s != nil && s.BorderGradient != nil && (hasCustomWidths || bw > 0) {
+			card.BorderLinearGradient(resolveCardGradient(s.BorderGradient, t))
+		}
+	}
+
+	if s != nil && s.Shadow != nil {
+		sx, sy, sblur, sspread, scol := resolveCardShadow(s.Shadow, t, hovered, pressed, selected, true)
+		card.Shadow(sx, sy, sblur, sspread, scol)
+	} else {
+		sa := defaultCardShadowAlpha(t, hovered, pressed, selected)
+		card.Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, sa))
+	}
+
+	if s != nil && s.InsetShadow != nil {
+		ix, iy, iblur, ispread, icol := resolveCardShadow(s.InsetShadow, t, hovered, pressed, selected, false)
+		card.InsetShadow(ix, iy, iblur, ispread, icol)
+	}
+}
+
+// ChromeStyle declares surface, border, gradient, and glow styling for top-bar buttons, search box, and filter tabs.
+type ChromeStyle struct {
+	GhostRest        bool          `json:"ghost_rest,omitempty"`
+	RestBgMix        float32       `json:"rest_bg_mix,omitempty"`
+	RestBorderAlpha  *float32      `json:"rest_border_alpha,omitempty"`
+	HoverBgAccentMix float32       `json:"hover_bg_accent_mix,omitempty"`
+	HoverBorderMix   float32       `json:"hover_border_mix,omitempty"`
+	BorderWidth      *float32      `json:"border_width,omitempty"`
+	BorderGradient   *CardGradient `json:"border_gradient,omitempty"`
+	InsetShadow      *CardShadow   `json:"inset_shadow,omitempty"`
+	ActiveGlow       *CardShadow   `json:"active_glow,omitempty"`
+}
+
+func cloneChromeStyle(s *ChromeStyle) *ChromeStyle {
+	if s == nil {
+		return nil
+	}
+	cp := ChromeStyle{
+		GhostRest:        s.GhostRest,
+		RestBgMix:        s.RestBgMix,
+		HoverBgAccentMix: s.HoverBgAccentMix,
+		HoverBorderMix:   s.HoverBorderMix,
+		BorderGradient:   cloneCardGradient(s.BorderGradient),
+		InsetShadow:      cloneCardShadow(s.InsetShadow),
+		ActiveGlow:       cloneCardShadow(s.ActiveGlow),
+	}
+	if s.RestBorderAlpha != nil {
+		a := *s.RestBorderAlpha
+		cp.RestBorderAlpha = &a
+	}
+	if s.BorderWidth != nil {
+		w := *s.BorderWidth
+		cp.BorderWidth = &w
+	}
+	return &cp
+}
+
+// EffectiveBorderWidth returns the chrome border width (defaulting to 1).
+func (s *ChromeStyle) EffectiveBorderWidth() float32 {
+	if s != nil && s.BorderWidth != nil {
+		return max(0, *s.BorderWidth)
+	}
+	return 1
+}
+
+// RestColors computes resting background and border colors for chrome controls.
+func (s *ChromeStyle) RestColors(t *ui.Theme) (bg, border ui.Color) {
+	if s == nil {
+		return t.Surface, t.Border
+	}
+	if s.GhostRest {
+		bg = ui.Transparent
+	} else {
+		bg = mixPreservingAlpha(t.Surface, t.Accent, s.RestBgMix)
+	}
+	alpha := float32(1)
+	if s.RestBorderAlpha != nil {
+		alpha = *s.RestBorderAlpha
+	}
+	border = scaleColorAlpha(t.Border, alpha)
+	return bg, border
+}
+
+// HoverColors computes hovered background and border colors for chrome controls.
+func (s *ChromeStyle) HoverColors(t *ui.Theme) (bg, border ui.Color) {
+	if s == nil {
+		return t.SurfaceHover, mixBorder(t, 0, 0.35)
+	}
+	bg = mixPreservingAlpha(t.SurfaceHover, t.Accent, s.HoverBgAccentMix)
+	border = mixBorder(t, s.HoverBorderMix, 0.35)
+	return bg, border
+}
+
+// SearchColors computes background and border colors for the search bar.
+func (s *ChromeStyle) SearchColors(t *ui.Theme, focused bool) (bg, border ui.Color) {
+	if s == nil {
+		bg, border = t.Surface, t.Border
+	} else {
+		bg = mixPreservingAlpha(t.Surface, t.Accent, s.RestBgMix)
+		alpha := float32(1)
+		if s.RestBorderAlpha != nil {
+			alpha = *s.RestBorderAlpha
+		}
+		border = scaleColorAlpha(t.Border, alpha)
+	}
+	if focused {
+		border = t.Accent
+	}
+	return bg, border
+}
+
+// ApplyDecorations applies optional border gradient, inset highlight, and active glow onto a chrome element.
+func (s *ChromeStyle) ApplyDecorations(el ui.Element, t *ui.Theme, borderW float32, borderCol ui.Color, active, hovered, solidBorder bool) {
+	if borderW > 0 {
+		el.Border(borderW, borderCol)
+		if s != nil && s.BorderGradient != nil && !solidBorder {
+			el.BorderLinearGradient(resolveCardGradient(s.BorderGradient, t))
+		}
+	}
+	if s != nil && s.InsetShadow != nil {
+		ix, iy, iblur, ispread, icol := resolveCardShadow(s.InsetShadow, t, hovered, false, active, false)
+		el.InsetShadow(ix, iy, iblur, ispread, icol)
+	}
+	if s != nil && s.ActiveGlow != nil && active {
+		gx, gy, gblur, gspread, gcol := resolveCardShadow(s.ActiveGlow, t, hovered, false, true, true)
+		el.Shadow(gx, gy, gblur, gspread, gcol)
+	}
+}
+
+// BackdropOptions overrides fine-grained translucency parameters on a Mica or Acrylic backdrop.
+type BackdropOptions struct {
+	RootOverlayLight *float32 `json:"root_overlay_light,omitempty"`
+	RootOverlayDark  *float32 `json:"root_overlay_dark,omitempty"`
+	SurfaceLight     *float32 `json:"surface_light,omitempty"`
+	SurfaceDark      *float32 `json:"surface_dark,omitempty"`
+	BorderLight      *float32 `json:"border_light,omitempty"`
+	BorderDark       *float32 `json:"border_dark,omitempty"`
+}
+
+// CardActionPatch defines optional overrides for card action button styling in theme.json.
+type CardActionPatch struct {
+	Pill             *bool    `json:"pill,omitempty"`
+	Radius           *float32 `json:"radius,omitempty"`
+	GhostRest        *bool    `json:"ghost_rest,omitempty"`
+	RestBgMix        *float32 `json:"rest_bg_mix,omitempty"`
+	RestBorderAlpha  *float32 `json:"rest_border_alpha,omitempty"`
+	HoverBgAccentMix *float32 `json:"hover_bg_accent_mix,omitempty"`
+	HoverBorderMix   *float32 `json:"hover_border_mix,omitempty"`
+}
+
+// TagStylePatch defines optional overrides for tag chip geometry and color mixing in theme.json.
+type TagStylePatch struct {
+	Pill        *bool    `json:"pill,omitempty"`
+	Radius      *float32 `json:"radius,omitempty"`
+	Saturation  *float64 `json:"saturation,omitempty"`
+	AccentMix   *float32 `json:"accent_mix,omitempty"`
+	BorderWidth *float32 `json:"border_width,omitempty"`
+	ShadowBlur  *float32 `json:"shadow_blur,omitempty"`
+}
+
+// ScrollbarPatch defines optional overrides for scrollbar dimensions and accent tinting in theme.json.
+type ScrollbarPatch struct {
+	ThumbWidth      *float32 `json:"thumb_width,omitempty"`
+	TrackWidth      *float32 `json:"track_width,omitempty"`
+	Radius          *float32 `json:"radius,omitempty"`
+	Square          *bool    `json:"square,omitempty"`
+	Flush           *bool    `json:"flush,omitempty"`
+	AccentMix       *float32 `json:"accent_mix,omitempty"`
+	TrackAlphaLight *float32 `json:"track_alpha_light,omitempty"`
+	TrackAlphaDark  *float32 `json:"track_alpha_dark,omitempty"`
+}
+
+// ControlOverrides preserves manifest-declared control style patches for lossless export round-trip.
+type ControlOverrides struct {
+	BackdropOptions *BackdropOptions
+	CardActions     *CardActionPatch
+	Tags            *TagStylePatch
+	Scrollbar       *ScrollbarPatch
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	return &cp
+}
+
+func cloneControlOverrides(o *ControlOverrides) *ControlOverrides {
+	if o == nil {
+		return nil
+	}
+	return &ControlOverrides{
+		BackdropOptions: cloneBackdropOptions(o.BackdropOptions),
+		CardActions:     cloneCardActionPatch(o.CardActions),
+		Tags:            cloneTagStylePatch(o.Tags),
+		Scrollbar:       cloneScrollbarPatch(o.Scrollbar),
+	}
+}
+
+func cloneBackdropOptions(b *BackdropOptions) *BackdropOptions {
+	if b == nil {
+		return nil
+	}
+	return &BackdropOptions{
+		RootOverlayLight: clonePtr(b.RootOverlayLight),
+		RootOverlayDark:  clonePtr(b.RootOverlayDark),
+		SurfaceLight:     clonePtr(b.SurfaceLight),
+		SurfaceDark:      clonePtr(b.SurfaceDark),
+		BorderLight:      clonePtr(b.BorderLight),
+		BorderDark:       clonePtr(b.BorderDark),
+	}
+}
+
+func cloneCardActionPatch(p *CardActionPatch) *CardActionPatch {
+	if p == nil {
+		return nil
+	}
+	return &CardActionPatch{
+		Pill:             clonePtr(p.Pill),
+		Radius:           clonePtr(p.Radius),
+		GhostRest:        clonePtr(p.GhostRest),
+		RestBgMix:        clonePtr(p.RestBgMix),
+		RestBorderAlpha:  clonePtr(p.RestBorderAlpha),
+		HoverBgAccentMix: clonePtr(p.HoverBgAccentMix),
+		HoverBorderMix:   clonePtr(p.HoverBorderMix),
+	}
+}
+
+func cloneTagStylePatch(p *TagStylePatch) *TagStylePatch {
+	if p == nil {
+		return nil
+	}
+	return &TagStylePatch{
+		Pill:        clonePtr(p.Pill),
+		Radius:      clonePtr(p.Radius),
+		Saturation:  clonePtr(p.Saturation),
+		AccentMix:   clonePtr(p.AccentMix),
+		BorderWidth: clonePtr(p.BorderWidth),
+		ShadowBlur:  clonePtr(p.ShadowBlur),
+	}
+}
+
+func cloneScrollbarPatch(p *ScrollbarPatch) *ScrollbarPatch {
+	if p == nil {
+		return nil
+	}
+	return &ScrollbarPatch{
+		ThumbWidth:      clonePtr(p.ThumbWidth),
+		TrackWidth:      clonePtr(p.TrackWidth),
+		Radius:          clonePtr(p.Radius),
+		Square:          clonePtr(p.Square),
+		Flush:           clonePtr(p.Flush),
+		AccentMix:       clonePtr(p.AccentMix),
+		TrackAlphaLight: clonePtr(p.TrackAlphaLight),
+		TrackAlphaDark:  clonePtr(p.TrackAlphaDark),
+	}
+}
+
+// Preset defines a complete theme bundle including light/dark palettes, metrics, motion, control styles, scrollbar, backdrop, card, chrome, and effects.
 type Preset struct {
 	ID             string
 	Version        string
@@ -1072,6 +1537,9 @@ type Preset struct {
 	Dark           *ui.Theme
 	Metrics        Metrics
 	Motion         Motion
+	Card           *CardStyle
+	Chrome         *ChromeStyle
+	Controls       *ControlOverrides
 	CardActions    CardActionStyle
 	Scrollbar      ScrollbarStyle
 	Switch         SwitchStyle

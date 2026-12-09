@@ -28,28 +28,29 @@ func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string,
 	t := c.Theme()
 	m := a.themeMetrics()
 	mo := a.themeMotion()
+	ch := a.activePreset().Chrome
 	btn := ui.ButtonBase(c).Size(m.HeaderBtnSize, m.HeaderBtnSize).Center().Radius(m.HeaderBtnRadius).Label(label)
 	a.attachTooltip(c, btn, label)
-	bg := t.Surface
-	border := t.Border
+	bg, border := ch.RestColors(t)
 	fg := t.Text
+	hovered := btn.Hovered()
+	solidBorder := active
 	if active {
 		bg = t.Accent
 		border = t.Accent
 		fg = t.AccentText
-		if btn.Hovered() {
+		if hovered {
 			bg = t.AccentHover
 			border = t.AccentHover
 		}
-	} else if btn.Hovered() {
+	} else if hovered {
 		if danger {
 			bg = t.Surface.Mix(t.Danger, 0.14)
 			border = t.Danger
 			fg = t.Danger
+			solidBorder = true
 		} else {
-			bg = t.SurfaceHover
-			border = t.Border.Mix(t.TextMuted, 0.35)
-			fg = t.Text
+			bg, border = ch.HoverColors(t)
 		}
 	}
 	if btn.Pressed() {
@@ -58,11 +59,12 @@ func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string,
 		btn.AnimatePose(ui.Pose{}, ui.Snappy)
 	}
 	sa := shadowAlpha(t, 0.06, 0.22)
-	btn.Background(bg).Border(1, border).
+	btn.Background(bg).
 		Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, sa)).
 		Transition(mo.Color).
 		OnClick(onClick).
 		Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(fg) })
+	ch.ApplyDecorations(btn, t, ch.EffectiveBorderWidth(), border, active, hovered, solidBorder)
 	return btn
 }
 
@@ -259,12 +261,11 @@ func (a *clipApp) mainView(c *ui.Context) {
 		}
 		if p > 0 {
 			ctrlWrap.Padding(2, 16, 8, 16).Gap(8).Children(func() {
-				searchBorder := t.Border
-				if (!a.noActivate.active && a.search.handle.Focused(c)) || (a.noActivate.active && a.noActivate.routedSearch) {
-					searchBorder = t.Accent
-				}
-				ui.Row(c).Height(m.SearchBoxHeight).Padding(0, 9, 0, 12).Gap(6).AlignItems(ui.Center).Radius(m.SearchRadius()).
-					Background(t.Surface).Border(1, searchBorder).Transition(mo.Color).
+				ch := a.activePreset().Chrome
+				searchFocused := (!a.noActivate.active && a.search.handle.Focused(c)) || (a.noActivate.active && a.noActivate.routedSearch)
+				searchBg, searchBorder := ch.SearchColors(t, searchFocused)
+				searchBox := ui.Row(c).Height(m.SearchBoxHeight).Padding(0, 9, 0, 12).Gap(6).AlignItems(ui.Center).Radius(m.SearchRadius()).
+					Background(searchBg).Transition(mo.Color).
 					Children(func() {
 						ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(8).
 							ObserveInput(func(ev ui.InputEvent) {
@@ -295,6 +296,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 						}
 						a.renderSearchSortButton(c, t, msgs)
 					})
+				ch.ApplyDecorations(searchBox, t, ch.EffectiveBorderWidth(), searchBorder, searchFocused, false, searchFocused)
 
 				ui.ScrollHorizontal(c).FillWidth().Scrollbars(false).Children(func() {
 					tabLabels := []string{
@@ -310,19 +312,20 @@ func (a *clipApp) mainView(c *ui.Context) {
 							tabIdx := i + 1
 							active := a.filterIdx == tabIdx
 							tab := ui.ButtonBase(c).Height(m.FilterPillHeight).Padding(0, 9).Radius(m.FilterRadius()).Label(label)
-							tabBg, tabBorder, tabText := t.Surface, t.Border, t.TextMuted
+							tabHovered := tab.Hovered()
+							tabBg, tabBorder := ch.RestColors(t)
+							tabText := t.TextMuted
 							tabWeight := 400
 							if active {
 								tabBg = t.Accent
 								tabBorder = t.Accent
 								tabText = t.AccentText
 								tabWeight = 500
-							} else if tab.Hovered() {
-								tabBg = t.SurfaceHover
-								tabBorder = t.Border.Mix(t.TextMuted, 0.35)
+							} else if tabHovered {
+								tabBg, tabBorder = ch.HoverColors(t)
 								tabText = t.Text
 							}
-							tab.Background(tabBg).Border(1, tabBorder).Transition(mo.Color).
+							tab.Background(tabBg).Transition(mo.Color).
 								OnClick(func() {
 									if a.filterIdx == tabIdx {
 										a.filterIdx = 0
@@ -334,6 +337,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 								Children(func() {
 									ui.Text(c, label).FontSize(12).FontWeight(tabWeight).TextColor(tabText).SingleLine()
 								})
+							ch.ApplyDecorations(tab, t, ch.EffectiveBorderWidth(), tabBorder, active, tabHovered, active)
 						}
 					})
 				})
@@ -620,29 +624,16 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	bg := t.Surface
 	borderColor := t.Border
 	var translateY float32
-	shadowAlpha := float32(0)
 	switch {
 	case pressed:
 		bg = t.SurfacePressed
 		borderColor = t.Border.Mix(t.TextMuted, 0.35)
-		shadowAlpha = 0.04
-		if t.Dark {
-			shadowAlpha = 0.16
-		}
 	case selected:
 		bg = t.Surface.Mix(t.Accent, 0.08)
 		borderColor = t.Accent
-		shadowAlpha = 0.08
-		if t.Dark {
-			shadowAlpha = 0.28
-		}
 	case hovered:
 		borderColor = t.Border.Mix(t.TextMuted, 0.28)
 		translateY = mo.CardHoverLift
-		shadowAlpha = 0.08
-		if t.Dark {
-			shadowAlpha = 0.28
-		}
 	}
 
 	padTop, padX, padBottom := m.CardPadTop, m.CardPadX, m.CardPadBottom
@@ -658,16 +649,16 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	canDragPinned := item.Pinned && pinnedCount >= 2 && !a.multiSelect.active
 	canDragOut := !a.multiSelect.active && canDragOutItem(item)
 	card := ui.Column(c).Padding(padTop, padX, padBottom, padX).Gap(gap).Radius(m.RadiusCard).
-		Background(bg).Border(1, borderColor).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, shadowAlpha)).
 		AnimatePose(ui.Pose{Y: translateY}, mo.CardPose).
 		Transition(mo.Card)
+	dragOver := false
 	if canDragPinned {
 		card.Drag(pinnedCardDrag{index: row.Index})
 		if over, ok := ui.DragOver[pinnedCardDrag](card); ok && over.index != row.Index {
-			card.Border(1.5, t.Accent)
+			dragOver = true
 		}
 	}
+	a.activePreset().Card.Apply(card, t, bg, borderColor, hovered, pressed, selected, dragOver)
 	if canDragOut {
 		dragItem := item
 		card.DragDataFrom(func() transfer.Data {
