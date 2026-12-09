@@ -28,5 +28,15 @@
     "danger": "#fb7185"
   },
   "radius": "22px",
-  "surface_opacity": 0.94
+  "surface_opacity": 0.94,
+  "effects": {
+    "layers": [
+      { "type": "petal", "anchor": "top-right", "x": 44, "y": 46, "rx": 15, "ry": 8, "color": "accent", "alpha": 0.09, "alpha_dark": 0.12 },
+      { "type": "petal", "anchor": "top-right", "x": 86, "y": 26, "rx": 10, "ry": 5.5, "color": "accent", "alpha": 0.0648, "alpha_dark": 0.0864 },
+      { "type": "petal", "anchor": "top-right", "x": 28, "y": 96, "rx": 11, "ry": 6, "color": "accent", "alpha": 0.0648, "alpha_dark": 0.0864 },
+      { "type": "petal", "anchor": "bottom-left", "x": 42, "y": 46, "rx": 16, "ry": 8.5, "color": "accent", "alpha": 0.09, "alpha_dark": 0.12 },
+      { "type": "petal", "anchor": "bottom-left", "x": 86, "y": 28, "rx": 10, "ry": 5.5, "color": "accent", "alpha": 0.0648, "alpha_dark": 0.0864 },
+      { "type": "petal", "anchor": "bottom-left", "x": 26, "y": 94, "rx": 11, "ry": 6, "color": "accent", "alpha": 0.0648, "alpha_dark": 0.0864 }
+    ]
+  }
 }

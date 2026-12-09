@@ -28,5 +28,15 @@
     "danger": "#ff3b7d"
   },
   "radius": "5px",
-  "surface_opacity": 0.88
+  "surface_opacity": 0.88,
+  "effects": {
+    "layers": [
+      { "type": "gradient", "h": "55%", "from": "accent", "to": "transparent", "alpha": 0.08, "alpha_dark": 0.15, "angle": 140 },
+      { "type": "gradient", "anchor": "bottom-left", "h": "55%", "from": "transparent", "to": "#ff2a7a", "alpha": 0.08, "alpha_dark": 0.15, "angle": 140 },
+      { "type": "grid", "color": "accent", "alpha": 0.038, "alpha_dark": 0.055, "step": 28, "thickness": 1 },
+      { "type": "rect", "h": 1.5, "color": "accent", "alpha": 0.24, "alpha_dark": 0.34 },
+      { "type": "bracket", "anchor": "top-left", "x": 8, "y": 8, "arm": 16, "thickness": 1.5, "color": "accent", "alpha": 0.24, "alpha_dark": 0.34 },
+      { "type": "bracket", "anchor": "bottom-right", "x": 8, "y": 8, "arm": 16, "thickness": 1.5, "color": "#ff2a7a", "alpha": 0.24, "alpha_dark": 0.34 }
+    ]
+  }
 }

@@ -28,5 +28,13 @@
     "danger": "#f87171"
   },
   "radius": "12px",
-  "surface_opacity": 0.92
+  "surface_opacity": 0.92,
+  "effects": {
+    "layers": [
+      { "type": "gradient", "h": "52%", "from": "accent", "to": "transparent", "alpha": 0.08, "alpha_dark": 0.14, "angle": 135 },
+      { "type": "gradient", "anchor": "bottom-left", "h": "42%", "from": "transparent", "to": "accent", "alpha": 0.06, "alpha_dark": 0.1, "angle": 135 },
+      { "type": "rect", "h": 1.5, "color": "accent", "alpha": 0.26, "alpha_dark": 0.36 },
+      { "type": "rect", "anchor": "bottom-left", "h": 1.5, "color": "accent", "alpha": 0.169, "alpha_dark": 0.234 }
+    ]
+  }
 }

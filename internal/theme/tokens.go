@@ -1,7 +1,11 @@
 package theme
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf16"
 
@@ -778,7 +782,14 @@ func (s TagStyle) AppliedColors(t *ui.Theme, tag string, hovered bool) (bg, fg, 
 	return bg, fg, border, sa, (s.ShadowBlur + s.ShadowHoverBlur) * 0.5, (s.ShadowOffsetY + s.ShadowHoverOffsetY) * 0.5
 }
 
-// GroundEffect identifies the mutually exclusive static background effect for a theme.
+const (
+	// MaxEffectLayers caps the number of declarative effect layers per theme to bound frame work.
+	MaxEffectLayers = 32
+	// MaxEffectAlpha caps decorative ground/overlay alpha so text and cards stay legible.
+	MaxEffectAlpha float32 = 0.60
+)
+
+// GroundEffect identifies a built-in static background effect preset for a theme.
 type GroundEffect uint8
 
 const (
@@ -790,20 +801,234 @@ const (
 	GroundMochiSparkles
 )
 
+// EffectKind identifies a declarative static canvas effect primitive.
+type EffectKind string
+
+const (
+	EffectGradient  EffectKind = "gradient"
+	EffectGrid      EffectKind = "grid"
+	EffectScanlines EffectKind = "scanlines"
+	EffectRect      EffectKind = "rect"
+	EffectBracket   EffectKind = "bracket"
+	EffectPetal     EffectKind = "petal"
+	EffectSparkle   EffectKind = "sparkle"
+)
+
+// EffectStage selects whether a layer paints in the background ground pass or foreground overlay pass.
+type EffectStage string
+
+const (
+	EffectStageGround  EffectStage = "ground"
+	EffectStageOverlay EffectStage = "overlay"
+)
+
+// EffectAnchor specifies which corner of the canvas a layer's (x, y) offset is anchored to.
+type EffectAnchor string
+
+const (
+	EffectAnchorTopLeft     EffectAnchor = "top-left"
+	EffectAnchorTopRight    EffectAnchor = "top-right"
+	EffectAnchorBottomLeft  EffectAnchor = "bottom-left"
+	EffectAnchorBottomRight EffectAnchor = "bottom-right"
+)
+
+// EffectDim represents a dimension or offset in DIPs (e.g. 16 or "16px") or container ratio (e.g. "55%").
+type EffectDim struct {
+	Set      bool
+	Relative bool
+	Value    float32
+}
+
+// PxDim creates a fixed DIP EffectDim.
+func PxDim(v float32) EffectDim {
+	return EffectDim{Set: true, Value: v}
+}
+
+// RelDim creates a container-relative ratio EffectDim (0..1 for 0%..100%).
+func RelDim(ratio float32) EffectDim {
+	return EffectDim{Set: true, Relative: true, Value: ratio}
+}
+
+// IsZero reports whether d was omitted.
+func (d EffectDim) IsZero() bool {
+	return !d.Set
+}
+
+// Resolve evaluates d against axis in DIPs, returning 0 if unset.
+func (d EffectDim) Resolve(axis float32) float32 {
+	if !d.Set {
+		return 0
+	}
+	if d.Relative {
+		return axis * d.Value
+	}
+	return d.Value
+}
+
+// ResolveOr evaluates d against axis in DIPs, returning fallback if unset.
+func (d EffectDim) ResolveOr(axis, fallback float32) float32 {
+	if !d.Set {
+		return fallback
+	}
+	return d.Resolve(axis)
+}
+
+// MarshalJSON encodes relative dimensions as percentage strings and pixel dimensions as numbers.
+func (d EffectDim) MarshalJSON() ([]byte, error) {
+	if !d.Set {
+		return []byte("0"), nil
+	}
+	if d.Relative {
+		pct := math.Round(float64(d.Value)*100*1000) / 1000
+		return json.Marshal(fmt.Sprintf("%g%%", pct))
+	}
+	return json.Marshal(float64(math.Round(float64(d.Value)*1000) / 1000))
+}
+
+// UnmarshalJSON decodes a numeric DIP value or a CSS length/percentage string (e.g. "55%", "16px").
+func (d *EffectDim) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*d = EffectDim{}
+		return nil
+	}
+	if strings.HasPrefix(trimmed, `"`) {
+		var raw string
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return err
+		}
+		raw = strings.ToLower(strings.TrimSpace(raw))
+		if pctStr, ok := strings.CutSuffix(raw, "%"); ok {
+			v, err := strconv.ParseFloat(strings.TrimSpace(pctStr), 64)
+			if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+				return fmt.Errorf("invalid percentage dimension %q", raw)
+			}
+			*d = EffectDim{Set: true, Relative: true, Value: float32(v / 100)}
+			return nil
+		}
+		v, ok := parseCSSLengthAllowNeg(raw)
+		if !ok {
+			return fmt.Errorf("invalid dimension %q", raw)
+		}
+		*d = EffectDim{Set: true, Value: v}
+		return nil
+	}
+	var num float64
+	if err := json.Unmarshal(data, &num); err != nil {
+		return err
+	}
+	if math.IsNaN(num) || math.IsInf(num, 0) {
+		return fmt.Errorf("invalid numeric dimension %q", trimmed)
+	}
+	*d = EffectDim{Set: true, Value: float32(num)}
+	return nil
+}
+
+func parseCSSLengthAllowNeg(s string) (float32, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return 0, false
+	}
+	unit := float64(1)
+	for _, u := range []string{"rem", "em"} {
+		if strings.HasSuffix(s, u) {
+			s = strings.TrimSuffix(s, u)
+			unit = 16
+			break
+		}
+	}
+	s = strings.TrimSuffix(s, "px")
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return float32(v * unit), true
+}
+
+// EffectLayer defines a single declarative static canvas primitive for ground or overlay rendering.
+type EffectLayer struct {
+	Type          EffectKind   `json:"type"`
+	Stage         EffectStage  `json:"stage,omitempty"`
+	Scheme        string       `json:"scheme,omitempty"`
+	Anchor        EffectAnchor `json:"anchor,omitempty"`
+	X             EffectDim    `json:"x,omitzero"`
+	Y             EffectDim    `json:"y,omitzero"`
+	W             EffectDim    `json:"w,omitzero"`
+	H             EffectDim    `json:"h,omitzero"`
+	Color         string       `json:"color,omitempty"`
+	From          string       `json:"from,omitempty"`
+	To            string       `json:"to,omitempty"`
+	Alpha         float32      `json:"alpha,omitempty"`
+	AlphaDark     float32      `json:"alpha_dark,omitempty"`
+	FromAlpha     float32      `json:"from_alpha,omitempty"`
+	FromAlphaDark float32      `json:"from_alpha_dark,omitempty"`
+	ToAlpha       float32      `json:"to_alpha,omitempty"`
+	ToAlphaDark   float32      `json:"to_alpha_dark,omitempty"`
+	Angle         *float32     `json:"angle,omitempty"`
+	Step          float32      `json:"step,omitempty"`
+	Thickness     float32      `json:"thickness,omitempty"`
+	Arm           float32      `json:"arm,omitempty"`
+	Radius        float32      `json:"radius,omitempty"`
+	RX            float32      `json:"rx,omitempty"`
+	RY            float32      `json:"ry,omitempty"`
+}
+
+func (l EffectLayer) effectiveStage() EffectStage {
+	if l.Stage != "" {
+		return l.Stage
+	}
+	if l.Type == EffectScanlines {
+		return EffectStageOverlay
+	}
+	return EffectStageGround
+}
+
+func cloneEffectLayers(layers []EffectLayer) []EffectLayer {
+	if len(layers) == 0 {
+		return nil
+	}
+	out := make([]EffectLayer, len(layers))
+	for i, l := range layers {
+		if l.Angle != nil {
+			a := *l.Angle
+			l.Angle = &a
+		}
+		out[i] = l
+	}
+	return out
+}
+
 // Effects declares static, zero-polling canvas ground and overlay decorations for a theme.
 type Effects struct {
 	Ground    GroundEffect
 	Scanlines bool
+	Layers    []EffectLayer
 }
 
 // HasGround reports whether any background ground effect is enabled.
 func (e Effects) HasGround() bool {
-	return e.Ground != GroundNone
+	if e.Ground != GroundNone {
+		return true
+	}
+	for _, l := range e.Layers {
+		if l.effectiveStage() == EffectStageGround {
+			return true
+		}
+	}
+	return false
 }
 
 // HasOverlay reports whether a foreground overlay effect is enabled.
 func (e Effects) HasOverlay() bool {
-	return e.Scanlines
+	if e.Scanlines {
+		return true
+	}
+	for _, l := range e.Layers {
+		if l.effectiveStage() == EffectStageOverlay {
+			return true
+		}
+	}
+	return false
 }
 
 // BackdropPreset defines vibrancy and translucent surface parameters for a window backdrop theme.
@@ -820,6 +1045,20 @@ type BackdropPreset struct {
 	SurfacePressLight float32
 	BorderDark        float32
 	BorderLight       float32
+}
+
+// Kind returns the manifest backdrop name ("mica" or "acrylic") for b, or "" if empty.
+func (b *BackdropPreset) Kind() string {
+	if b == nil {
+		return ""
+	}
+	if b.IsMica || b.Vibrancy == mygo.VibrancyMica {
+		return "mica"
+	}
+	if b.Vibrancy == mygo.VibrancyAcrylic {
+		return "acrylic"
+	}
+	return ""
 }
 
 // Preset defines a complete theme bundle including light/dark palettes, metrics, motion, control styles, scrollbar, backdrop, and effects.

@@ -5,6 +5,7 @@
   "author": "MyTieZ",
   "description": "Frosted Acrylic glass backdrop with cool tinted surfaces.",
   "scheme": "light",
+  "backdrop": "acrylic",
   "light": {
     "bg": "#eef2f7",
     "surface": "#ffffff",

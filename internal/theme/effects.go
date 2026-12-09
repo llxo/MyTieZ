@@ -1,222 +1,570 @@
 package theme
 
 import (
-	"sync/atomic"
+	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
 
-type cachedScanlines struct {
-	rect ui.Rect
-	path ui.Path
+const maxCachedEffectEntries = 128
+
+type pathCacheKind uint8
+
+const (
+	pathKindGrid pathCacheKind = iota + 1
+	pathKindScanlines
+	pathKindBracket
+	pathKindPetal
+	pathKindSparkle
+)
+
+type pathCacheKey struct {
+	kind      pathCacheKind
+	anchor    uint8
+	x, y      float32
+	w, h      float32
+	step      float32
+	thickness float32
+	arm       float32
+	rx, ry    float32
+	radius    float32
 }
 
+var effectPathCache = struct {
+	mu      sync.RWMutex
+	entries map[pathCacheKey]*ui.Path
+}{
+	entries: make(map[pathCacheKey]*ui.Path, 32),
+}
+
+var effectColorCache = struct {
+	mu      sync.RWMutex
+	entries map[string]ui.Color
+}{
+	entries: make(map[string]ui.Color, 16),
+}
+
+func ptrFloat32(v float32) *float32 { return &v }
+
 var (
-	scanlineCache  atomic.Pointer[cachedScanlines]
-	cyberGridCache atomic.Pointer[cachedScanlines]
+	builtinScanlinesLayer = EffectLayer{
+		Type:      EffectScanlines,
+		Stage:     EffectStageOverlay,
+		Color:     "#000000",
+		Alpha:     0.025,
+		AlphaDark: 0.05,
+		Step:      4,
+		Thickness: 1,
+	}
+
+	builtinWarmVignetteLayers = []EffectLayer{
+		{
+			Type:  EffectGradient,
+			From:  "accent",
+			To:    "transparent",
+			Alpha: 0.08,
+			H:     RelDim(0.45),
+			Angle: ptrFloat32(180),
+		},
+	}
+
+	builtinCyberpunkLayers = []EffectLayer{
+		{
+			Type:      EffectGradient,
+			From:      "accent",
+			To:        "transparent",
+			Alpha:     0.08,
+			AlphaDark: 0.15,
+			H:         RelDim(0.55),
+			Angle:     ptrFloat32(140),
+		},
+		{
+			Type:      EffectGradient,
+			Anchor:    EffectAnchorBottomLeft,
+			From:      "transparent",
+			To:        "#ff2a7a",
+			Alpha:     0.08,
+			AlphaDark: 0.15,
+			H:         RelDim(0.55),
+			Angle:     ptrFloat32(140),
+		},
+		{
+			Type:      EffectGrid,
+			Color:     "accent",
+			Alpha:     0.038,
+			AlphaDark: 0.055,
+			Step:      28,
+			Thickness: 1,
+		},
+		{
+			Type:      EffectRect,
+			Color:     "accent",
+			Alpha:     0.24,
+			AlphaDark: 0.34,
+			H:         PxDim(1.5),
+		},
+		{
+			Type:      EffectBracket,
+			Anchor:    EffectAnchorTopLeft,
+			X:         PxDim(8),
+			Y:         PxDim(8),
+			Arm:       16,
+			Thickness: 1.5,
+			Color:     "accent",
+			Alpha:     0.24,
+			AlphaDark: 0.34,
+		},
+		{
+			Type:      EffectBracket,
+			Anchor:    EffectAnchorBottomRight,
+			X:         PxDim(8),
+			Y:         PxDim(8),
+			Arm:       16,
+			Thickness: 1.5,
+			Color:     "#ff2a7a",
+			Alpha:     0.24,
+			AlphaDark: 0.34,
+		},
+	}
+
+	builtinGoldLayers = []EffectLayer{
+		{
+			Type:      EffectGradient,
+			From:      "accent",
+			To:        "transparent",
+			Alpha:     0.08,
+			AlphaDark: 0.14,
+			H:         RelDim(0.52),
+			Angle:     ptrFloat32(135),
+		},
+		{
+			Type:      EffectGradient,
+			Anchor:    EffectAnchorBottomLeft,
+			From:      "transparent",
+			To:        "accent",
+			Alpha:     0.06,
+			AlphaDark: 0.10,
+			H:         RelDim(0.42),
+			Angle:     ptrFloat32(135),
+		},
+		{
+			Type:      EffectRect,
+			Color:     "accent",
+			Alpha:     0.26,
+			AlphaDark: 0.36,
+			H:         PxDim(1.5),
+		},
+		{
+			Type:      EffectRect,
+			Anchor:    EffectAnchorBottomLeft,
+			Color:     "accent",
+			Alpha:     0.169,
+			AlphaDark: 0.234,
+			H:         PxDim(1.5),
+		},
+	}
+
+	builtinSakuraLayers = []EffectLayer{
+		{Type: EffectPetal, Anchor: EffectAnchorTopRight, X: PxDim(44), Y: PxDim(46), RX: 15, RY: 8, Color: "accent", Alpha: 0.09, AlphaDark: 0.12},
+		{Type: EffectPetal, Anchor: EffectAnchorTopRight, X: PxDim(86), Y: PxDim(26), RX: 10, RY: 5.5, Color: "accent", Alpha: 0.0648, AlphaDark: 0.0864},
+		{Type: EffectPetal, Anchor: EffectAnchorTopRight, X: PxDim(28), Y: PxDim(96), RX: 11, RY: 6, Color: "accent", Alpha: 0.0648, AlphaDark: 0.0864},
+		{Type: EffectPetal, Anchor: EffectAnchorBottomLeft, X: PxDim(42), Y: PxDim(46), RX: 16, RY: 8.5, Color: "accent", Alpha: 0.09, AlphaDark: 0.12},
+		{Type: EffectPetal, Anchor: EffectAnchorBottomLeft, X: PxDim(86), Y: PxDim(28), RX: 10, RY: 5.5, Color: "accent", Alpha: 0.0648, AlphaDark: 0.0864},
+		{Type: EffectPetal, Anchor: EffectAnchorBottomLeft, X: PxDim(26), Y: PxDim(94), RX: 11, RY: 6, Color: "accent", Alpha: 0.0648, AlphaDark: 0.0864},
+	}
+
+	builtinMochiLayers = []EffectLayer{
+		{Type: EffectSparkle, Anchor: EffectAnchorTopRight, X: PxDim(38), Y: PxDim(42), Radius: 7.5, Color: "accent", Alpha: 0.16},
+		{Type: EffectSparkle, Anchor: EffectAnchorTopRight, X: PxDim(82), Y: PxDim(28), Radius: 4.5, Color: "text-muted", Alpha: 0.12},
+		{Type: EffectSparkle, Anchor: EffectAnchorTopRight, X: PxDim(24), Y: PxDim(92), Radius: 5.0, Color: "accent", Alpha: 0.16},
+		{Type: EffectSparkle, Anchor: EffectAnchorTopLeft, X: PxDim(34), Y: PxDim(112), Radius: 4.5, Color: "text-muted", Alpha: 0.12},
+		{Type: EffectSparkle, Anchor: EffectAnchorBottomLeft, X: PxDim(38), Y: PxDim(44), Radius: 7.5, Color: "accent", Alpha: 0.16},
+		{Type: EffectSparkle, Anchor: EffectAnchorBottomLeft, X: PxDim(84), Y: PxDim(26), Radius: 4.5, Color: "text-muted", Alpha: 0.12},
+		{Type: EffectSparkle, Anchor: EffectAnchorBottomRight, X: PxDim(46), Y: PxDim(68), Radius: 5.5, Color: "text-muted", Alpha: 0.12},
+	}
 )
+
+func builtinGroundLayers(g GroundEffect) []EffectLayer {
+	switch g {
+	case GroundCyberpunk:
+		return builtinCyberpunkLayers
+	case GroundSakura:
+		return builtinSakuraLayers
+	case GroundWarmVignette:
+		return builtinWarmVignetteLayers
+	case GroundGold:
+		return builtinGoldLayers
+	case GroundMochiSparkles:
+		return builtinMochiLayers
+	default:
+		return nil
+	}
+}
 
 // PaintGround draws static, zero-polling theme background decorations under window content.
 func PaintGround(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
-	if r.W <= 0 || r.H <= 0 || !preset.Effects.HasGround() {
+	if p == nil || t == nil || r.W <= 0 || r.H <= 0 || !preset.Effects.HasGround() {
 		return
 	}
-
-	switch preset.Effects.Ground {
-	case GroundCyberpunk:
-		paintCyberpunkGlow(p, r, t)
-	case GroundSakura:
-		paintSakuraPetals(p, r, t)
-	case GroundWarmVignette:
-		paintTopWash(p, r, t.Accent, 0.08, 0.45)
-	case GroundGold:
-		paintGoldGlow(p, r, t)
-	case GroundMochiSparkles:
-		paintMochiSparkles(p, r, t)
+	budget := MaxEffectLayers
+	for _, layer := range builtinGroundLayers(preset.Effects.Ground) {
+		if budget <= 0 {
+			return
+		}
+		paintEffectLayer(p, r, layer, t)
+		budget--
+	}
+	for _, layer := range preset.Effects.Layers {
+		if budget <= 0 {
+			return
+		}
+		if layer.effectiveStage() == EffectStageGround {
+			paintEffectLayer(p, r, layer, t)
+			budget--
+		}
 	}
 }
 
 // PaintOverlay draws static, zero-polling theme foreground overlay effects (such as scanlines).
 func PaintOverlay(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
-	if r.W <= 0 || r.H <= 0 || !preset.Effects.Scanlines {
+	if p == nil || t == nil || r.W <= 0 || r.H <= 0 || !preset.Effects.HasOverlay() {
 		return
 	}
-	lineAlpha := float32(0.025)
-	if t.Dark {
-		lineAlpha = 0.05
+	budget := MaxEffectLayers
+	if preset.Effects.Scanlines {
+		paintEffectLayer(p, r, builtinScanlinesLayer, t)
+		budget--
 	}
-	lineCol := ui.RGBA(0, 0, 0, lineAlpha)
-	cached := scanlineCache.Load()
-	if cached == nil || cached.rect != r {
-		entry := &cachedScanlines{rect: r}
-		x0, x1 := r.X, r.X+r.W
-		for y := r.Y; y < r.Y+r.H; y += 4 {
-			entry.path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+1).LineTo(x0, y+1).Close()
+	for _, layer := range preset.Effects.Layers {
+		if budget <= 0 {
+			return
 		}
-		scanlineCache.Store(entry)
-		cached = entry
-	}
-	p.FillPath(&cached.path, lineCol)
-}
-
-func paintCyberpunkGlow(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	topAlpha := float32(0.08)
-	botAlpha := float32(0.08)
-	gridAlpha := float32(0.038)
-	hudAlpha := float32(0.24)
-	magenta := ui.Hex("#ff2a7a")
-	if t.Dark {
-		topAlpha = 0.15
-		botAlpha = 0.15
-		gridAlpha = 0.055
-		hudAlpha = 0.34
-	}
-	topRect := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.55}
-	p.FillGradient(topRect, ui.LinearGradient{
-		From:  t.Accent.Alpha(topAlpha),
-		To:    ui.Transparent,
-		Angle: 140,
-		Oklab: true,
-	}, 0)
-
-	botH := r.H * 0.55
-	botRect := ui.Rect{X: r.X, Y: r.Y + r.H - botH, W: r.W, H: botH}
-	p.FillGradient(botRect, ui.LinearGradient{
-		From:  ui.Transparent,
-		To:    magenta.Alpha(botAlpha),
-		Angle: 140,
-		Oklab: true,
-	}, 0)
-
-	// Subtle static cyber HUD grid behind translucent cards.
-	const step float32 = 28
-	cached := cyberGridCache.Load()
-	if cached == nil || cached.rect != r {
-		entry := &cachedScanlines{rect: r}
-		x0, x1 := r.X, r.X+r.W
-		y0, y1 := r.Y, r.Y+r.H
-		for x := x0 + step; x < x1; x += step {
-			entry.path.MoveTo(x, y0).LineTo(x+1, y0).LineTo(x+1, y1).LineTo(x, y1).Close()
+		if layer.effectiveStage() == EffectStageOverlay {
+			paintEffectLayer(p, r, layer, t)
+			budget--
 		}
-		for y := y0 + step; y < y1; y += step {
-			entry.path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+1).LineTo(x0, y+1).Close()
+	}
+}
+
+func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
+	if (layer.Scheme == "light" && t.Dark) || (layer.Scheme == "dark" && !t.Dark) {
+		return
+	}
+
+	switch layer.Type {
+	case EffectGradient:
+		paintGradientLayer(p, r, layer, t)
+	case EffectRect:
+		box := resolveLayerBox(r, layer)
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A > 0 && box.W > 0 && box.H > 0 {
+			p.Fill(box, col, max(0, layer.Radius))
 		}
-		cyberGridCache.Store(entry)
-		cached = entry
+	case EffectGrid:
+		box := resolveLayerBox(r, layer)
+		if box.W <= 0 || box.H <= 0 {
+			return
+		}
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A == 0 {
+			return
+		}
+		step := layer.Step
+		if step <= 0 {
+			step = 28
+		}
+		step = max(float32(2), step)
+		thick := layer.Thickness
+		if thick <= 0 {
+			thick = 1
+		}
+		key := pathCacheKey{kind: pathKindGrid, x: box.X, y: box.Y, w: box.W, h: box.H, step: step, thickness: thick}
+		p.FillPath(getOrBuildEffectPath(key), col)
+	case EffectScanlines:
+		box := resolveLayerBox(r, layer)
+		if box.W <= 0 || box.H <= 0 {
+			return
+		}
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A == 0 {
+			return
+		}
+		step := layer.Step
+		if step <= 0 {
+			step = 4
+		}
+		step = max(float32(2), step)
+		thick := layer.Thickness
+		if thick <= 0 {
+			thick = 1
+		}
+		key := pathCacheKey{kind: pathKindScanlines, x: box.X, y: box.Y, w: box.W, h: box.H, step: step, thickness: thick}
+		p.FillPath(getOrBuildEffectPath(key), col)
+	case EffectBracket:
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A == 0 {
+			return
+		}
+		cx, cy := resolveLayerPoint(r, layer)
+		arm := layer.Arm
+		if arm <= 0 {
+			arm = 16
+		}
+		thick := layer.Thickness
+		if thick <= 0 {
+			thick = 1.5
+		}
+		key := pathCacheKey{kind: pathKindBracket, anchor: anchorCode(layer.Anchor), x: cx, y: cy, arm: arm, thickness: thick}
+		p.FillPath(getOrBuildEffectPath(key), col)
+	case EffectPetal:
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A == 0 {
+			return
+		}
+		rx, ry := layer.RX, layer.RY
+		if rx <= 0 && ry <= 0 && layer.Radius > 0 {
+			rx, ry = layer.Radius, layer.Radius*0.55
+		}
+		if rx <= 0 || ry <= 0 {
+			return
+		}
+		cx, cy := resolveLayerPoint(r, layer)
+		key := pathCacheKey{kind: pathKindPetal, x: cx, y: cy, rx: rx, ry: ry}
+		p.FillPath(getOrBuildEffectPath(key), col)
+	case EffectSparkle:
+		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
+		if col.A == 0 || layer.Radius <= 0 {
+			return
+		}
+		cx, cy := resolveLayerPoint(r, layer)
+		key := pathCacheKey{kind: pathKindSparkle, x: cx, y: cy, radius: layer.Radius}
+		p.FillPath(getOrBuildEffectPath(key), col)
 	}
-	p.FillPath(&cached.path, t.Accent.Alpha(gridAlpha))
-
-	// Crisp top neon edge & diagonal HUD corner reticles.
-	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1.5}, t.Accent.Alpha(hudAlpha), 0)
-	const arm, thick float32 = 16, 1.5
-	var hud ui.Path
-	// Top-left cyan bracket
-	hud.MoveTo(r.X+8, r.Y+8).LineTo(r.X+8+arm, r.Y+8).LineTo(r.X+8+arm, r.Y+8+thick).
-		LineTo(r.X+8+thick, r.Y+8+thick).LineTo(r.X+8+thick, r.Y+8+arm).LineTo(r.X+8, r.Y+8+arm).Close()
-	p.FillPath(&hud, t.Accent.Alpha(hudAlpha))
-	// Bottom-right magenta bracket
-	hud.Reset()
-	bx, by := r.X+r.W-8, r.Y+r.H-8
-	hud.MoveTo(bx, by).LineTo(bx-arm, by).LineTo(bx-arm, by-thick).
-		LineTo(bx-thick, by-thick).LineTo(bx-thick, by-arm).LineTo(bx, by-arm).Close()
-	p.FillPath(&hud, magenta.Alpha(hudAlpha))
 }
 
-func paintTopWash(p *ui.Painter, r ui.Rect, accent ui.Color, alpha, heightRatio float32) {
-	washRect := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * heightRatio}
-	p.FillGradient(washRect, ui.LinearGradient{
-		From:  accent.Alpha(alpha),
-		To:    ui.Transparent,
-		Angle: 180,
+func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
+	box := resolveLayerBox(r, layer)
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	fromSpec, toSpec := layer.From, layer.To
+	if fromSpec == "" && toSpec == "" {
+		fromSpec = layer.Color
+		toSpec = "transparent"
+	}
+	baseAlpha := selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark)
+	fromAlpha := selectLayerAlpha(layer.FromAlpha, layer.FromAlphaDark, t.Dark)
+	if fromAlpha <= 0 {
+		fromAlpha = baseAlpha
+	}
+	toAlpha := selectLayerAlpha(layer.ToAlpha, layer.ToAlphaDark, t.Dark)
+	if toAlpha <= 0 {
+		toAlpha = baseAlpha
+	}
+	fromCol := resolveLayerColor(fromSpec, fromAlpha, t)
+	toCol := resolveLayerColor(toSpec, toAlpha, t)
+	if fromCol.A == 0 && toCol.A == 0 {
+		return
+	}
+	angle := float32(180)
+	if layer.Angle != nil {
+		angle = *layer.Angle
+	}
+	p.FillGradient(box, ui.LinearGradient{
+		From:  fromCol,
+		To:    toCol,
+		Angle: angle,
 		Oklab: true,
-	}, 0)
+	}, max(0, layer.Radius))
 }
 
-func paintGoldGlow(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	topAlpha := float32(0.08)
-	botAlpha := float32(0.06)
-	edgeAlpha := float32(0.26)
-	if t.Dark {
-		topAlpha = 0.14
-		botAlpha = 0.10
-		edgeAlpha = 0.36
+func selectLayerAlpha(lightAlpha, darkAlpha float32, dark bool) float32 {
+	a := lightAlpha
+	if dark && darkAlpha > 0 {
+		a = darkAlpha
 	}
-	p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.52}, ui.LinearGradient{
-		From:  t.Accent.Alpha(topAlpha),
-		To:    ui.Transparent,
-		Angle: 135,
-		Oklab: true,
-	}, 0)
-	botH := r.H * 0.42
-	p.FillGradient(ui.Rect{X: r.X, Y: r.Y + r.H - botH, W: r.W, H: botH}, ui.LinearGradient{
-		From:  ui.Transparent,
-		To:    t.Accent.Alpha(botAlpha),
-		Angle: 135,
-		Oklab: true,
-	}, 0)
-	// Subtle brushed-gold top & bottom metallic hairline accents.
-	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1.5}, t.Accent.Alpha(edgeAlpha), 0)
-	p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1.5, W: r.W, H: 1.5}, t.Accent.Alpha(edgeAlpha*0.65), 0)
+	if a <= 0 {
+		return 0
+	}
+	return min(a, MaxEffectAlpha)
 }
 
-func paintSakuraPetals(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	baseAlpha := float32(0.09)
-	if t.Dark {
-		baseAlpha = 0.12
+func resolveLayerColor(spec string, alpha float32, t *ui.Theme) ui.Color {
+	col, ok := lookupEffectBaseColor(spec, t)
+	if !ok || col.A == 0 {
+		return ui.Transparent
 	}
-	col := t.Accent.Alpha(baseAlpha)
-	softCol := t.Accent.Alpha(baseAlpha * 0.72)
+	if alpha > 0 {
+		return col.Alpha(min(alpha, MaxEffectAlpha))
+	}
+	maxA := uint8(MaxEffectAlpha * 255)
+	if col.A > maxA {
+		return col.Alpha(MaxEffectAlpha)
+	}
+	return col
+}
 
-	petals := []struct {
-		x, y, rx, ry float32
-		c            ui.Color
-	}{
-		{r.X + r.W - 44, r.Y + 46, 15, 8, col},
-		{r.X + r.W - 86, r.Y + 26, 10, 5.5, softCol},
-		{r.X + r.W - 28, r.Y + 96, 11, 6, softCol},
-		{r.X + 42, r.Y + r.H - 46, 16, 8.5, col},
-		{r.X + 86, r.Y + r.H - 28, 10, 5.5, softCol},
-		{r.X + 26, r.Y + r.H - 94, 11, 6, softCol},
+func lookupEffectBaseColor(spec string, t *ui.Theme) (ui.Color, bool) {
+	switch strings.ToLower(strings.TrimSpace(spec)) {
+	case "", "transparent":
+		return ui.Transparent, false
+	case "accent":
+		return t.Accent, true
+	case "text":
+		return t.Text, true
+	case "text-muted":
+		return t.TextMuted, true
+	case "border":
+		return t.Border, true
+	case "bg", "background":
+		return t.Background, true
+	case "surface":
+		return t.Surface, true
 	}
 
-	var path ui.Path
-	for _, pt := range petals {
-		path.Reset()
-		path.MoveTo(pt.x-pt.rx, pt.y).
-			QuadTo(pt.x, pt.y-pt.ry*1.4, pt.x+pt.rx, pt.y).
-			QuadTo(pt.x, pt.y+pt.ry*1.4, pt.x-pt.rx, pt.y).
+	effectColorCache.mu.RLock()
+	cached, ok := effectColorCache.entries[spec]
+	effectColorCache.mu.RUnlock()
+	if ok {
+		return cached, true
+	}
+
+	parsed, ok := parseManifestColor(spec)
+	if !ok {
+		return ui.Transparent, false
+	}
+	effectColorCache.mu.Lock()
+	if len(effectColorCache.entries) >= maxCachedEffectEntries {
+		clear(effectColorCache.entries)
+	}
+	effectColorCache.entries[spec] = parsed
+	effectColorCache.mu.Unlock()
+	return parsed, true
+}
+
+func resolveLayerBox(r ui.Rect, layer EffectLayer) ui.Rect {
+	x := layer.X.Resolve(r.W)
+	y := layer.Y.Resolve(r.H)
+	w := layer.W.ResolveOr(r.W, r.W)
+	h := layer.H.ResolveOr(r.H, r.H)
+	switch layer.Anchor {
+	case EffectAnchorTopRight:
+		return ui.Rect{X: r.X + r.W - x - w, Y: r.Y + y, W: w, H: h}
+	case EffectAnchorBottomLeft:
+		return ui.Rect{X: r.X + x, Y: r.Y + r.H - y - h, W: w, H: h}
+	case EffectAnchorBottomRight:
+		return ui.Rect{X: r.X + r.W - x - w, Y: r.Y + r.H - y - h, W: w, H: h}
+	default:
+		return ui.Rect{X: r.X + x, Y: r.Y + y, W: w, H: h}
+	}
+}
+
+func resolveLayerPoint(r ui.Rect, layer EffectLayer) (float32, float32) {
+	x := layer.X.Resolve(r.W)
+	y := layer.Y.Resolve(r.H)
+	switch layer.Anchor {
+	case EffectAnchorTopRight:
+		return r.X + r.W - x, r.Y + y
+	case EffectAnchorBottomLeft:
+		return r.X + x, r.Y + r.H - y
+	case EffectAnchorBottomRight:
+		return r.X + r.W - x, r.Y + r.H - y
+	default:
+		return r.X + x, r.Y + y
+	}
+}
+
+func anchorCode(a EffectAnchor) uint8 {
+	switch a {
+	case EffectAnchorTopRight:
+		return 1
+	case EffectAnchorBottomLeft:
+		return 2
+	case EffectAnchorBottomRight:
+		return 3
+	default:
+		return 0
+	}
+}
+
+func anchorSigns(code uint8) (sx, sy float32) {
+	switch code {
+	case 1:
+		return -1, 1
+	case 2:
+		return 1, -1
+	case 3:
+		return -1, -1
+	default:
+		return 1, 1
+	}
+}
+
+func getOrBuildEffectPath(key pathCacheKey) *ui.Path {
+	effectPathCache.mu.RLock()
+	cached, ok := effectPathCache.entries[key]
+	effectPathCache.mu.RUnlock()
+	if ok {
+		return cached
+	}
+
+	path := buildEffectPath(key)
+	effectPathCache.mu.Lock()
+	if existing, exists := effectPathCache.entries[key]; exists {
+		effectPathCache.mu.Unlock()
+		return existing
+	}
+	if len(effectPathCache.entries) >= maxCachedEffectEntries {
+		clear(effectPathCache.entries)
+	}
+	effectPathCache.entries[key] = path
+	effectPathCache.mu.Unlock()
+	return path
+}
+
+func buildEffectPath(key pathCacheKey) *ui.Path {
+	path := new(ui.Path)
+	switch key.kind {
+	case pathKindGrid:
+		x0, x1 := key.x, key.x+key.w
+		y0, y1 := key.y, key.y+key.h
+		for x := x0 + key.step; x < x1; x += key.step {
+			path.MoveTo(x, y0).LineTo(x+key.thickness, y0).LineTo(x+key.thickness, y1).LineTo(x, y1).Close()
+		}
+		for y := y0 + key.step; y < y1; y += key.step {
+			path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+key.thickness).LineTo(x0, y+key.thickness).Close()
+		}
+	case pathKindScanlines:
+		x0, x1 := key.x, key.x+key.w
+		for y := key.y; y < key.y+key.h; y += key.step {
+			path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+key.thickness).LineTo(x0, y+key.thickness).Close()
+		}
+	case pathKindBracket:
+		sx, sy := anchorSigns(key.anchor)
+		cx, cy := key.x, key.y
+		path.MoveTo(cx, cy).
+			LineTo(cx+sx*key.arm, cy).
+			LineTo(cx+sx*key.arm, cy+sy*key.thickness).
+			LineTo(cx+sx*key.thickness, cy+sy*key.thickness).
+			LineTo(cx+sx*key.thickness, cy+sy*key.arm).
+			LineTo(cx, cy+sy*key.arm).
 			Close()
-		p.FillPath(&path, pt.c)
-	}
-}
-
-func paintMochiSparkles(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	accentCol := t.Accent.Alpha(0.16)
-	mutedCol := t.TextMuted.Alpha(0.12)
-
-	stars := []struct {
-		x, y, rad float32
-		c         ui.Color
-	}{
-		{r.X + r.W - 38, r.Y + 42, 7.5, accentCol},
-		{r.X + r.W - 82, r.Y + 28, 4.5, mutedCol},
-		{r.X + r.W - 24, r.Y + 92, 5.0, accentCol},
-		{r.X + 34, r.Y + 112, 4.5, mutedCol},
-		{r.X + 38, r.Y + r.H - 44, 7.5, accentCol},
-		{r.X + 84, r.Y + r.H - 26, 4.5, mutedCol},
-		{r.X + r.W - 46, r.Y + r.H - 68, 5.5, mutedCol},
-	}
-
-	var path ui.Path
-	for _, st := range stars {
-		inner := st.rad * 0.24
-		path.Reset()
-		path.MoveTo(st.x, st.y-st.rad).
-			QuadTo(st.x+inner, st.y-inner, st.x+st.rad, st.y).
-			QuadTo(st.x+inner, st.y+inner, st.x, st.y+st.rad).
-			QuadTo(st.x-inner, st.y+inner, st.x-st.rad, st.y).
-			QuadTo(st.x-inner, st.y-inner, st.x, st.y-st.rad).
+	case pathKindPetal:
+		cx, cy := key.x, key.y
+		path.MoveTo(cx-key.rx, cy).
+			QuadTo(cx, cy-key.ry*1.4, cx+key.rx, cy).
+			QuadTo(cx, cy+key.ry*1.4, cx-key.rx, cy).
 			Close()
-		p.FillPath(&path, st.c)
+	case pathKindSparkle:
+		cx, cy, rad := key.x, key.y, key.radius
+		inner := rad * 0.24
+		path.MoveTo(cx, cy-rad).
+			QuadTo(cx+inner, cy-inner, cx+rad, cy).
+			QuadTo(cx+inner, cy+inner, cx, cy+rad).
+			QuadTo(cx-inner, cy+inner, cx-rad, cy).
+			QuadTo(cx-inner, cy-inner, cx, cy-rad).
+			Close()
 	}
+	return path
 }

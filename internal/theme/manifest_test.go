@@ -1,8 +1,11 @@
 package theme
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"mytiez/locales"
@@ -30,6 +33,17 @@ func TestBuiltinThemesExportUniformManifestAndRoundTrip(t *testing.T) {
 		if rebuilt.Light.Background != p.Light.Background || rebuilt.Dark.Background != p.Dark.Background {
 			t.Fatalf("rebuilt preset %q background mismatch: got (%+v, %+v) want (%+v, %+v)",
 				p.ID, rebuilt.Light.Background, rebuilt.Dark.Background, p.Light.Background, p.Dark.Background)
+		}
+		if rebuilt.UsesVibrancy() != p.UsesVibrancy() || rebuilt.Vibrancy() != p.Vibrancy() {
+			t.Fatalf("rebuilt preset %q vibrancy mismatch: got (%v, %v) want (%v, %v)",
+				p.ID, rebuilt.UsesVibrancy(), rebuilt.Vibrancy(), p.UsesVibrancy(), p.Vibrancy())
+		}
+		if rebuilt.Effects.HasGround() != p.Effects.HasGround() || rebuilt.Effects.HasOverlay() != p.Effects.HasOverlay() {
+			t.Fatalf("rebuilt preset %q effects flags mismatch: got (ground=%v, overlay=%v) want (ground=%v, overlay=%v)",
+				p.ID, rebuilt.Effects.HasGround(), rebuilt.Effects.HasOverlay(), p.Effects.HasGround(), p.Effects.HasOverlay())
+		}
+		if !reflect.DeepEqual(rebuilt.Effects, p.Effects) {
+			t.Fatalf("rebuilt preset %q effects mismatch:\ngot:  %+v\nwant: %+v", p.ID, rebuilt.Effects, p.Effects)
 		}
 	}
 }
@@ -133,6 +147,101 @@ func TestParseThemeManifestRejectsInvalid(t *testing.T) {
 	for i, raw := range cases {
 		if _, err := ParseThemeManifest([]byte(raw)); err == nil {
 			t.Fatalf("case %d: expected parse error for %s", i, raw)
+		}
+	}
+}
+
+func TestManifestBackdropAndDeclarativeEffectsRoundTrip(t *testing.T) {
+	raw := []byte(`{
+		"id": "neon-glass",
+		"name": "Neon Glass",
+		"version": "1.2.0",
+		"author": "Tester",
+		"scheme": "dark",
+		"backdrop": "acrylic",
+		"colors": {
+			"bg": "#0b1020",
+			"surface": "#121a30",
+			"border": "rgba(120, 210, 255, 0.25)",
+			"text": "#f1f5f9",
+			"text-muted": "#94a3b8",
+			"accent": "#38bdf8"
+		},
+		"radius": "14px",
+		"effects": {
+			"ground": "warm-vignette",
+			"scanlines": true,
+			"layers": [
+				{"type": "gradient", "anchor": "bottom-right", "w": "80%", "h": "45%", "from": "transparent", "to": "accent", "alpha": 0.12, "angle": 145},
+				{"type": "grid", "color": "border", "alpha": 0.08, "step": 24, "thickness": 1},
+				{"type": "rect", "anchor": "top-left", "x": "5%", "y": 4, "w": "90%", "h": 2, "color": "text", "alpha": 0.15, "radius": 1},
+				{"type": "bracket", "anchor": "top-right", "x": 10, "y": 10, "arm": 14, "thickness": 1.5, "color": "rgba(255, 42, 122, 0.35)"},
+				{"type": "petal", "anchor": "bottom-left", "x": "12%", "y": 36, "rx": 12, "ry": 6, "color": "#f472b6", "alpha": 0.14},
+				{"type": "sparkle", "anchor": "top-left", "x": 28, "y": 40, "radius": 6, "color": "text-muted", "alpha": 0.18},
+				{"type": "scanlines", "stage": "overlay", "scheme": "dark", "color": "#000000", "alpha": 0.04, "step": 6, "thickness": 1}
+			]
+		}
+	}`)
+
+	m, err := ParseThemeManifest(raw)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(neon-glass): %v", err)
+	}
+	p := PresetFromManifest(m, false)
+	if !p.UsesVibrancy() || p.Backdrop == nil || p.Backdrop.Kind() != "acrylic" {
+		t.Fatalf("expected acrylic backdrop on imported preset, got %+v", p.Backdrop)
+	}
+	if !p.Effects.HasGround() || !p.Effects.HasOverlay() || p.Effects.Ground != GroundWarmVignette || !p.Effects.Scanlines || len(p.Effects.Layers) != 7 {
+		t.Fatalf("unexpected imported effects: %+v", p.Effects)
+	}
+
+	exported := ManifestFromPreset(p, p.Name(locales.In("en")), ResolveOptions{}, 0)
+	encoded, err := MarshalThemeManifest(exported)
+	if err != nil {
+		t.Fatalf("MarshalThemeManifest: %v", err)
+	}
+	reparsed, err := ParseThemeManifest(encoded)
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(re-exported): %v", err)
+	}
+	rebuilt := PresetFromManifest(reparsed, false)
+	if rebuilt.Vibrancy() != p.Vibrancy() || !reflect.DeepEqual(rebuilt.Effects, p.Effects) {
+		t.Fatalf("round-trip mismatch:\ngot:  backdrop=%v effects=%+v\nwant: backdrop=%v effects=%+v",
+			rebuilt.Vibrancy(), rebuilt.Effects, p.Vibrancy(), p.Effects)
+	}
+}
+
+func TestParseThemeManifestRejectsInvalidBackdropAndEffects(t *testing.T) {
+	baseColors := `"colors":{"bg":"#0b1020","surface":"#121a30","text":"#f1f5f9","accent":"#38bdf8"}`
+	manyLayers := strings.Repeat(`{"type":"rect","h":1,"color":"accent","alpha":0.05},`, MaxEffectLayers+1)
+	manyLayers = strings.TrimSuffix(manyLayers, ",")
+
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"invalid backdrop", fmt.Sprintf(`{"id":"x","name":"X","backdrop":"blur",%s}`, baseColors)},
+		{"unknown ground", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"ground":"matrix"}}`, baseColors)},
+		{"unknown layer type", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"shadow","color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"invalid stage", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","stage":"middle","h":2,"color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"invalid scheme", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","scheme":"sepia","h":2,"color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"invalid anchor", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"bracket","anchor":"center","color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"too many layers", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[%s]}}`, baseColors, manyLayers)},
+		{"alpha exceeds cap", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","h":2,"color":"accent","alpha":0.75}]}}`, baseColors)},
+		{"alpha_dark exceeds cap", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","h":2,"color":"accent","alpha":0.1,"alpha_dark":0.85}]}}`, baseColors)},
+		{"opaque hex without alpha", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","h":2,"color":"#ff2a7a"}]}}`, baseColors)},
+		{"opaque rgba without alpha", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","h":2,"color":"rgba(255,42,122,0.9)"}]}}`, baseColors)},
+		{"token color without alpha", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","h":2,"color":"accent"}]}}`, baseColors)},
+		{"scanline step too small", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"scanlines","step":0.5,"color":"#000","alpha":0.05}]}}`, baseColors)},
+		{"grid step too small", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"grid","step":1,"color":"accent","alpha":0.05}]}}`, baseColors)},
+		{"petal missing size", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"petal","color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"sparkle missing radius", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"sparkle","color":"accent","alpha":0.1}]}}`, baseColors)},
+		{"percentage over 100", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"gradient","h":"120%%","from":"accent","to":"transparent","alpha":0.1}]}}`, baseColors)},
+		{"zero width", fmt.Sprintf(`{"id":"x","name":"X",%s,"effects":{"layers":[{"type":"rect","w":0,"h":2,"color":"accent","alpha":0.1}]}}`, baseColors)},
+	}
+	for _, tc := range cases {
+		if _, err := ParseThemeManifest([]byte(tc.raw)); err == nil {
+			t.Errorf("%s: expected ParseThemeManifest error, got nil for %s", tc.name, tc.raw)
 		}
 	}
 }

@@ -28,5 +28,17 @@
     "danger": "#ff6e5f"
   },
   "radius": "10px",
-  "surface_opacity": 0.95
+  "surface_opacity": 0.95,
+  "effects": {
+    "layers": [
+      {
+        "type": "gradient",
+        "h": "45%",
+        "from": "accent",
+        "to": "transparent",
+        "alpha": 0.08,
+        "angle": 180
+      }
+    ]
+  }
 }

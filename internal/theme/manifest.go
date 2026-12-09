@@ -27,6 +27,13 @@ type ThemeFonts struct {
 	Display string `json:"display,omitempty"`
 }
 
+// ThemeEffects declares optional built-in ground/scanlines presets and/or declarative static effect layers.
+type ThemeEffects struct {
+	Ground    string        `json:"ground,omitempty"`
+	Scanlines bool          `json:"scanlines,omitempty"`
+	Layers    []EffectLayer `json:"layers,omitempty"`
+}
+
 // ThemeManifest defines the unified theme.json format shared by built-in and imported themes.
 type ThemeManifest struct {
 	ID             string            `json:"id"`
@@ -35,6 +42,8 @@ type ThemeManifest struct {
 	Author         string            `json:"author,omitempty"`
 	Description    string            `json:"description,omitempty"`
 	Scheme         string            `json:"scheme,omitempty"`
+	Backdrop       string            `json:"backdrop,omitempty"`
+	Effects        *ThemeEffects     `json:"effects,omitempty"`
 	Colors         map[string]string `json:"colors,omitempty"`
 	Light          map[string]string `json:"light,omitempty"`
 	Dark           map[string]string `json:"dark,omitempty"`
@@ -58,6 +67,7 @@ func ParseThemeManifest(data []byte) (ThemeManifest, error) {
 	m.Author = strings.TrimSpace(m.Author)
 	m.Description = strings.TrimSpace(m.Description)
 	m.Scheme = strings.ToLower(strings.TrimSpace(m.Scheme))
+	m.Backdrop = strings.ToLower(strings.TrimSpace(m.Backdrop))
 	m.Radius = strings.TrimSpace(m.Radius)
 	m.Fonts.Body = strings.TrimSpace(m.Fonts.Body)
 	m.Fonts.Display = strings.TrimSpace(m.Fonts.Display)
@@ -75,6 +85,9 @@ func ParseThemeManifest(data []byte) (ThemeManifest, error) {
 	if m.Scheme != "" && m.Scheme != "light" && m.Scheme != "dark" {
 		return ThemeManifest{}, fmt.Errorf("theme.json: scheme must be \"light\" or \"dark\", got %q", m.Scheme)
 	}
+	if m.Backdrop != "" && m.Backdrop != "mica" && m.Backdrop != "acrylic" {
+		return ThemeManifest{}, fmt.Errorf("theme.json: backdrop must be \"mica\" or \"acrylic\", got %q", m.Backdrop)
+	}
 	if len(m.Colors) == 0 && len(m.Light) == 0 && len(m.Dark) == 0 {
 		return ThemeManifest{}, errors.New("theme.json: colors (or light/dark) map is required")
 	}
@@ -87,6 +100,11 @@ func ParseThemeManifest(data []byte) (ThemeManifest, error) {
 	}
 	if err := validatePaletteMap("dark", m.Dark); err != nil {
 		return ThemeManifest{}, err
+	}
+	if m.Effects != nil {
+		if err := validateAndNormalizeEffects(m.Effects); err != nil {
+			return ThemeManifest{}, err
+		}
 	}
 
 	if m.Radius != "" {
@@ -199,6 +217,8 @@ func ManifestFromPreset(p Preset, name string, opts ResolveOptions, cardRadius f
 		Author:         author,
 		Description:    p.Description,
 		Scheme:         scheme,
+		Backdrop:       p.Backdrop.Kind(),
+		Effects:        manifestEffectsFromPreset(p.Effects),
 		Fonts:          ThemeFonts{Body: fontBody},
 		Radius:         fmt.Sprintf("%gpx", radiusCard),
 		SurfaceOpacity: opacity,
@@ -330,6 +350,8 @@ func PresetFromManifest(m ThemeManifest, builtin bool) Preset {
 		ScrollTop:      scrollTop,
 		OrderBadge:     orderBadge,
 		Tags:           tags,
+		Backdrop:       backdropPresetFor(m.Backdrop),
+		Effects:        effectsFromManifest(m.Effects),
 		SurfaceOpacity: m.SurfaceOpacity,
 		Font:           font,
 		Name:           func(locales.Messages) string { return displayName },
@@ -695,4 +717,313 @@ func loadBuiltinManifest(fsys fs.FS, id string) ThemeManifest {
 		panic(fmt.Sprintf("invalid builtin theme %q: %v", id, err))
 	}
 	return m
+}
+
+func validateAndNormalizeEffects(e *ThemeEffects) error {
+	e.Ground = strings.ToLower(strings.TrimSpace(e.Ground))
+	if _, ok := parseGroundEffect(e.Ground); !ok {
+		return fmt.Errorf("theme.json: unknown effects.ground %q", e.Ground)
+	}
+	if len(e.Layers) > MaxEffectLayers {
+		return fmt.Errorf("theme.json: effects.layers exceeds maximum of %d layers (got %d)", MaxEffectLayers, len(e.Layers))
+	}
+	for i := range e.Layers {
+		if err := validateAndNormalizeEffectLayer(i, &e.Layers[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateAndNormalizeEffectLayer(idx int, l *EffectLayer) error {
+	l.Type = EffectKind(strings.ToLower(strings.TrimSpace(string(l.Type))))
+	l.Stage = EffectStage(strings.ToLower(strings.TrimSpace(string(l.Stage))))
+	l.Scheme = strings.ToLower(strings.TrimSpace(l.Scheme))
+	l.Anchor = EffectAnchor(strings.ToLower(strings.TrimSpace(string(l.Anchor))))
+	l.Color = strings.TrimSpace(l.Color)
+	l.From = strings.TrimSpace(l.From)
+	l.To = strings.TrimSpace(l.To)
+
+	switch l.Type {
+	case EffectGradient, EffectGrid, EffectScanlines, EffectRect, EffectBracket, EffectPetal, EffectSparkle:
+	default:
+		return fmt.Errorf("theme.json: effects.layers[%d]: unknown type %q", idx, l.Type)
+	}
+	switch l.Stage {
+	case "", EffectStageGround, EffectStageOverlay:
+	default:
+		return fmt.Errorf("theme.json: effects.layers[%d]: invalid stage %q", idx, l.Stage)
+	}
+	switch l.Scheme {
+	case "", "light", "dark":
+	default:
+		return fmt.Errorf("theme.json: effects.layers[%d]: invalid scheme %q", idx, l.Scheme)
+	}
+	switch l.Anchor {
+	case "", EffectAnchorTopLeft, EffectAnchorTopRight, EffectAnchorBottomLeft, EffectAnchorBottomRight:
+	default:
+		return fmt.Errorf("theme.json: effects.layers[%d]: invalid anchor %q", idx, l.Anchor)
+	}
+
+	if err := validateEffectDim(idx, "x", l.X, false); err != nil {
+		return err
+	}
+	if err := validateEffectDim(idx, "y", l.Y, false); err != nil {
+		return err
+	}
+	if err := validateEffectDim(idx, "w", l.W, true); err != nil {
+		return err
+	}
+	if err := validateEffectDim(idx, "h", l.H, true); err != nil {
+		return err
+	}
+
+	for _, pair := range []struct {
+		name string
+		val  float32
+	}{
+		{"alpha", l.Alpha},
+		{"alpha_dark", l.AlphaDark},
+		{"from_alpha", l.FromAlpha},
+		{"from_alpha_dark", l.FromAlphaDark},
+		{"to_alpha", l.ToAlpha},
+		{"to_alpha_dark", l.ToAlphaDark},
+	} {
+		if err := validateEffectAlpha(idx, pair.name, pair.val); err != nil {
+			return err
+		}
+	}
+	if l.Angle != nil && (math.IsNaN(float64(*l.Angle)) || math.IsInf(float64(*l.Angle), 0)) {
+		return fmt.Errorf("theme.json: effects.layers[%d].angle is invalid", idx)
+	}
+	if err := validateEffectScalar(idx, "thickness", l.Thickness, 0, 64); err != nil {
+		return err
+	}
+	if err := validateEffectScalar(idx, "arm", l.Arm, 0, 512); err != nil {
+		return err
+	}
+	if err := validateEffectScalar(idx, "radius", l.Radius, 0, 512); err != nil {
+		return err
+	}
+	if err := validateEffectScalar(idx, "rx", l.RX, 0, 512); err != nil {
+		return err
+	}
+	if err := validateEffectScalar(idx, "ry", l.RY, 0, 512); err != nil {
+		return err
+	}
+	if l.Step != 0 {
+		if err := validateEffectScalar(idx, "step", l.Step, 2, 512); err != nil {
+			return err
+		}
+	}
+
+	switch l.Type {
+	case EffectGradient:
+		if l.From == "" && l.To == "" {
+			if err := validateEffectColorSpec(idx, "color", l.Color, l.Scheme, l.Alpha, l.AlphaDark); err != nil {
+				return err
+			}
+			return nil
+		}
+		if l.From == "" || l.To == "" {
+			return fmt.Errorf("theme.json: effects.layers[%d]: gradient requires both from and to colors", idx)
+		}
+		if strings.EqualFold(l.From, "transparent") && strings.EqualFold(l.To, "transparent") {
+			return fmt.Errorf("theme.json: effects.layers[%d]: gradient from and to cannot both be transparent", idx)
+		}
+		fromLA, fromDA := l.FromAlpha, l.FromAlphaDark
+		if fromLA <= 0 {
+			fromLA = l.Alpha
+		}
+		if fromDA <= 0 {
+			fromDA = l.AlphaDark
+		}
+		toLA, toDA := l.ToAlpha, l.ToAlphaDark
+		if toLA <= 0 {
+			toLA = l.Alpha
+		}
+		if toDA <= 0 {
+			toDA = l.AlphaDark
+		}
+		if err := validateEffectColorSpec(idx, "from", l.From, l.Scheme, fromLA, fromDA); err != nil {
+			return err
+		}
+		if err := validateEffectColorSpec(idx, "to", l.To, l.Scheme, toLA, toDA); err != nil {
+			return err
+		}
+	case EffectPetal:
+		if (l.RX <= 0 || l.RY <= 0) && l.Radius <= 0 {
+			return fmt.Errorf("theme.json: effects.layers[%d]: petal requires rx/ry or radius > 0", idx)
+		}
+		if err := validateEffectColorSpec(idx, "color", l.Color, l.Scheme, l.Alpha, l.AlphaDark); err != nil {
+			return err
+		}
+	case EffectSparkle:
+		if l.Radius <= 0 {
+			return fmt.Errorf("theme.json: effects.layers[%d]: sparkle requires radius > 0", idx)
+		}
+		if err := validateEffectColorSpec(idx, "color", l.Color, l.Scheme, l.Alpha, l.AlphaDark); err != nil {
+			return err
+		}
+	default:
+		if err := validateEffectColorSpec(idx, "color", l.Color, l.Scheme, l.Alpha, l.AlphaDark); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateEffectDim(idx int, name string, d EffectDim, positive bool) error {
+	if !d.Set {
+		return nil
+	}
+	v := float64(d.Value)
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s is invalid", idx, name)
+	}
+	if positive && v <= 0 {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s must be > 0", idx, name)
+	}
+	if !positive && v < 0 {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s must be >= 0", idx, name)
+	}
+	if d.Relative && v > 1 {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s percentage exceeds 100%%", idx, name)
+	}
+	if !d.Relative && v > 4096 {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s exceeds 4096px", idx, name)
+	}
+	return nil
+}
+
+func validateEffectAlpha(idx int, name string, a float32) error {
+	if math.IsNaN(float64(a)) || math.IsInf(float64(a), 0) || a < 0 {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s must be >= 0", idx, name)
+	}
+	if a > MaxEffectAlpha {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s (%.3f) exceeds maximum %.2f", idx, name, a, MaxEffectAlpha)
+	}
+	return nil
+}
+
+func validateEffectScalar(idx int, name string, v, minV, maxV float32) error {
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v < minV || v > maxV {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s (%g) out of range [%g, %g]", idx, name, v, minV, maxV)
+	}
+	return nil
+}
+
+func validateEffectColorSpec(idx int, field, raw, scheme string, lightAlpha, darkAlpha float32) error {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" {
+		return fmt.Errorf("theme.json: effects.layers[%d].%s is required", idx, field)
+	}
+	if norm == "transparent" {
+		return nil
+	}
+
+	var literalAlpha float32
+	isToken := false
+	switch norm {
+	case "accent", "text", "text-muted", "border", "bg", "background", "surface":
+		isToken = true
+	default:
+		col, ok := parseManifestColor(norm)
+		if !ok {
+			return fmt.Errorf("theme.json: effects.layers[%d].%s invalid color %q", idx, field, raw)
+		}
+		if col.A == 0 {
+			return nil
+		}
+		literalAlpha = float32(col.A) / 255
+	}
+
+	checkActive := func(a float32, mode string) error {
+		eff := a
+		if eff <= 0 {
+			if isToken {
+				return fmt.Errorf("theme.json: effects.layers[%d].%s (%s) requires positive alpha for %s mode", idx, field, norm, mode)
+			}
+			eff = literalAlpha
+		}
+		if eff > MaxEffectAlpha {
+			return fmt.Errorf("theme.json: effects.layers[%d].%s alpha (%.3f) exceeds maximum %.2f", idx, field, eff, MaxEffectAlpha)
+		}
+		return nil
+	}
+
+	if scheme != "dark" {
+		if err := checkActive(lightAlpha, "light"); err != nil {
+			return err
+		}
+	}
+	if scheme != "light" {
+		da := darkAlpha
+		if da <= 0 {
+			da = lightAlpha
+		}
+		if err := checkActive(da, "dark"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func parseGroundEffect(name string) (GroundEffect, bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "none":
+		return GroundNone, true
+	case "cyberpunk":
+		return GroundCyberpunk, true
+	case "sakura":
+		return GroundSakura, true
+	case "warm-vignette":
+		return GroundWarmVignette, true
+	case "gold":
+		return GroundGold, true
+	case "mochi-sparkles":
+		return GroundMochiSparkles, true
+	default:
+		return GroundNone, false
+	}
+}
+
+func groundEffectName(g GroundEffect) string {
+	switch g {
+	case GroundCyberpunk:
+		return "cyberpunk"
+	case GroundSakura:
+		return "sakura"
+	case GroundWarmVignette:
+		return "warm-vignette"
+	case GroundGold:
+		return "gold"
+	case GroundMochiSparkles:
+		return "mochi-sparkles"
+	default:
+		return ""
+	}
+}
+
+func manifestEffectsFromPreset(e Effects) *ThemeEffects {
+	if !e.HasGround() && !e.HasOverlay() {
+		return nil
+	}
+	return &ThemeEffects{
+		Ground:    groundEffectName(e.Ground),
+		Scanlines: e.Scanlines,
+		Layers:    cloneEffectLayers(e.Layers),
+	}
+}
+
+func effectsFromManifest(e *ThemeEffects) Effects {
+	if e == nil {
+		return Effects{}
+	}
+	ground, _ := parseGroundEffect(e.Ground)
+	return Effects{
+		Ground:    ground,
+		Scanlines: e.Scanlines,
+		Layers:    cloneEffectLayers(e.Layers),
+	}
 }

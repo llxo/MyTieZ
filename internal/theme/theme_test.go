@@ -295,7 +295,42 @@ func TestResolveThemeSurfaceBorderTextOverrides(t *testing.T) {
 }
 
 func TestEffectsPaintGroundAndOverlayRenderCleanly(t *testing.T) {
-	for _, p := range All {
+	customManifest, err := ParseThemeManifest([]byte(`{
+		"id": "custom-fx",
+		"name": "Custom FX",
+		"scheme": "dark",
+		"backdrop": "mica",
+		"colors": {
+			"bg": "#0b1020",
+			"surface": "#121a30",
+			"border": "rgba(120, 210, 255, 0.25)",
+			"text": "#f1f5f9",
+			"text-muted": "#94a3b8",
+			"accent": "#38bdf8"
+		},
+		"effects": {
+			"ground": "warm-vignette",
+			"scanlines": true,
+			"layers": [
+				{"type": "gradient", "anchor": "bottom-right", "w": "75%", "h": "40%", "from": "transparent", "to": "accent", "alpha": 0.10, "angle": 145},
+				{"type": "grid", "color": "border", "alpha": 0.06, "step": 24, "thickness": 1},
+				{"type": "rect", "anchor": "top-left", "x": "4%", "y": 4, "w": "92%", "h": 2, "color": "text", "alpha": 0.14, "radius": 1},
+				{"type": "bracket", "anchor": "top-left", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "accent", "alpha": 0.25},
+				{"type": "bracket", "anchor": "top-right", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "accent", "alpha": 0.25},
+				{"type": "bracket", "anchor": "bottom-left", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "border", "alpha": 0.25},
+				{"type": "bracket", "anchor": "bottom-right", "x": 8, "y": 8, "arm": 12, "thickness": 1.5, "color": "#ff2a7a", "alpha": 0.25},
+				{"type": "petal", "anchor": "top-right", "x": "10%", "y": 40, "rx": 14, "ry": 7, "color": "accent", "alpha": 0.12},
+				{"type": "sparkle", "anchor": "bottom-left", "x": 30, "y": 40, "radius": 6, "color": "text-muted", "alpha": 0.15},
+				{"type": "scanlines", "stage": "overlay", "scheme": "dark", "color": "#000000", "alpha": 0.03, "step": 5, "thickness": 1}
+			]
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("ParseThemeManifest(custom-fx): %v", err)
+	}
+	presets := append(slices.Clone(All), PresetFromManifest(customManifest, false))
+
+	for _, p := range presets {
 		preset := p
 		for _, tc := range []struct {
 			name string
@@ -305,29 +340,73 @@ func TestEffectsPaintGroundAndOverlayRenderCleanly(t *testing.T) {
 			{"dark", true},
 		} {
 			vibrancy := preset.UsesVibrancy()
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := Resolve(ResolveOptions{
-					ThemeID:   preset.ID,
-					ColorMode: map[bool]string{false: "light", true: "dark"}[tc.dark],
-					Vibrancy:  vibrancy,
-				})
-				c.SetTheme(th)
-				root := c.Root()
-				root.Background(RootBackground(preset.ID, th, vibrancy))
-				if preset.Effects.HasGround() {
-					root.Draw(func(painter *ui.Painter, r ui.Rect) {
-						PaintGround(painter, r, preset, th)
+			for _, size := range [][2]int{{400, 660}, {480, 720}} {
+				tt := ui.NewTester(func(c *ui.Context) {
+					th := ResolvePreset(preset, ResolveOptions{
+						ThemeID:   preset.ID,
+						ColorMode: map[bool]string{false: "light", true: "dark"}[tc.dark],
+						Vibrancy:  vibrancy,
 					})
-				}
-				if preset.Effects.HasOverlay() {
-					ui.Box(c.Key("overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().
-						Draw(func(painter *ui.Painter, r ui.Rect) {
-							PaintOverlay(painter, r, preset, th)
+					c.SetTheme(th)
+					root := c.Root()
+					if preset.Builtin {
+						root.Background(RootBackground(preset.ID, th, vibrancy))
+					} else {
+						root.Background(th.Background)
+					}
+					if preset.Effects.HasGround() {
+						root.Draw(func(painter *ui.Painter, r ui.Rect) {
+							PaintGround(painter, r, preset, th)
 						})
-				}
-			}, 400, 660)
-			tt.Frame()
+					}
+					if preset.Effects.HasOverlay() {
+						ui.Box(c.Key("overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().
+							Draw(func(painter *ui.Painter, r ui.Rect) {
+								PaintOverlay(painter, r, preset, th)
+							})
+					}
+				}, size[0], size[1])
+				tt.Frame()
+				tt.Frame()
+			}
 		}
+	}
+}
+
+func TestEffectsPathCacheZeroAllocsInSteadyState(t *testing.T) {
+	th := ByID("cyberpunk").Dark
+	keys := []pathCacheKey{
+		{kind: pathKindGrid, x: 0, y: 0, w: 400, h: 660, step: 28, thickness: 1},
+		{kind: pathKindScanlines, x: 0, y: 0, w: 400, h: 660, step: 4, thickness: 1},
+		{kind: pathKindBracket, anchor: 3, x: 392, y: 652, arm: 16, thickness: 1.5},
+		{kind: pathKindPetal, x: 356, y: 46, rx: 15, ry: 8},
+		{kind: pathKindSparkle, x: 362, y: 42, radius: 7.5},
+	}
+	for _, k := range keys {
+		if got := getOrBuildEffectPath(k); got == nil {
+			t.Fatalf("expected non-nil path for key %+v", k)
+		}
+	}
+	if _, ok := lookupEffectBaseColor("rgba(255, 42, 122, 0.25)", th); !ok {
+		t.Fatalf("expected rgba effect color to parse")
+	}
+
+	allocs := testing.AllocsPerRun(50, func() {
+		for _, k := range keys {
+			_ = getOrBuildEffectPath(k)
+		}
+		_, _ = lookupEffectBaseColor("accent", th)
+		_, _ = lookupEffectBaseColor("text-muted", th)
+		_, _ = lookupEffectBaseColor("border", th)
+		_, _ = lookupEffectBaseColor("#ff2a7a", th)
+		_, _ = lookupEffectBaseColor("rgba(255, 42, 122, 0.25)", th)
+	})
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocations in steady-state effect path/color lookup, got %v", allocs)
+	}
+
+	if got := selectLayerAlpha(0.95, 0, false); got != MaxEffectAlpha {
+		t.Fatalf("expected runtime alpha clamp to %v, got %v", MaxEffectAlpha, got)
 	}
 }
 

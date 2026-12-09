@@ -5,6 +5,7 @@
   "author": "MyTieZ",
   "description": "Translucent Windows 11 Mica backdrop with crisp Fluent surfaces.",
   "scheme": "light",
+  "backdrop": "mica",
   "light": {
     "bg": "#f4f6f9",
     "surface": "#ffffff",

@@ -61,8 +61,6 @@ type presetSpec struct {
 	scrollTop   ScrollTopStyle
 	orderBadge  OrderBadgeStyle
 	tags        TagStyle
-	backdrop    *BackdropPreset
-	effects     Effects
 	name        func(locales.Messages) string
 	keywords    string
 }
@@ -106,8 +104,8 @@ func makeBuiltinPreset(spec presetSpec) Preset {
 		ScrollTop:      spec.scrollTop,
 		OrderBadge:     spec.orderBadge,
 		Tags:           spec.tags,
-		Backdrop:       spec.backdrop,
-		Effects:        spec.effects,
+		Backdrop:       backdropPresetFor(m.Backdrop),
+		Effects:        effectsFromManifest(m.Effects),
 		SurfaceOpacity: m.SurfaceOpacity,
 		Font:           font,
 		Name:           spec.name,
@@ -144,6 +142,22 @@ var (
 		BorderDark:        0.12,
 		BorderLight:       0.06,
 	}
+)
+
+func backdropPresetFor(kind string) *BackdropPreset {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "mica":
+		b := micaBackdrop
+		return &b
+	case "acrylic":
+		b := acrylicBackdrop
+		return &b
+	default:
+		return nil
+	}
+}
+
+var (
 
 	micaMetrics = Metrics{
 		RadiusCard: 16, RadiusControl: 12, RadiusGroup: 10, RadiusMicro: 6,
@@ -556,42 +570,42 @@ var All = []Preset{
 	makeBuiltinPreset(presetSpec{
 		id: "mica", metrics: micaMetrics, motion: smoothMotion, cardActions: micaCardActions,
 		scrollbar: micaScrollbar, switchStyle: micaSwitch, scrollTop: micaScrollTop,
-		orderBadge: micaOrderBadge, tags: micaTags, backdrop: &micaBackdrop,
+		orderBadge: micaOrderBadge, tags: micaTags,
 		name:     func(m locales.Messages) string { return m.ThemeMica() },
 		keywords: "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "acrylic", metrics: acrylicMetrics, motion: smoothMotion, cardActions: acrylicCardActions,
 		scrollbar: acrylicScrollbar, switchStyle: acrylicSwitch, scrollTop: acrylicScrollTop,
-		orderBadge: acrylicOrderBadge, tags: acrylicTags, backdrop: &acrylicBackdrop,
+		orderBadge: acrylicOrderBadge, tags: acrylicTags,
 		name:     func(m locales.Messages) string { return m.ThemeAcrylic() },
 		keywords: "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "sakura", metrics: sakuraMetrics, motion: bouncyMotion, cardActions: sakuraCardActions,
 		scrollbar: sakuraScrollbar, switchStyle: sakuraSwitch, scrollTop: sakuraScrollTop,
-		orderBadge: sakuraOrderBadge, tags: sakuraTags, effects: Effects{Ground: GroundSakura},
+		orderBadge: sakuraOrderBadge, tags: sakuraTags,
 		name:     func(m locales.Messages) string { return m.ThemeSakura() },
 		keywords: "sakura pink cherry blossom 樱花 櫻花 粉",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "walnut", metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions,
 		scrollbar: walnutScrollbar, switchStyle: walnutSwitch, scrollTop: walnutScrollTop,
-		orderBadge: walnutOrderBadge, tags: walnutTags, effects: Effects{Ground: GroundWarmVignette},
+		orderBadge: walnutOrderBadge, tags: walnutTags,
 		name:     func(m locales.Messages) string { return m.ThemeWalnut() },
 		keywords: "walnut warm amber brown wood 胡桃 暖棕",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "cyberpunk", metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions,
 		scrollbar: cyberpunkScrollbar, switchStyle: cyberpunkSwitch, scrollTop: cyberpunkScrollTop,
-		orderBadge: cyberpunkOrderBadge, tags: cyberpunkTags, effects: Effects{Ground: GroundCyberpunk},
+		orderBadge: cyberpunkOrderBadge, tags: cyberpunkTags,
 		name:     func(m locales.Messages) string { return m.ThemeCyberpunk() },
 		keywords: "cyberpunk neon synthwave magenta cyan 赛博朋克 賽博龐克 霓虹",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "gold", metrics: goldMetrics, motion: withHoverLift(smoothMotion, -2), cardActions: goldCardActions,
 		scrollbar: goldScrollbar, switchStyle: goldSwitch, scrollTop: goldScrollTop,
-		orderBadge: goldOrderBadge, tags: goldTags, effects: Effects{Ground: GroundGold},
+		orderBadge: goldOrderBadge, tags: goldTags,
 		name:     func(m locales.Messages) string { return m.ThemeGold() },
 		keywords: "gold obsidian luxury champagne amber 曜金 黑金 鎏金 金色",
 	}),
@@ -605,14 +619,14 @@ var All = []Preset{
 	makeBuiltinPreset(presetSpec{
 		id: "mochi", metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions,
 		scrollbar: mochiScrollbar, switchStyle: mochiSwitch, scrollTop: mochiScrollTop,
-		orderBadge: mochiOrderBadge, tags: mochiTags, effects: Effects{Ground: GroundMochiSparkles},
+		orderBadge: mochiOrderBadge, tags: mochiTags,
 		name:     func(m locales.Messages) string { return m.ThemeMochi() },
 		keywords: "mochi lavender purple violet 麻薯 麻糬 紫",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "terminal", metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions,
 		scrollbar: terminalScrollbar, switchStyle: terminalSwitch, scrollTop: terminalScrollTop,
-		orderBadge: terminalOrderBadge, tags: terminalTags, effects: Effects{Scanlines: true},
+		orderBadge: terminalOrderBadge, tags: terminalTags,
 		name:     func(m locales.Messages) string { return m.ThemeTerminal() },
 		keywords: "terminal phosphor matrix green 终端 終端 极客",
 	}),
