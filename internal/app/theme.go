@@ -40,19 +40,22 @@ var applyThemeSourceFn = func(source mygo.ThemeSource) {
 }
 
 type themeCacheState struct {
-	customLoaded  bool
-	customDir     string
-	custom        []theme.Preset
-	presetValid   bool
-	presetID      string
-	preset        theme.Preset
-	metricsValid  bool
-	metricsID     string
-	cardRadius    float32
-	metrics       theme.Metrics
-	resolvedValid bool
-	resolvedOpts  theme.ResolveOptions
-	resolvedTheme *ui.Theme
+	customLoaded     bool
+	customDir        string
+	custom           []theme.Preset
+	presetValid      bool
+	presetID         string
+	preset           theme.Preset
+	metricsValid     bool
+	metricsID        string
+	cardRadius       float32
+	metrics          theme.Metrics
+	resolvedValid    bool
+	resolvedOpts     theme.ResolveOptions
+	resolvedTheme    *ui.Theme
+	compiledPresetID string
+	compiledTheme    *ui.Theme
+	compiled         *theme.CompiledStyle
 }
 
 func (a *clipApp) themesDir() string {
@@ -79,6 +82,9 @@ func (a *clipApp) reloadCustomThemes() {
 	a.themeCache.presetValid = false
 	a.themeCache.metricsValid = false
 	a.themeCache.resolvedValid = false
+	a.themeCache.compiled = nil
+	a.themeCache.compiledTheme = nil
+	a.themeCache.compiledPresetID = ""
 }
 
 func (a *clipApp) allThemes() []theme.Preset {
@@ -104,9 +110,9 @@ func (a *clipApp) findThemePreset(id string) (theme.Preset, bool) {
 	return theme.All[0], false
 }
 
-func (a *clipApp) activePreset() theme.Preset {
+func (a *clipApp) activePresetPtr() *theme.Preset {
 	if a.themeCache.presetValid && a.themeCache.presetID == a.settings.Theme {
-		return a.themeCache.preset
+		return &a.themeCache.preset
 	}
 	p, ok := a.findThemePreset(a.settings.Theme)
 	if !ok {
@@ -115,14 +121,30 @@ func (a *clipApp) activePreset() theme.Preset {
 	a.themeCache.presetValid = true
 	a.themeCache.presetID = a.settings.Theme
 	a.themeCache.preset = p
-	return p
+	return &a.themeCache.preset
+}
+
+func (a *clipApp) activePreset() theme.Preset {
+	return *a.activePresetPtr()
+}
+
+func (a *clipApp) compiledTheme(t *ui.Theme) *theme.CompiledStyle {
+	preset := a.activePresetPtr()
+	if a.themeCache.compiled != nil && a.themeCache.compiledTheme == t && a.themeCache.compiledPresetID == preset.ID {
+		return a.themeCache.compiled
+	}
+	cs := theme.CompileStyle(preset, t)
+	a.themeCache.compiled = cs
+	a.themeCache.compiledTheme = t
+	a.themeCache.compiledPresetID = preset.ID
+	return cs
 }
 
 func (a *clipApp) themeMetrics() theme.Metrics {
 	if a.themeCache.metricsValid && a.themeCache.metricsID == a.settings.Theme && a.themeCache.cardRadius == a.settings.CardRadius {
 		return a.themeCache.metrics
 	}
-	m := a.activePreset().Metrics
+	m := a.activePresetPtr().Metrics
 	if a.settings.CardRadius > 0 {
 		m.RadiusCard = min(a.settings.CardRadius, 32)
 	}
@@ -134,39 +156,39 @@ func (a *clipApp) themeMetrics() theme.Metrics {
 }
 
 func (a *clipApp) themeMotion() theme.Motion {
-	return a.activePreset().Motion
+	return a.activePresetPtr().Motion
 }
 
 func (a *clipApp) themeCardActions() theme.CardActionStyle {
-	return a.activePreset().CardActions
+	return a.activePresetPtr().CardActions
 }
 
 func (a *clipApp) themeSwitch() theme.SwitchStyle {
-	return a.activePreset().Switch
+	return a.activePresetPtr().Switch
 }
 
 func (a *clipApp) themeScrollTop() theme.ScrollTopStyle {
-	return a.activePreset().ScrollTop
+	return a.activePresetPtr().ScrollTop
 }
 
 func (a *clipApp) themeOrderBadge() theme.OrderBadgeStyle {
-	return a.activePreset().OrderBadge
+	return a.activePresetPtr().OrderBadge
 }
 
 func (a *clipApp) themeTags() theme.TagStyle {
-	return a.activePreset().Tags
+	return a.activePresetPtr().Tags
 }
 
 func (a *clipApp) activeThemeBase(dark bool) *ui.Theme {
-	return a.activePreset().ThemeFor(dark)
+	return a.activePresetPtr().ThemeFor(dark)
 }
 
 func (a *clipApp) usingVibrancy(c *ui.Context) bool {
-	return c.Vibrancy() && a.activePreset().UsesVibrancy()
+	return c.Vibrancy() && a.activePresetPtr().UsesVibrancy()
 }
 
 func (a *clipApp) rootBackground(c *ui.Context, t *ui.Theme) ui.Color {
-	preset := a.activePreset()
+	preset := a.activePresetPtr()
 	if !a.usingVibrancy(c) || preset.Backdrop == nil {
 		return t.Background
 	}
@@ -187,7 +209,7 @@ func (a *clipApp) floatingSurface(c *ui.Context, t *ui.Theme) ui.Color {
 	if !a.usingVibrancy(c) {
 		return t.Surface
 	}
-	base := a.activePreset().ThemeFor(t.Dark)
+	base := a.activePresetPtr().ThemeFor(t.Dark)
 	if t.Dark {
 		return base.Surface.Alpha(0.90)
 	}

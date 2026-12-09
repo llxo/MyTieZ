@@ -24,14 +24,33 @@ const (
 	topSettleDuration             = 72 * time.Millisecond
 )
 
+var (
+	previewFadeMaskNormal = ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: ui.RGB(0, 0, 0), At: 0},
+			{Color: ui.RGB(0, 0, 0), At: 0.68},
+			{Color: ui.Transparent, At: 1},
+		},
+	}
+	previewFadeMaskRich = ui.LinearGradient{
+		Angle: 180,
+		Stops: []ui.GradientStop{
+			{Color: ui.RGB(0, 0, 0), At: 0},
+			{Color: ui.RGB(0, 0, 0), At: 0.74},
+			{Color: ui.Transparent, At: 1},
+		},
+	}
+)
+
 func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string, active, danger bool, onClick func()) ui.Element {
 	t := c.Theme()
 	m := a.themeMetrics()
 	mo := a.themeMotion()
-	ch := a.activePreset().Chrome
+	cs := a.compiledTheme(t)
 	btn := ui.ButtonBase(c).Size(m.HeaderBtnSize, m.HeaderBtnSize).Center().Radius(m.HeaderBtnRadius).Label(label)
 	a.attachTooltip(c, btn, label)
-	bg, border := ch.RestColors(t)
+	bg, border := cs.ChromeRestColors()
 	fg := t.Text
 	hovered := btn.Hovered()
 	solidBorder := active
@@ -50,7 +69,7 @@ func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string,
 			fg = t.Danger
 			solidBorder = true
 		} else {
-			bg, border = ch.HoverColors(t)
+			bg, border = cs.ChromeHoverColors()
 		}
 	}
 	if btn.Pressed() {
@@ -64,7 +83,7 @@ func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string,
 		Transition(mo.Color).
 		OnClick(onClick).
 		Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(fg) })
-	ch.ApplyDecorations(btn, t, ch.EffectiveBorderWidth(), border, active, hovered, solidBorder)
+	cs.ApplyChromeDecorations(btn, cs.ChromeBorderWidth(), border, active, hovered, solidBorder)
 	return btn
 }
 
@@ -123,13 +142,13 @@ func (a *clipApp) view(c *ui.Context) {
 		c.DisableAnimations()
 		a.scrollUI.snapNextFrame = false
 	}
-	preset := a.activePreset()
 	c.SetTheme(a.resolveTheme(c))
 	t := c.Theme()
+	cs := a.compiledTheme(t)
 	c.Root().Background(a.rootBackground(c, t)).HandleInput(a.handleCardMenuScrollDismiss)
-	if !a.settings.DisableEffects && preset.Effects.HasGround() {
+	if !a.settings.DisableEffects && cs.HasGround() {
 		c.Root().Draw(func(p *ui.Painter, r ui.Rect) {
-			theme.PaintGround(p, r, preset, t)
+			cs.PaintGround(p, r)
 		})
 	}
 
@@ -154,9 +173,9 @@ func (a *clipApp) view(c *ui.Context) {
 		} else {
 			a.mainView(c)
 		}
-		if !a.settings.DisableEffects && preset.Effects.HasOverlay() {
+		if !a.settings.DisableEffects && cs.HasOverlay() {
 			ui.Box(c.Key("theme-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-				theme.PaintOverlay(p, r, preset, t)
+				cs.PaintOverlay(p, r)
 			})
 		}
 	})
@@ -261,9 +280,9 @@ func (a *clipApp) mainView(c *ui.Context) {
 		}
 		if p > 0 {
 			ctrlWrap.Padding(2, 16, 8, 16).Gap(8).Children(func() {
-				ch := a.activePreset().Chrome
+				cs := a.compiledTheme(t)
 				searchFocused := (!a.noActivate.active && a.search.handle.Focused(c)) || (a.noActivate.active && a.noActivate.routedSearch)
-				searchBg, searchBorder := ch.SearchColors(t, searchFocused)
+				searchBg, searchBorder := cs.ChromeSearchColors(searchFocused)
 				searchBox := ui.Row(c).Height(m.SearchBoxHeight).Padding(0, 9, 0, 12).Gap(6).AlignItems(ui.Center).Radius(m.SearchRadius()).
 					Background(searchBg).Transition(mo.Color).
 					Children(func() {
@@ -296,10 +315,10 @@ func (a *clipApp) mainView(c *ui.Context) {
 						}
 						a.renderSearchSortButton(c, t, msgs)
 					})
-				ch.ApplyDecorations(searchBox, t, ch.EffectiveBorderWidth(), searchBorder, searchFocused, false, searchFocused)
+				cs.ApplyChromeDecorations(searchBox, cs.ChromeBorderWidth(), searchBorder, searchFocused, false, searchFocused)
 
 				ui.ScrollHorizontal(c).FillWidth().Scrollbars(false).Children(func() {
-					tabLabels := []string{
+					tabLabels := [6]string{
 						msgs.TabText(),
 						msgs.TabImage(),
 						msgs.TabFile(),
@@ -313,7 +332,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 							active := a.filterIdx == tabIdx
 							tab := ui.ButtonBase(c).Height(m.FilterPillHeight).Padding(0, 9).Radius(m.FilterRadius()).Label(label)
 							tabHovered := tab.Hovered()
-							tabBg, tabBorder := ch.RestColors(t)
+							tabBg, tabBorder := cs.ChromeRestColors()
 							tabText := t.TextMuted
 							tabWeight := 400
 							if active {
@@ -322,7 +341,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 								tabText = t.AccentText
 								tabWeight = 500
 							} else if tabHovered {
-								tabBg, tabBorder = ch.HoverColors(t)
+								tabBg, tabBorder = cs.ChromeHoverColors()
 								tabText = t.Text
 							}
 							tab.Background(tabBg).Transition(mo.Color).
@@ -337,7 +356,7 @@ func (a *clipApp) mainView(c *ui.Context) {
 								Children(func() {
 									ui.Text(c, label).FontSize(12).FontWeight(tabWeight).TextColor(tabText).SingleLine()
 								})
-							ch.ApplyDecorations(tab, t, ch.EffectiveBorderWidth(), tabBorder, active, tabHovered, active)
+							cs.ApplyChromeDecorations(tab, cs.ChromeBorderWidth(), tabBorder, active, tabHovered, active)
 						}
 					})
 				})
@@ -453,7 +472,7 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 				if row.Index > lastVisible {
 					lastVisible = row.Index
 				}
-				a.renderCard(row, items[row.Index], items, pinnedCount, wideMode, paneWidth, frameNow)
+				a.renderCard(row, &items[row.Index], items, pinnedCount, wideMode, paneWidth, frameNow)
 			}).
 			Children(func() {
 				if len(items) == 0 {
@@ -605,7 +624,7 @@ type pinnedCardDrag struct {
 	index int
 }
 
-func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.ClipItem, pinnedCount int, wideMode bool, paneWidth float32, frameNow time.Time) {
+func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store.ClipItem, pinnedCount int, wideMode bool, paneWidth float32, frameNow time.Time) {
 	c := row.Context
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
@@ -647,7 +666,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 	}
 
 	canDragPinned := item.Pinned && pinnedCount >= 2 && !a.multiSelect.active
-	canDragOut := !a.multiSelect.active && canDragOutItem(item)
+	canDragOut := !a.multiSelect.active && canDragOutItem(*item)
 	card := ui.Column(c).Padding(padTop, padX, padBottom, padX).Gap(gap).Radius(m.RadiusCard).
 		AnimatePose(ui.Pose{Y: translateY}, mo.CardPose).
 		Transition(mo.Card)
@@ -658,15 +677,14 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 			dragOver = true
 		}
 	}
-	a.activePreset().Card.Apply(card, t, bg, borderColor, hovered, pressed, selected, dragOver)
+	a.compiledTheme(t).ApplyCard(card, t, bg, borderColor, hovered, pressed, selected, dragOver)
 	if canDragOut {
-		dragItem := item
 		card.DragDataFrom(func() transfer.Data {
-			return a.beginCardDrag(dragItem)
+			return a.beginCardDrag(*item)
 		}, transfer.DragOptions{
 			Operations: transfer.Copy,
 			Done: func(res transfer.Result) {
-				a.onCardDragDone(dragItem, res)
+				a.onCardDragDone(*item, res)
 			},
 		})
 	}
@@ -728,20 +746,20 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 									plainLabel = msgs.RichMenuCopyPlain()
 								}
 								a.renderCardActionBtn(c, iconPlainPaste, plainLabel, false, false, func() {
-									a.pasteItem(item, true)
+									a.pasteItem(*item, true)
 								})
 							}
 							if item.Kind == store.KindImage && item.ImagePath != "" {
 								a.renderCardActionBtn(c, iconSticker, msgs.CardActionPinSticker(), false, false, func() {
-									a.openImageSticker(item)
+									a.openImageSticker(*item)
 								})
 							}
 							if showAllActions {
 								if isMultiFile {
-									a.renderFileOpenMenuBtn(c, item, fileMenuOpen)
+									a.renderFileOpenMenuBtn(c, *item, fileMenuOpen)
 								} else {
 									a.renderCardActionBtn(c, iconOpen, msgs.CardActionOpen(), false, false, func() {
-										a.openItem(item)
+										a.openItem(*item)
 									})
 								}
 								a.renderCardActionBtn(c, iconTag, msgs.CardActionTag(), len(item.Tags) > 0 || a.tags.editingID == item.ID, false, func() {
@@ -772,31 +790,31 @@ func (a *clipApp) renderCard(row ui.ListRow, item store.ClipItem, items []store.
 					a.renderSensitiveImageMask(c, t, msgs)
 				} else {
 					masked := store.MaskSensitiveText(item.Preview, a.settings.SensitiveMaskPrefix, a.settings.SensitiveMaskSuffix, a.settings.SensitiveMaskEmailDomain)
-					a.renderCardTextPreview(c, t, item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth)
 				}
 			} else {
 				switch item.Kind {
 				case store.KindText, store.KindCode:
-					a.renderCardTextPreview(c, t, item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
 				case store.KindURL:
-					a.renderCardTextPreview(c, t, item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth)
 				case store.KindRichText:
-					if spans := a.getRichPreviewSpans(item, t); len(spans) > 0 {
-						a.renderCardTextPreview(c, t, item, item.Preview, spans, bodySize, maxLines, true, paneWidth)
+					if spans := a.getRichPreviewSpans(*item, t); len(spans) > 0 {
+						a.renderCardTextPreview(c, t, *item, item.Preview, spans, bodySize, maxLines, true, paneWidth)
 					} else {
-						a.renderCardTextPreview(c, t, item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
+						a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
 					}
 				case store.KindImage:
-					a.renderImagePreview(c, item, paneWidth)
+					a.renderImagePreview(c, *item, paneWidth)
 				case store.KindFile:
-					a.renderFilesPreview(c, item)
+					a.renderFilesPreview(c, *item)
 				}
 			}
 
-			a.renderCardTagsWithEditor(c, t, item, !wideMode)
+			a.renderCardTagsWithEditor(c, t, *item, !wideMode)
 		})
 
-	a.attachCardContextMenu(c, card, item)
+	a.attachCardContextMenu(c, card, *item)
 
 	clicked := false
 	if canDragPinned {
@@ -846,11 +864,10 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 	// 普通卡片约 3.55 行高度；富文本卡片适度放宽至 4.55 行（约 92px，仍小于图片卡片 100px 上限）以保持整体视觉和谐
 	previewLines := float32(3.55)
 	displayMaxLines := 5
-	fadeStart := float32(0.68)
-	if rich && len(spans) > 0 {
+	isRichPreview := rich && len(spans) > 0
+	if isRichPreview {
 		previewLines = 4.55
 		displayMaxLines = 6
-		fadeStart = 0.74
 	}
 	maxPreviewH := bodySize * lineHeight * previewLines
 	contentW := a.cardContentWidthFor(paneWidth)
@@ -901,15 +918,11 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 
 	box := ui.Box(c).FillWidth().MaxHeight(maxPreviewH).Clip()
 	if overflows {
-		black := ui.RGB(0, 0, 0)
-		box.MaskLinearGradient(ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{Color: black, At: 0},
-				{Color: black, At: fadeStart},
-				{Color: ui.Transparent, At: 1},
-			},
-		})
+		if isRichPreview {
+			box.MaskLinearGradient(previewFadeMaskRich)
+		} else {
+			box.MaskLinearGradient(previewFadeMaskNormal)
+		}
 	}
 	box.Children(func() {
 		if len(spans) > 0 {

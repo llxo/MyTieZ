@@ -507,3 +507,53 @@ func TestControlTokenStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestCompiledStyleEffectsCardsAndChrome(t *testing.T) {
+	if needsOklabGradient(ui.RGB(0, 229, 255), ui.Transparent) {
+		t.Fatalf("expected transparent-endpoint gradient to skip Oklab")
+	}
+	if needsOklabGradient(ui.RGB(16, 28, 46), ui.RGB(22, 38, 61)) {
+		t.Fatalf("expected close-shade card gradient to skip Oklab")
+	}
+	if !needsOklabGradient(ui.RGB(0, 229, 255), ui.RGB(255, 42, 122)) {
+		t.Fatalf("expected wide cross-hue gradient to keep Oklab")
+	}
+
+	for _, preset := range All {
+		p := preset
+		for _, dark := range []bool{false, true} {
+			th := p.ThemeFor(dark)
+			cs := CompileStyle(&p, th)
+			if p.ID == "terminal" && !cs.HasOverlay() {
+				t.Fatalf("expected terminal compiled style to have overlay scanlines")
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(th)
+				c.Root().Background(th.Background)
+				if cs.HasGround() {
+					c.Root().Draw(func(pt *ui.Painter, r ui.Rect) {
+						cs.PaintGround(pt, r)
+					})
+				}
+				ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+					bg, border := cs.ChromeRestColors()
+					btn := ui.ButtonBase(c).Size(32, 32).Radius(8).Background(bg)
+					cs.ApplyChromeDecorations(btn, cs.ChromeBorderWidth(), border, true, false, false)
+
+					card := ui.Box(c).FillWidth().Height(64).Radius(p.Metrics.RadiusCard)
+					cs.ApplyCard(card, th, th.Surface, th.Border, false, false, false, false)
+				})
+				if cs.HasOverlay() {
+					ui.Box(c.Key("compiled-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().Draw(func(pt *ui.Painter, r ui.Rect) {
+						cs.PaintOverlay(pt, r)
+					})
+				}
+			}, 320, 240)
+			tt.Frame()
+			img := tt.Image()
+			if img == nil || !imageHasVariation(img) {
+				t.Fatalf("%s dark=%v: expected rendered compiled theme output", p.ID, dark)
+			}
+		}
+	}
+}

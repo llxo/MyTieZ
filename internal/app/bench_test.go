@@ -79,10 +79,9 @@ EndFragment:00000900
 	}
 }
 
-func BenchmarkMainViewFrame(b *testing.B) {
+func newBenchmarkClipApp(themeID string) *clipApp {
 	a := newClipApp(nil, nil)
-	a.settings.Theme = "cyberpunk"
-	a.settings.AccentColor = "#ff4da6"
+	a.settings.Theme = themeID
 	now := time.Now()
 	items := make([]store.ClipItem, 80)
 	for i := range items {
@@ -100,6 +99,12 @@ func BenchmarkMainViewFrame(b *testing.B) {
 		}
 	}
 	a.items = items
+	return a
+}
+
+func BenchmarkMainViewFrame(b *testing.B) {
+	a := newBenchmarkClipApp("cyberpunk")
+	a.settings.AccentColor = "#ff4da6"
 	tt := ui.NewTester(a.view, panelWidth, panelHeight)
 	tt.Frame() // warmup
 
@@ -107,6 +112,68 @@ func BenchmarkMainViewFrame(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		tt.Frame()
+	}
+}
+
+func BenchmarkMainViewFrameByTheme(b *testing.B) {
+	themes := []string{"default", "aurora", "matcha", "cyberpunk", "gold", "sakura", "terminal"}
+	for _, id := range themes {
+		b.Run(id, func(b *testing.B) {
+			a := newBenchmarkClipApp(id)
+			tt := ui.NewTester(a.view, panelWidth, panelHeight)
+			tt.Frame() // warmup
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkMainViewScrollByTheme(b *testing.B) {
+	themes := []string{"default", "aurora", "matcha", "cyberpunk", "gold", "sakura", "terminal"}
+	for _, id := range themes {
+		b.Run(id, func(b *testing.B) {
+			a := newBenchmarkClipApp(id)
+			tt := ui.NewTester(a.view, panelWidth, panelHeight)
+			tt.Frame()
+			// Scroll slightly down once so list is active, then alternate small wheel steps to force repaint + raster.
+			tt.Scroll(panelWidth/2, panelHeight/2, 0, -60)
+			tt.Frame()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				dy := float32(-24)
+				if i%2 == 1 {
+					dy = 24
+				}
+				tt.Scroll(panelWidth/2, panelHeight/2, 0, dy)
+			}
+		})
+	}
+}
+
+func BenchmarkMainViewHoverByTheme(b *testing.B) {
+	themes := []string{"default", "aurora", "matcha", "cyberpunk", "gold", "sakura", "terminal"}
+	for _, id := range themes {
+		b.Run(id, func(b *testing.B) {
+			a := newBenchmarkClipApp(id)
+			tt := ui.NewTester(a.view, panelWidth, panelHeight)
+			tt.Frame()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				y := float32(180)
+				if i%2 == 1 {
+					y = 300
+				}
+				tt.Move(panelWidth/2, y)
+			}
+		})
 	}
 }
 

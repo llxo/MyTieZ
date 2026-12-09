@@ -1173,12 +1173,29 @@ func resolveCardGradient(g *CardGradient, t *ui.Theme) ui.LinearGradient {
 	if angle == 0 {
 		angle = 135
 	}
+	fromCol := resolveThemeColorSpec(g.From, fromAlpha, t)
+	toCol := resolveThemeColorSpec(g.To, toAlpha, t)
 	return ui.LinearGradient{
-		From:  resolveThemeColorSpec(g.From, fromAlpha, t),
-		To:    resolveThemeColorSpec(g.To, toAlpha, t),
+		From:  fromCol,
+		To:    toCol,
 		Angle: angle,
-		Oklab: true,
+		Oklab: needsOklabGradient(fromCol, toCol),
 	}
+}
+
+func resolveBorderGradient(g *CardGradient, t *ui.Theme) ui.LinearGradient {
+	lg := resolveCardGradient(g, t)
+	// MyGo's GPU shader evaluates BorderLinearGradient across 100% of the element's
+	// interior pixels before masking by the 1px border coverage; premultiplied sRGB
+	// avoids running per-pixel fromOklab over every card interior while preserving
+	// vibrant thin-border gradients. Pre-populating Stops also avoids per-paint
+	// slice allocations inside mygo/ui.(*Painter).border.
+	lg.Oklab = false
+	lg.Stops = []ui.GradientStop{
+		{Color: lg.From, At: 0},
+		{Color: lg.To, At: 1},
+	}
+	return lg
 }
 
 func defaultCardShadowAlpha(t *ui.Theme, hovered, pressed, selected bool) float32 {
@@ -1269,7 +1286,7 @@ func (s *CardStyle) Apply(card ui.Element, t *ui.Theme, bg, borderColor ui.Color
 			card.Border(bw, borderColor)
 		}
 		if s != nil && s.BorderGradient != nil && (hasCustomWidths || bw > 0) {
-			card.BorderLinearGradient(resolveCardGradient(s.BorderGradient, t))
+			card.BorderLinearGradient(resolveBorderGradient(s.BorderGradient, t))
 		}
 	}
 
@@ -1383,7 +1400,7 @@ func (s *ChromeStyle) ApplyDecorations(el ui.Element, t *ui.Theme, borderW float
 	if borderW > 0 {
 		el.Border(borderW, borderCol)
 		if s != nil && s.BorderGradient != nil && !solidBorder {
-			el.BorderLinearGradient(resolveCardGradient(s.BorderGradient, t))
+			el.BorderLinearGradient(resolveBorderGradient(s.BorderGradient, t))
 		}
 	}
 	if s != nil && s.InsetShadow != nil {

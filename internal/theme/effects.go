@@ -280,17 +280,7 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 		if col.A == 0 {
 			return
 		}
-		step := layer.Step
-		if step <= 0 {
-			step = 28
-		}
-		step = max(float32(2), step)
-		thick := layer.Thickness
-		if thick <= 0 {
-			thick = 1
-		}
-		key := pathCacheKey{kind: pathKindGrid, x: box.X, y: box.Y, w: box.W, h: box.H, step: step, thickness: thick}
-		p.FillPath(getOrBuildEffectPath(key), col)
+		paintGridRects(p, box, layer.Step, layer.Thickness, col)
 	case EffectScanlines:
 		box := resolveLayerBox(r, layer)
 		if box.W <= 0 || box.H <= 0 {
@@ -300,33 +290,14 @@ func paintEffectLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 		if col.A == 0 {
 			return
 		}
-		step := layer.Step
-		if step <= 0 {
-			step = 4
-		}
-		step = max(float32(2), step)
-		thick := layer.Thickness
-		if thick <= 0 {
-			thick = 1
-		}
-		key := pathCacheKey{kind: pathKindScanlines, x: box.X, y: box.Y, w: box.W, h: box.H, step: step, thickness: thick}
-		p.FillPath(getOrBuildEffectPath(key), col)
+		paintScanlineRects(p, box, layer.Step, layer.Thickness, col)
 	case EffectBracket:
 		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
 		if col.A == 0 {
 			return
 		}
 		cx, cy := resolveLayerPoint(r, layer)
-		arm := layer.Arm
-		if arm <= 0 {
-			arm = 16
-		}
-		thick := layer.Thickness
-		if thick <= 0 {
-			thick = 1.5
-		}
-		key := pathCacheKey{kind: pathKindBracket, anchor: anchorCode(layer.Anchor), x: cx, y: cy, arm: arm, thickness: thick, rotate: layer.Rotate}
-		p.FillPath(getOrBuildEffectPath(key), col)
+		paintBracketResolved(p, layer.Anchor, cx, cy, layer.Arm, layer.Thickness, layer.Rotate, col)
 	case EffectPetal:
 		col := resolveLayerColor(layer.Color, selectLayerAlpha(layer.Alpha, layer.AlphaDark, t.Dark), t)
 		if col.A == 0 {
@@ -371,29 +342,127 @@ func resolveGradientEndpoints(layer EffectLayer, t *ui.Theme) (fromCol, toCol ui
 	return resolveLayerColor(fromSpec, fromAlpha, t), resolveLayerColor(toSpec, toAlpha, t)
 }
 
+func absDiffU8(a, b uint8) uint8 {
+	if a >= b {
+		return a - b
+	}
+	return b - a
+}
+
+// needsOklabGradient reports whether Oklab interpolation produces a perceptible
+// difference over premultiplied sRGB for a 2-stop gradient.
+// When either endpoint is transparent (A == 0), premultiplied Oklab and sRGB
+// produce mathematically identical pixels; when endpoints are close shades
+// (ΔRGB <= 32), the difference is below 8-bit quantization. Skipping Oklab
+// eliminates expensive per-pixel Oklab/sRGB conversions in both GPU shaders and
+// CPU rasterization.
+func needsOklabGradient(from, to ui.Color) bool {
+	if from.A == 0 || to.A == 0 {
+		return false
+	}
+	return absDiffU8(from.R, to.R) > 32 || absDiffU8(from.G, to.G) > 32 || absDiffU8(from.B, to.B) > 32
+}
+
+func rectFromCorners(x0, y0, x1, y1 float32) ui.Rect {
+	if x0 > x1 {
+		x0, x1 = x1, x0
+	}
+	if y0 > y1 {
+		y0, y1 = y1, y0
+	}
+	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+}
+
+func paintGridRects(p *ui.Painter, box ui.Rect, step, thick float32, col ui.Color) {
+	if step <= 0 {
+		step = 28
+	}
+	step = max(float32(2), step)
+	if thick <= 0 {
+		thick = 1
+	}
+	x1 := box.X + box.W
+	y1 := box.Y + box.H
+	for x := box.X + step; x < x1; x += step {
+		p.Fill(ui.Rect{X: x, Y: box.Y, W: thick, H: box.H}, col, 0)
+	}
+	for y := box.Y + step; y < y1; y += step {
+		p.Fill(ui.Rect{X: box.X, Y: y, W: box.W, H: thick}, col, 0)
+	}
+}
+
+func paintScanlineRects(p *ui.Painter, box ui.Rect, step, thick float32, col ui.Color) {
+	if step <= 0 {
+		step = 4
+	}
+	step = max(float32(2), step)
+	if thick <= 0 {
+		thick = 1
+	}
+	y1 := box.Y + box.H
+	for y := box.Y; y < y1; y += step {
+		p.Fill(ui.Rect{X: box.X, Y: y, W: box.W, H: thick}, col, 0)
+	}
+}
+
+func paintBracketResolved(p *ui.Painter, anchor EffectAnchor, cx, cy, arm, thick, rotate float32, col ui.Color) {
+	if arm <= 0 {
+		arm = 16
+	}
+	if thick <= 0 {
+		thick = 1.5
+	}
+	code := anchorCode(anchor)
+	if rotate == 0 {
+		sx, sy := anchorSigns(code)
+		p.Fill(rectFromCorners(cx, cy, cx+sx*arm, cy+sy*thick), col, 0)
+		if arm > thick {
+			p.Fill(rectFromCorners(cx, cy+sy*thick, cx+sx*thick, cy+sy*arm), col, 0)
+		}
+		return
+	}
+	key := pathCacheKey{kind: pathKindBracket, anchor: code, x: cx, y: cy, arm: arm, thickness: thick, rotate: rotate}
+	p.FillPath(getOrBuildEffectPath(key), col)
+}
+
 func paintGradientLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
-	box := resolveLayerBox(r, layer)
-	if box.W <= 0 || box.H <= 0 {
-		return
-	}
 	fromCol, toCol := resolveGradientEndpoints(layer, t)
-	if fromCol.A == 0 && toCol.A == 0 {
-		return
-	}
 	angle := float32(180)
 	if layer.Angle != nil {
 		angle = *layer.Angle
+	}
+	paintGradientResolved(p, r, layer, fromCol, toCol, angle, needsOklabGradient(fromCol, toCol))
+}
+
+func paintGradientResolved(p *ui.Painter, r ui.Rect, layer EffectLayer, fromCol, toCol ui.Color, angle float32, oklab bool) {
+	if fromCol.A == 0 && toCol.A == 0 {
+		return
+	}
+	box := resolveLayerBox(r, layer)
+	if box.W <= 0 || box.H <= 0 {
+		return
 	}
 	p.FillGradient(box, ui.LinearGradient{
 		From:  fromCol,
 		To:    toCol,
 		Angle: angle,
-		Oklab: true,
+		Oklab: oklab,
 	}, max(0, layer.Radius))
 }
 
 func paintRadialLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) {
 	fromCol, toCol := resolveGradientEndpoints(layer, t)
+	if fromCol.A == 0 && toCol.A == 0 {
+		return
+	}
+	stops := [2]ui.GradientStop{
+		{Color: fromCol, At: 0},
+		{Color: toCol, At: 1},
+	}
+	paintRadialResolved(p, r, layer, fromCol, toCol, stops[:], needsOklabGradient(fromCol, toCol))
+}
+
+func paintRadialResolved(p *ui.Painter, r ui.Rect, layer EffectLayer, fromCol, toCol ui.Color, stops []ui.GradientStop, oklab bool) {
 	if fromCol.A == 0 && toCol.A == 0 {
 		return
 	}
@@ -404,26 +473,36 @@ func paintRadialLayer(p *ui.Painter, r ui.Rect, layer EffectLayer, t *ui.Theme) 
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
-	center := ui.Point{X: 0.5, Y: 0.5}
+	cx, cy := box.X+box.W*0.5, box.Y+box.H*0.5
 	if layer.Anchor != "" || layer.X.Set || layer.Y.Set {
-		cx, cy := resolveLayerPoint(box, layer)
-		center = ui.Point{
-			X: (cx - box.X) / box.W,
-			Y: (cy - box.Y) / box.H,
-		}
-		if center == (ui.Point{}) {
-			center.X = 0.0001
-		}
+		cx, cy = resolveLayerPoint(box, layer)
 	}
-	stops := [2]ui.GradientStop{
-		{Color: fromCol, At: 0},
-		{Color: toCol, At: 1},
+	rad := max(float32(0), layer.Radius)
+	if rad > 0 && toCol.A == 0 {
+		// Pixels outside the circle have alpha 0; tighten the quad to the
+		// circle's bounding box (+1 DIP AA margin) intersected with box.
+		pad := rad + 1
+		x0 := max(box.X, cx-pad)
+		y0 := max(box.Y, cy-pad)
+		x1 := min(box.X+box.W, cx+pad)
+		y1 := min(box.Y+box.H, cy+pad)
+		if x1 <= x0 || y1 <= y0 {
+			return
+		}
+		box = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+	}
+	center := ui.Point{
+		X: (cx - box.X) / box.W,
+		Y: (cy - box.Y) / box.H,
+	}
+	if center == (ui.Point{}) {
+		center.X = 0.0001
 	}
 	p.FillRadialGradient(box, ui.RadialGradient{
-		Stops:  stops[:],
+		Stops:  stops,
 		Center: center,
-		Radius: max(0, layer.Radius),
-		Oklab:  true,
+		Radius: rad,
+		Oklab:  oklab,
 	}, 0)
 }
 
@@ -462,7 +541,8 @@ func resolveLayerColor(spec string, alpha float32, t *ui.Theme) ui.Color {
 }
 
 func lookupEffectBaseColor(spec string, t *ui.Theme) (ui.Color, bool) {
-	switch strings.ToLower(strings.TrimSpace(spec)) {
+	// Fast path for canonical lowercase theme tokens (avoids strings.ToLower scan/alloc).
+	switch spec {
 	case "", "transparent":
 		return ui.Transparent, false
 	case "accent":
@@ -481,6 +561,28 @@ func lookupEffectBaseColor(spec string, t *ui.Theme) (ui.Color, bool) {
 		return t.SurfaceHover, true
 	case "surface-pressed":
 		return t.SurfacePressed, true
+	}
+	if spec[0] != '#' {
+		switch strings.ToLower(strings.TrimSpace(spec)) {
+		case "", "transparent":
+			return ui.Transparent, false
+		case "accent":
+			return t.Accent, true
+		case "text":
+			return t.Text, true
+		case "text-muted":
+			return t.TextMuted, true
+		case "border":
+			return t.Border, true
+		case "bg", "background":
+			return t.Background, true
+		case "surface":
+			return t.Surface, true
+		case "surface-hover":
+			return t.SurfaceHover, true
+		case "surface-pressed":
+			return t.SurfacePressed, true
+		}
 	}
 
 	effectColorCache.mu.RLock()

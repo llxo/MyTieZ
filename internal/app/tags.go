@@ -25,12 +25,14 @@ type tagState struct {
 	all          []string
 	editingOrder []string
 	widthFont    string
+	widthSize    float32
 	widthCache   map[string]float32
 	metaCache    map[string]tagChipMeta
 }
 
 func (s *tagState) clearRenderCache() {
 	s.widthFont = ""
+	s.widthSize = 0
 	s.widthCache = nil
 	s.metaCache = nil
 }
@@ -158,9 +160,9 @@ func (a *clipApp) pickableTagSuggestions(_ store.ClipItem) []string {
 }
 
 func (a *clipApp) measureTagWidth(c *ui.Context, font string, size float32, tag string) float32 {
-	fontKey := fmt.Sprintf("%s@%.2f", font, size)
-	if a.tags.widthFont != fontKey || a.tags.widthCache == nil || len(a.tags.widthCache) >= 256 {
-		a.tags.widthFont = fontKey
+	if a.tags.widthFont != font || a.tags.widthSize != size || a.tags.widthCache == nil || len(a.tags.widthCache) >= 256 {
+		a.tags.widthFont = font
+		a.tags.widthSize = size
 		a.tags.widthCache = make(map[string]float32, 32)
 	}
 	if w, ok := a.tags.widthCache[tag]; ok {
