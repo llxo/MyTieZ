@@ -3,115 +3,13 @@ package app
 import (
 	"fmt"
 	"log"
-	"math"
 	"strings"
-	"unicode/utf16"
 
 	"mytiez/internal/store"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo/ui"
 )
-
-func hslToColor(hDeg, s, l float64) ui.Color {
-	h := math.Mod(hDeg, 360)
-	if h < 0 {
-		h += 360
-	}
-	c := (1 - math.Abs(2*l-1)) * s
-	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
-	m := l - c/2
-	var r, g, b float64
-	switch {
-	case h < 60:
-		r, g, b = c, x, 0
-	case h < 120:
-		r, g, b = x, c, 0
-	case h < 180:
-		r, g, b = 0, c, x
-	case h < 240:
-		r, g, b = 0, x, c
-	case h < 300:
-		r, g, b = x, 0, c
-	default:
-		r, g, b = c, 0, x
-	}
-	clampByte := func(v float64) uint8 {
-		n := math.Round((v + m) * 255)
-		if n < 0 {
-			return 0
-		}
-		if n > 255 {
-			return 255
-		}
-		return uint8(n)
-	}
-	return ui.RGB(clampByte(r), clampByte(g), clampByte(b))
-}
-
-func tagAccentColor(tag string, dark bool) ui.Color {
-	var hash int32
-	for _, r := range tag {
-		if r >= 0x10000 {
-			r1, r2 := utf16.EncodeRune(r)
-			hash = int32(r1) + ((hash << 5) - hash)
-			hash = int32(r2) + ((hash << 5) - hash)
-		} else {
-			hash = int32(r) + ((hash << 5) - hash)
-		}
-	}
-	// 连续色相映射，跳过偏浅/刺眼的黄色区间 [38°, 74°)
-	const yellowStart, yellowSpan = 38.0, 36.0
-	hue := math.Mod(math.Abs(float64(hash)*137.508+float64(hash>>3)), 360.0-yellowSpan)
-	if hue >= yellowStart {
-		hue += yellowSpan
-	}
-	lightness := 0.56
-	if dark {
-		lightness = 0.60
-	}
-	return hslToColor(hue, 0.76, lightness)
-}
-
-func tagChipStyle(t *ui.Theme, tag string, hovered bool) (bg, fg, border ui.Color, shadowAlpha, shadowBlur, shadowY float32) {
-	border = tagAccentColor(tag, t.Dark)
-	fg = t.Text
-	if t.Dark {
-		base := ui.RGB(t.Surface.R, t.Surface.G, t.Surface.B)
-		if hovered {
-			bg = base.Mix(t.Text, 0.14).Alpha(0.75)
-			return bg, fg, border, 0.28, 12, 4
-		}
-		bg = base.Mix(t.Text, 0.07).Alpha(0.65)
-		return bg, fg, border, 0.20, 8, 2
-	}
-	if hovered {
-		bg = t.SurfaceHover
-		return bg, fg, border, 0.14, 14, 5
-	}
-	bg = t.Surface.Mix(t.Border, 0.25)
-	return bg, fg, border, 0.08, 8, 2
-}
-
-func tagChipAppliedStyle(t *ui.Theme, tag string, hovered bool) (bg, fg, border ui.Color, shadowAlpha, shadowBlur, shadowY float32) {
-	border = tagAccentColor(tag, t.Dark)
-	fg = t.Text
-	base := ui.RGB(t.Surface.R, t.Surface.G, t.Surface.B)
-	if t.Dark {
-		mixRatio := float32(0.32)
-		if hovered {
-			mixRatio = 0.42
-		}
-		bg = base.Mix(border, mixRatio)
-		return bg, fg, border, 0.26, 10, 3
-	}
-	mixRatio := float32(0.20)
-	if hovered {
-		mixRatio = 0.28
-	}
-	bg = base.Mix(border, mixRatio)
-	return bg, fg, border, 0.12, 10, 3
-}
 
 type tagChipMeta struct {
 	cardKey string
@@ -259,15 +157,16 @@ func (a *clipApp) pickableTagSuggestions(_ store.ClipItem) []string {
 	return append([]string(nil), source[:limit]...)
 }
 
-func (a *clipApp) measureTagWidth(c *ui.Context, font, tag string) float32 {
-	if a.tags.widthFont != font || a.tags.widthCache == nil || len(a.tags.widthCache) >= 256 {
-		a.tags.widthFont = font
+func (a *clipApp) measureTagWidth(c *ui.Context, font string, size float32, tag string) float32 {
+	fontKey := fmt.Sprintf("%s@%.2f", font, size)
+	if a.tags.widthFont != fontKey || a.tags.widthCache == nil || len(a.tags.widthCache) >= 256 {
+		a.tags.widthFont = fontKey
 		a.tags.widthCache = make(map[string]float32, 32)
 	}
 	if w, ok := a.tags.widthCache[tag]; ok {
 		return w
 	}
-	tw, _ := c.MeasureText(0, ui.Span{Text: tag, Font: font, Size: 11})
+	tw, _ := c.MeasureText(0, ui.Span{Text: tag, Font: font, Size: size})
 	a.tags.widthCache[tag] = tw
 	return tw
 }
@@ -276,13 +175,15 @@ func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (vis
 	if len(tags) == 0 {
 		return nil, 0
 	}
+	ts := a.themeTags()
 	const (
 		maxShow      = 3
 		maxChipTextW = float32(88)
-		chipPadX     = float32(20)
-		gapW         = float32(4)
 		moreReserveW = float32(34)
 	)
+	chipPadX := ts.PadX * 2
+	gapW := ts.Gap
+	measureSize := max(ts.FontSize, ts.WideFontSize)
 	budget := max(140, (a.windowContentWidth(c)-58)*0.55)
 
 	used := float32(0)
@@ -291,7 +192,7 @@ func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (vis
 		if i >= maxShow {
 			break
 		}
-		tw := a.measureTagWidth(c, t.Font, tag)
+		tw := a.measureTagWidth(c, t.Font, measureSize, tag)
 		chipW := min(tw, maxChipTextW) + chipPadX
 		need := chipW
 		if i > 0 {
@@ -310,6 +211,13 @@ func (a *clipApp) fitOverlayTags(c *ui.Context, t *ui.Theme, tags []string) (vis
 	return tags[:fitCount], len(tags) - fitCount
 }
 
+func (a *clipApp) applyTagChipChrome(el ui.Element, bg, border ui.Color, borderW, shadowAlpha, shadowBlur, shadowY float32) {
+	el.Background(bg).Border(borderW, border).Transition(a.themeMotion().Color)
+	if shadowAlpha > 0 && shadowBlur > 0 {
+		el.Shadow(0, shadowY, shadowBlur, 0, ui.RGBA(15, 23, 42, shadowAlpha))
+	}
+}
+
 func (a *clipApp) renderCardTags(c *ui.Context, t *ui.Theme, item store.ClipItem) {
 	a.renderCardTagsWithEditor(c, t, item, true)
 }
@@ -321,43 +229,42 @@ func (a *clipApp) renderCardTagsWithEditor(c *ui.Context, t *ui.Theme, item stor
 	}
 
 	if !editing {
+		ts := a.themeTags()
 		visible, hidden := a.fitOverlayTags(c, t, item.Tags)
 		bottomInset := float32(8)
 		if a.settings.CompactMode {
 			bottomInset = 5
 		}
-		ui.Row(c).Absolute().Right(10).Bottom(bottomInset).AlignItems(ui.Center).Gap(4).Children(func() {
+		ui.Row(c).Absolute().Right(10).Bottom(bottomInset).AlignItems(ui.Center).Gap(ts.Gap).Children(func() {
 			for _, tag := range visible {
 				tagName := tag
 				meta := a.tags.chipMeta(tagName)
-				chip := ui.ButtonBase(c.Key(meta.cardKey)).Padding(3, 10).Radius(radiusPill).Label(meta.hashLbl)
-				chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, chip.Hovered())
-				chip.Background(chipBg).Border(1.25, chipBorder).
-					Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
-					Transition(a.themeMotion().Color).
-					OnClick(func() {
-						a.filterByTag(tagName)
-					}).
-					Children(func() {
-						ui.Text(c, tagName).MaxWidth(88).FontSize(10.5).FontWeight(600).TextColor(chipFg).SingleLine()
-					})
+				chip := ui.ButtonBase(c.Key(meta.cardKey)).Padding(ts.PadY, ts.PadX).Radius(ts.RadiusFor()).Label(meta.hashLbl)
+				chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := ts.Colors(t, tagName, chip.Hovered())
+				a.applyTagChipChrome(chip, chipBg, chipBorder, ts.BorderWidth, sAlpha, sBlur, sY)
+				chip.OnClick(func() {
+					a.filterByTag(tagName)
+				}).Children(func() {
+					ui.Text(c, tagName).MaxWidth(88).FontSize(ts.FontSize).FontWeight(ts.FontWeight).TextColor(chipFg).SingleLine()
+				})
 			}
 			if hidden > 0 {
 				msgs := locales.In(c.Locale())
 				moreText := fmt.Sprintf("+%d", hidden)
 				moreBg := t.SurfaceHover
-				moreBtn := ui.ButtonBase(c).Padding(3, 8).Radius(radiusPill).Label(msgs.TagsExpandAll())
+				moreBtn := ui.ButtonBase(c).Padding(ts.PadY, max(float32(6), ts.PadX-2)).Radius(ts.RadiusFor()).Label(msgs.TagsExpandAll())
 				if moreBtn.Hovered() {
 					moreBg = t.SurfacePressed
 				}
-				moreBtn.Background(moreBg).Border(1, t.Border).
-					Shadow(0, 2, 6, 0, ui.RGBA(15, 23, 42, 0.06)).
-					OnClick(func() {
-						a.toggleTagEditor(item.ID)
-					}).
-					Children(func() {
-						ui.Text(c, moreText).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-					})
+				moreBtn.Background(moreBg).Border(max(float32(1), ts.BorderWidth-0.25), t.Border)
+				if ts.ShadowAlphaLight > 0 || ts.ShadowAlphaDark > 0 {
+					moreBtn.Shadow(0, ts.ShadowOffsetY, max(float32(4), ts.ShadowBlur-2), 0, ui.RGBA(15, 23, 42, shadowAlpha(t, ts.ShadowAlphaLight*0.75, ts.ShadowAlphaDark*0.75)))
+				}
+				moreBtn.OnClick(func() {
+					a.toggleTagEditor(item.ID)
+				}).Children(func() {
+					ui.Text(c, moreText).FontSize(ts.FontSize).FontWeight(ts.FontWeight).TextColor(t.TextMuted).SingleLine()
+				})
 			}
 		})
 		return
@@ -381,27 +288,26 @@ func (a *clipApp) renderWidePreviewTags(c *ui.Context, t *ui.Theme, item store.C
 		return
 	}
 
-	ui.Row(c.Key("wide-preview-tags")).FillWidth().Wrap().AlignItems(ui.Center).Gap(5).Children(func() {
+	ts := a.themeTags()
+	ui.Row(c.Key("wide-preview-tags")).FillWidth().Wrap().AlignItems(ui.Center).Gap(ts.Gap + 1).Children(func() {
 		for _, tag := range item.Tags {
 			tagName := tag
 			meta := a.tags.chipMeta(tagName)
-			chip := ui.ButtonBase(c.Key(meta.wideKey)).Padding(3, 10).Radius(radiusPill).Label(meta.hashLbl)
-			chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, chip.Hovered())
-			chip.Background(chipBg).Border(1.25, chipBorder).
-				Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
-				Transition(a.themeMotion().Color).
-				OnClick(func() {
-					a.filterByTag(tagName)
-				}).
-				Children(func() {
-					ui.Text(c, tagName).MaxWidth(120).FontSize(11).FontWeight(600).TextColor(chipFg).SingleLine()
-				})
+			chip := ui.ButtonBase(c.Key(meta.wideKey)).Padding(ts.PadY, ts.PadX).Radius(ts.RadiusFor()).Label(meta.hashLbl)
+			chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := ts.Colors(t, tagName, chip.Hovered())
+			a.applyTagChipChrome(chip, chipBg, chipBorder, ts.BorderWidth, sAlpha, sBlur, sY)
+			chip.OnClick(func() {
+				a.filterByTag(tagName)
+			}).Children(func() {
+				ui.Text(c, tagName).MaxWidth(120).FontSize(ts.WideFontSize).FontWeight(ts.FontWeight).TextColor(chipFg).SingleLine()
+			})
 		}
 	})
 }
 
 func (a *clipApp) renderTagEditorInline(c *ui.Context, t *ui.Theme, item store.ClipItem) {
 	msgs := locales.In(c.Locale())
+	ts := a.themeTags()
 	existingTags := make(map[string]struct{}, len(item.Tags))
 	for _, tag := range item.Tags {
 		existingTags[tag] = struct{}{}
@@ -420,23 +326,20 @@ func (a *clipApp) renderTagEditorInline(c *ui.Context, t *ui.Theme, item store.C
 
 	ui.Column(c).FillWidth().Padding(5, 0, 0, 0).Gap(6).Children(func() {
 		if len(extraApplied) > 0 {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(5).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(ts.Gap + 1).Children(func() {
 				for _, tag := range extraApplied {
 					tagName := tag
-					chip := ui.ButtonBase(c).Padding(3, 10).Radius(radiusPill).Label(msgs.TagsRemoveA11y(tagName))
-					chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, chip.Hovered())
-					chip.Background(chipBg).Border(1.25, chipBorder).
-						Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
-						Transition(a.themeMotion().Color).
-						OnClick(func() {
-							a.removeTagFromItem(item, tagName)
-						}).
-						Children(func() {
-							ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-								ui.Text(c, "×").FontSize(10.5).FontWeight(700).TextColor(chipFg.Alpha(0.75)).SingleLine()
-								ui.Text(c, tagName).FontSize(10.5).FontWeight(600).TextColor(chipFg).SingleLine()
-							})
+					chip := ui.ButtonBase(c).Padding(ts.PadY, ts.PadX).Radius(ts.RadiusFor()).Label(msgs.TagsRemoveA11y(tagName))
+					chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := ts.Colors(t, tagName, chip.Hovered())
+					a.applyTagChipChrome(chip, chipBg, chipBorder, ts.BorderWidth, sAlpha, sBlur, sY)
+					chip.OnClick(func() {
+						a.removeTagFromItem(item, tagName)
+					}).Children(func() {
+						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+							ui.Text(c, "×").FontSize(ts.FontSize).FontWeight(ts.AppliedFontWeight).TextColor(chipFg.Alpha(0.75)).SingleLine()
+							ui.Text(c, tagName).FontSize(ts.FontSize).FontWeight(ts.FontWeight).TextColor(chipFg).SingleLine()
 						})
+					})
 				}
 			})
 		}
@@ -489,7 +392,7 @@ func (a *clipApp) renderTagEditorInline(c *ui.Context, t *ui.Theme, item store.C
 		})
 
 		if len(suggestions) > 0 {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(5).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(ts.Gap + 1).Children(func() {
 				for _, sTag := range suggestions {
 					sug := sTag
 					_, applied := existingTags[sug]
@@ -499,38 +402,35 @@ func (a *clipApp) renderTagEditorInline(c *ui.Context, t *ui.Theme, item store.C
 						a11y = msgs.TagsRemoveA11y(sug)
 						prefix = "×"
 					}
-					btn := ui.ButtonBase(c).Padding(3, 10).Radius(radiusPill).Label(a11y)
+					btn := ui.ButtonBase(c).Padding(ts.PadY, ts.PadX).Radius(ts.RadiusFor()).Label(a11y)
 					var sBg, sFg, sBorder ui.Color
 					var sAlpha, sBlur, sY float32
-					borderWidth := float32(1)
-					fontWeight := 600
+					borderWidth := max(float32(1), ts.BorderWidth-0.25)
+					fontWeight := ts.FontWeight
 					prefixColor := ui.Color{}
 					if applied {
-						sBg, sFg, sBorder, sAlpha, sBlur, sY = tagChipAppliedStyle(t, sug, btn.Hovered())
-						borderWidth = 1.75
-						fontWeight = 700
+						sBg, sFg, sBorder, sAlpha, sBlur, sY = ts.AppliedColors(t, sug, btn.Hovered())
+						borderWidth = ts.AppliedBorderWidth
+						fontWeight = ts.AppliedFontWeight
 						prefixColor = sBorder
 					} else {
-						sBg, sFg, sBorder, sAlpha, sBlur, sY = tagChipStyle(t, sug, btn.Hovered())
-						sBorder = sBorder.Alpha(0.55)
+						sBg, sFg, sBorder, sAlpha, sBlur, sY = ts.Colors(t, sug, btn.Hovered())
+						sBorder = sBorder.Alpha(ts.SuggestionBorderAlpha)
 						prefixColor = sFg.Alpha(0.75)
 					}
-					btn.Background(sBg).Border(borderWidth, sBorder).
-						Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
-						Transition(a.themeMotion().Color).
-						OnClick(func() {
-							if applied {
-								a.removeTagFromItem(item, sug)
-							} else {
-								a.addTagToItem(item, sug)
-							}
-						}).
-						Children(func() {
-							ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-								ui.Text(c, prefix).FontSize(10.5).FontWeight(700).TextColor(prefixColor).SingleLine()
-								ui.Text(c, sug).FontSize(10.5).FontWeight(fontWeight).TextColor(sFg).SingleLine()
-							})
+					a.applyTagChipChrome(btn, sBg, sBorder, borderWidth, sAlpha, sBlur, sY)
+					btn.OnClick(func() {
+						if applied {
+							a.removeTagFromItem(item, sug)
+						} else {
+							a.addTagToItem(item, sug)
+						}
+					}).Children(func() {
+						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+							ui.Text(c, prefix).FontSize(ts.FontSize).FontWeight(ts.AppliedFontWeight).TextColor(prefixColor).SingleLine()
+							ui.Text(c, sug).FontSize(ts.FontSize).FontWeight(fontWeight).TextColor(sFg).SingleLine()
 						})
+					})
 				}
 			})
 		}
@@ -546,33 +446,32 @@ func (a *clipApp) renderSearchTagPopover(c *ui.Context, t *ui.Theme) {
 		tags = tags[:18]
 	}
 
-	popBg := ui.RGB(t.Surface.R, t.Surface.G, t.Surface.B).Alpha(0.88)
-	shadowAlpha := float32(0.08)
-	if t.Dark {
-		shadowAlpha = 0.24
+	ts := a.themeTags()
+	m := a.themeMetrics()
+	popBg := a.floatingSurface(c, t)
+	if !a.usingVibrancy(c) {
+		popBg = ui.RGB(popBg.R, popBg.G, popBg.B).Alpha(0.88)
 	}
+	sa := shadowAlpha(t, 0.08, 0.24)
 
 	msgs := locales.In(c.Locale())
 	ui.Column(c).Absolute().Left(16).Right(16).Top(90).ZIndex(30).KeepFocus().
-		Padding(10, 12, 12, 12).Gap(8).Radius(16).
+		Padding(10, 12, 12, 12).Gap(8).Radius(m.RadiusControl).
 		Background(popBg).Border(1, t.Border.Alpha(0.55)).
-		Shadow(0, 8, 20, 0, ui.RGBA(0, 0, 0, shadowAlpha)).
+		Shadow(0, 8, 20, 0, ui.RGBA(0, 0, 0, sa)).
 		Children(func() {
 			ui.Text(c, msgs.TagsPopoverTitle()).FontSize(11).FontWeight(700).TextColor(t.TextMuted.Alpha(0.85))
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(ts.Gap + 2).Children(func() {
 				for _, tag := range tags {
 					tagName := tag
-					btn := ui.ButtonBase(c).Padding(4, 10).Radius(radiusPill).Label(msgs.TagsFilterA11y(tagName))
-					chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := tagChipStyle(t, tagName, btn.Hovered())
-					btn.Background(chipBg).Border(1.25, chipBorder).
-						Shadow(0, sY, sBlur, 0, ui.RGBA(15, 23, 42, sAlpha)).
-						Transition(a.themeMotion().Color).
-						OnClick(func() {
-							a.filterByTag(tagName)
-						}).
-						Children(func() {
-							ui.Text(c, tagName).MaxWidth(110).FontSize(11).FontWeight(600).TextColor(chipFg).SingleLine()
-						})
+					btn := ui.ButtonBase(c).Padding(ts.PadY+1, ts.PadX).Radius(ts.RadiusFor()).Label(msgs.TagsFilterA11y(tagName))
+					chipBg, chipFg, chipBorder, sAlpha, sBlur, sY := ts.Colors(t, tagName, btn.Hovered())
+					a.applyTagChipChrome(btn, chipBg, chipBorder, ts.BorderWidth, sAlpha, sBlur, sY)
+					btn.OnClick(func() {
+						a.filterByTag(tagName)
+					}).Children(func() {
+						ui.Text(c, tagName).MaxWidth(110).FontSize(ts.WideFontSize).FontWeight(ts.FontWeight).TextColor(chipFg).SingleLine()
+					})
 				}
 			})
 		})

@@ -62,6 +62,9 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 		if p.OrderBadge.Size <= 0 || p.OrderBadge.FontSize <= 0 || p.OrderBadge.RadiusFor() <= 0 || p.OrderBadge.BorderWidth < 0 {
 			t.Fatalf("preset %q has invalid order-badge style: %+v", p.ID, p.OrderBadge)
 		}
+		if p.Tags.PadX <= 0 || p.Tags.PadY <= 0 || p.Tags.Gap <= 0 || p.Tags.FontSize <= 0 || p.Tags.WideFontSize <= 0 || p.Tags.RadiusFor() <= 0 || p.Tags.BorderWidth <= 0 || p.Tags.AppliedBorderWidth <= 0 {
+			t.Fatalf("preset %q has invalid tag style: %+v", p.ID, p.Tags)
+		}
 		if p.Light.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Light) || p.Dark.ScrollbarStyle != p.Scrollbar.ResolveFor(p.Dark) {
 			t.Fatalf("preset %q light/dark ui.Theme ScrollbarStyle out of sync with preset.Scrollbar", p.ID)
 		}
@@ -364,5 +367,37 @@ func TestControlTokenStyles(t *testing.T) {
 	qBg, _, qFg := def.OrderBadge.Colors(def.Light, 2, false)
 	if qFg != def.Light.Accent || qBg.A == 0 {
 		t.Fatalf("expected queued non-highlighted badge to use Accent fg and tinted bg, got bg=%+v fg=%+v", qBg, qFg)
+	}
+
+	if !def.Tags.Pill || def.Tags.RadiusFor() != RadiusPill {
+		t.Fatalf("expected default tags to use pill radius, got %+v", def.Tags)
+	}
+	if term.Tags.Pill || term.Tags.RadiusFor() != term.Tags.Radius || term.Tags.ShadowBlur != 0 {
+		t.Fatalf("expected terminal tags to use sharp zero-shadow radius, got %+v", term.Tags)
+	}
+	if mono.Tags.Saturation != 0 || mono.Tags.ShadowBlur != 0 {
+		t.Fatalf("expected mono tags to be achromatic and flat, got %+v", mono.Tags)
+	}
+	monoBorderA := mono.Tags.AccentColor(mono.Light, "work")
+	monoBorderB := mono.Tags.AccentColor(mono.Light, "urgent")
+	if monoBorderA.R != monoBorderA.G || monoBorderA.G != monoBorderA.B || monoBorderB.R != monoBorderB.G {
+		t.Fatalf("expected mono tag borders to stay grayscale, got %+v and %+v", monoBorderA, monoBorderB)
+	}
+	for _, p := range All {
+		for _, mode := range []string{"light", "dark"} {
+			vib := p.UsesVibrancy()
+			th := Resolve(ResolveOptions{ThemeID: p.ID, ColorMode: mode, Vibrancy: vib})
+			bg := Over(th.Background, colorBlack)
+			for _, hovered := range []bool{false, true} {
+				chipBg, chipFg, _, _, _, _ := p.Tags.Colors(th, "work", hovered)
+				if got := Contrast(Over(chipFg, Over(chipBg, bg)), Over(chipBg, bg)); got < 4.5 {
+					t.Fatalf("%s/%s hovered=%v tag chip contrast = %.2f:1 (want >= 4.5:1)", p.ID, mode, hovered, got)
+				}
+				appBg, appFg, _, _, _, _ := p.Tags.AppliedColors(th, "work", hovered)
+				if got := Contrast(Over(appFg, Over(appBg, bg)), Over(appBg, bg)); got < 4.5 {
+					t.Fatalf("%s/%s hovered=%v applied tag chip contrast = %.2f:1 (want >= 4.5:1)", p.ID, mode, hovered, got)
+				}
+			}
+		}
 	}
 }

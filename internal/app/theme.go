@@ -92,6 +92,10 @@ func (a *clipApp) themeOrderBadge() theme.OrderBadgeStyle {
 	return a.activePreset().OrderBadge
 }
 
+func (a *clipApp) themeTags() theme.TagStyle {
+	return a.activePreset().Tags
+}
+
 func (a *clipApp) activeThemeBase(dark bool) *ui.Theme {
 	return a.activePreset().ThemeFor(dark)
 }

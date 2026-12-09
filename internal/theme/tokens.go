@@ -1,7 +1,9 @@
 package theme
 
 import (
+	"math"
 	"time"
+	"unicode/utf16"
 
 	"mytiez/locales"
 
@@ -581,6 +583,201 @@ func (s OrderBadgeStyle) Colors(t *ui.Theme, pos int, highlighted bool) (bg, bor
 	return bg, border, t.TextMuted
 }
 
+// TagStyle defines geometry, typography, color derivation, and shadow tokens for tag chips.
+type TagStyle struct {
+	Radius                float32
+	Pill                  bool
+	PadX                  float32
+	PadY                  float32
+	Gap                   float32
+	BorderWidth           float32
+	AppliedBorderWidth    float32
+	SuggestionBorderAlpha float32
+	FontSize              float32
+	WideFontSize          float32
+	FontWeight            int
+	AppliedFontWeight     int
+	Saturation            float64
+	LightnessLight        float64
+	LightnessDark         float64
+	AccentMix             float32
+	RestBgMixLight        float32
+	RestBgAlphaDark       float32
+	HoverBgAlphaDark      float32
+	RestTextMixDark       float32
+	HoverTextMixDark      float32
+	AppliedMixLight       float32
+	AppliedHoverMixLight  float32
+	AppliedMixDark        float32
+	AppliedHoverMixDark   float32
+	ShadowAlphaLight      float32
+	ShadowHoverAlphaLight float32
+	ShadowAlphaDark       float32
+	ShadowHoverAlphaDark  float32
+	ShadowBlur            float32
+	ShadowHoverBlur       float32
+	ShadowOffsetY         float32
+	ShadowHoverOffsetY    float32
+}
+
+// DefaultTagStyle holds the baseline MyTieZ tag chip tokens.
+var DefaultTagStyle = TagStyle{
+	Pill:                  true,
+	PadX:                  10,
+	PadY:                  3,
+	Gap:                   4,
+	BorderWidth:           1.25,
+	AppliedBorderWidth:    1.75,
+	SuggestionBorderAlpha: 0.55,
+	FontSize:              10.5,
+	WideFontSize:          11,
+	FontWeight:            600,
+	AppliedFontWeight:     700,
+	Saturation:            0.76,
+	LightnessLight:        0.56,
+	LightnessDark:         0.60,
+	RestBgMixLight:        0.25,
+	RestBgAlphaDark:       0.65,
+	HoverBgAlphaDark:      0.75,
+	RestTextMixDark:       0.07,
+	HoverTextMixDark:      0.14,
+	AppliedMixLight:       0.20,
+	AppliedHoverMixLight:  0.28,
+	AppliedMixDark:        0.32,
+	AppliedHoverMixDark:   0.42,
+	ShadowAlphaLight:      0.08,
+	ShadowHoverAlphaLight: 0.14,
+	ShadowAlphaDark:       0.20,
+	ShadowHoverAlphaDark:  0.28,
+	ShadowBlur:            8,
+	ShadowHoverBlur:       13,
+	ShadowOffsetY:         2,
+	ShadowHoverOffsetY:    4,
+}
+
+func hslToColor(hDeg, s, l float64) ui.Color {
+	h := math.Mod(hDeg, 360)
+	if h < 0 {
+		h += 360
+	}
+	c := (1 - math.Abs(2*l-1)) * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	m := l - c/2
+	var r, g, b float64
+	switch {
+	case h < 60:
+		r, g, b = c, x, 0
+	case h < 120:
+		r, g, b = x, c, 0
+	case h < 180:
+		r, g, b = 0, c, x
+	case h < 240:
+		r, g, b = 0, x, c
+	case h < 300:
+		r, g, b = x, 0, c
+	default:
+		r, g, b = c, 0, x
+	}
+	clampByte := func(v float64) uint8 {
+		n := math.Round((v + m) * 255)
+		if n < 0 {
+			return 0
+		}
+		if n > 255 {
+			return 255
+		}
+		return uint8(n)
+	}
+	return ui.RGB(clampByte(r), clampByte(g), clampByte(b))
+}
+
+func tagHue(tag string) float64 {
+	var hash int32
+	for _, r := range tag {
+		if r >= 0x10000 {
+			r1, r2 := utf16.EncodeRune(r)
+			hash = int32(r1) + ((hash << 5) - hash)
+			hash = int32(r2) + ((hash << 5) - hash)
+		} else {
+			hash = int32(r) + ((hash << 5) - hash)
+		}
+	}
+	// 连续色相映射，跳过偏浅/刺眼的黄色区间 [38°, 74°)
+	const yellowStart, yellowSpan = 38.0, 36.0
+	hue := math.Mod(math.Abs(float64(hash)*137.508+float64(hash>>3)), 360.0-yellowSpan)
+	if hue >= yellowStart {
+		hue += yellowSpan
+	}
+	return hue
+}
+
+// RadiusFor returns the corner radius for a tag chip.
+func (s TagStyle) RadiusFor() float32 {
+	if s.Pill {
+		return RadiusPill
+	}
+	return s.Radius
+}
+
+// AccentColor computes the theme-harmonized accent border color for tag.
+func (s TagStyle) AccentColor(t *ui.Theme, tag string) ui.Color {
+	lightness := s.LightnessLight
+	if t != nil && t.Dark {
+		lightness = s.LightnessDark
+	}
+	col := hslToColor(tagHue(tag), s.Saturation, lightness)
+	if s.AccentMix > 0 && t != nil {
+		col = col.Mix(ui.RGB(t.Accent.R, t.Accent.G, t.Accent.B), min(1, s.AccentMix))
+	}
+	return col
+}
+
+// Colors computes background, foreground, border, and shadow tokens for a resting or hovered tag chip.
+func (s TagStyle) Colors(t *ui.Theme, tag string, hovered bool) (bg, fg, border ui.Color, shadowAlpha, shadowBlur, shadowY float32) {
+	border = s.AccentColor(t, tag)
+	fg = t.Text
+	if t.Dark {
+		base := Over(t.Surface, t.Background)
+		if hovered {
+			bg = base.Mix(t.Text, s.HoverTextMixDark).Alpha(s.HoverBgAlphaDark)
+			return bg, fg, border, s.ShadowHoverAlphaDark, s.ShadowHoverBlur, s.ShadowHoverOffsetY
+		}
+		bg = base.Mix(t.Text, s.RestTextMixDark).Alpha(s.RestBgAlphaDark)
+		return bg, fg, border, s.ShadowAlphaDark, s.ShadowBlur, s.ShadowOffsetY
+	}
+	if hovered {
+		bg = t.SurfaceHover
+		return bg, fg, border, s.ShadowHoverAlphaLight, s.ShadowHoverBlur, s.ShadowHoverOffsetY
+	}
+	bg = t.Surface.Mix(t.Border, s.RestBgMixLight)
+	return bg, fg, border, s.ShadowAlphaLight, s.ShadowBlur, s.ShadowOffsetY
+}
+
+// AppliedColors computes background, foreground, border, and shadow tokens for an applied tag chip.
+func (s TagStyle) AppliedColors(t *ui.Theme, tag string, hovered bool) (bg, fg, border ui.Color, shadowAlpha, shadowBlur, shadowY float32) {
+	border = s.AccentColor(t, tag)
+	fg = t.Text
+	base := Over(t.Surface, t.Background)
+	if t.Dark {
+		mixRatio := s.AppliedMixDark
+		sa := (s.ShadowAlphaDark + s.ShadowHoverAlphaDark) * 0.5
+		if hovered {
+			mixRatio = s.AppliedHoverMixDark
+			sa = s.ShadowHoverAlphaDark
+		}
+		bg = base.Mix(border, mixRatio)
+		return bg, fg, border, sa, (s.ShadowBlur + s.ShadowHoverBlur) * 0.5, (s.ShadowOffsetY + s.ShadowHoverOffsetY) * 0.5
+	}
+	mixRatio := s.AppliedMixLight
+	sa := (s.ShadowAlphaLight + s.ShadowHoverAlphaLight) * 0.5
+	if hovered {
+		mixRatio = s.AppliedHoverMixLight
+		sa = s.ShadowHoverAlphaLight
+	}
+	bg = base.Mix(border, mixRatio)
+	return bg, fg, border, sa, (s.ShadowBlur + s.ShadowHoverBlur) * 0.5, (s.ShadowOffsetY + s.ShadowHoverOffsetY) * 0.5
+}
+
 // GroundEffect identifies the mutually exclusive static background effect for a theme.
 type GroundEffect uint8
 
@@ -637,6 +834,7 @@ type Preset struct {
 	Switch         SwitchStyle
 	ScrollTop      ScrollTopStyle
 	OrderBadge     OrderBadgeStyle
+	Tags           TagStyle
 	Backdrop       *BackdropPreset
 	Effects        Effects
 	SurfaceOpacity float32

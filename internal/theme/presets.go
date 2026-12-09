@@ -142,6 +142,7 @@ type presetSpec struct {
 	switchStyle    SwitchStyle
 	scrollTop      ScrollTopStyle
 	orderBadge     OrderBadgeStyle
+	tags           TagStyle
 	effects        Effects
 	surfaceOpacity float32
 	font           string
@@ -169,6 +170,7 @@ func makePreset(spec presetSpec) Preset {
 		Switch:         spec.switchStyle,
 		ScrollTop:      spec.scrollTop,
 		OrderBadge:     spec.orderBadge,
+		Tags:           spec.tags,
 		Effects:        spec.effects,
 		SurfaceOpacity: spec.surfaceOpacity,
 		Font:           spec.font,
@@ -508,6 +510,102 @@ var (
 		Size: 17, Radius: 2, Pill: false, BorderWidth: 1, FontSize: 10,
 		UncheckedBgMix: 0.05, UncheckedBorderAlpha: 0.90, QueuedBgAlpha: 0.20, QueuedBorderAlpha: 0.60,
 	}
+
+	micaTags = TagStyle{
+		Radius: 6, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
+		BorderWidth: 1, AppliedBorderWidth: 1.5, SuggestionBorderAlpha: 0.48,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.68, LightnessLight: 0.54, LightnessDark: 0.62, AccentMix: 0.10,
+		RestBgMixLight: 0.18, RestBgAlphaDark: 0.56, HoverBgAlphaDark: 0.68,
+		RestTextMixDark: 0.06, HoverTextMixDark: 0.13,
+		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.26, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
+		ShadowAlphaLight: 0.06, ShadowHoverAlphaLight: 0.11, ShadowAlphaDark: 0.16, ShadowHoverAlphaDark: 0.24,
+		ShadowBlur: 7, ShadowHoverBlur: 11, ShadowOffsetY: 1.5, ShadowHoverOffsetY: 3,
+	}
+	acrylicTags = TagStyle{
+		Radius: 7, Pill: false, PadX: 9.5, PadY: 3, Gap: 4,
+		BorderWidth: 1, AppliedBorderWidth: 1.5, SuggestionBorderAlpha: 0.52,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.72, LightnessLight: 0.54, LightnessDark: 0.62, AccentMix: 0.10,
+		RestBgMixLight: 0.20, RestBgAlphaDark: 0.60, HoverBgAlphaDark: 0.72,
+		RestTextMixDark: 0.07, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.28, AppliedMixDark: 0.32, AppliedHoverMixDark: 0.42,
+		ShadowAlphaLight: 0.07, ShadowHoverAlphaLight: 0.13, ShadowAlphaDark: 0.18, ShadowHoverAlphaDark: 0.26,
+		ShadowBlur: 8, ShadowHoverBlur: 12, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+	}
+	sakuraTags = TagStyle{
+		Pill: true, PadX: 11, PadY: 3, Gap: 5,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.50,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.66, LightnessLight: 0.60, LightnessDark: 0.68, AccentMix: 0.22,
+		RestBgMixLight: 0.22, RestBgAlphaDark: 0.64, HoverBgAlphaDark: 0.76,
+		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.26, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
+		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.20, ShadowHoverAlphaDark: 0.28,
+		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+	}
+	walnutTags = TagStyle{
+		Radius: 5, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.55,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.60, LightnessLight: 0.50, LightnessDark: 0.60, AccentMix: 0.22,
+		RestBgMixLight: 0.24, RestBgAlphaDark: 0.68, HoverBgAlphaDark: 0.78,
+		RestTextMixDark: 0.07, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.28, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
+		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.22, ShadowHoverAlphaDark: 0.30,
+		ShadowBlur: 7, ShadowHoverBlur: 11, ShadowOffsetY: 2, ShadowHoverOffsetY: 3.5,
+	}
+	cyberpunkTags = TagStyle{
+		Radius: 4, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
+		BorderWidth: 1.5, AppliedBorderWidth: 2, SuggestionBorderAlpha: 0.68,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.90, LightnessLight: 0.50, LightnessDark: 0.64, AccentMix: 0.15,
+		RestBgMixLight: 0.20, RestBgAlphaDark: 0.72, HoverBgAlphaDark: 0.84,
+		RestTextMixDark: 0.08, HoverTextMixDark: 0.16,
+		AppliedMixLight: 0.22, AppliedHoverMixLight: 0.32, AppliedMixDark: 0.36, AppliedHoverMixDark: 0.46,
+		ShadowAlphaLight: 0.12, ShadowHoverAlphaLight: 0.20, ShadowAlphaDark: 0.28, ShadowHoverAlphaDark: 0.40,
+		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+	}
+	goldTags = TagStyle{
+		Pill: true, PadX: 10, PadY: 3, Gap: 4.5,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.58,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.65, LightnessLight: 0.50, LightnessDark: 0.62, AccentMix: 0.28,
+		RestBgMixLight: 0.22, RestBgAlphaDark: 0.70, HoverBgAlphaDark: 0.80,
+		RestTextMixDark: 0.07, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.30, AppliedMixDark: 0.34, AppliedHoverMixDark: 0.44,
+		ShadowAlphaLight: 0.10, ShadowHoverAlphaLight: 0.16, ShadowAlphaDark: 0.24, ShadowHoverAlphaDark: 0.34,
+		ShadowBlur: 8, ShadowHoverBlur: 13, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+	}
+	monoTags = TagStyle{
+		Radius: 4, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
+		BorderWidth: 1, AppliedBorderWidth: 1.5, SuggestionBorderAlpha: 0.55,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0, LightnessLight: 0.34, LightnessDark: 0.66, AccentMix: 0,
+		RestBgMixLight: 0.10, RestBgAlphaDark: 0.75, HoverBgAlphaDark: 0.85,
+		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.16, AppliedHoverMixLight: 0.24, AppliedMixDark: 0.28, AppliedHoverMixDark: 0.38,
+	}
+	mochiTags = TagStyle{
+		Pill: true, PadX: 11, PadY: 3, Gap: 5,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.50,
+		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.64, LightnessLight: 0.62, LightnessDark: 0.70, AccentMix: 0.20,
+		RestBgMixLight: 0.22, RestBgAlphaDark: 0.64, HoverBgAlphaDark: 0.76,
+		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.26, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
+		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.20, ShadowHoverAlphaDark: 0.28,
+		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+	}
+	terminalTags = TagStyle{
+		Radius: 2, Pill: false, PadX: 7, PadY: 2.5, Gap: 3.5,
+		BorderWidth: 1, AppliedBorderWidth: 1.5, SuggestionBorderAlpha: 0.60,
+		FontSize: 10, WideFontSize: 10.5, FontWeight: 600, AppliedFontWeight: 700,
+		Saturation: 0.55, LightnessLight: 0.42, LightnessDark: 0.58, AccentMix: 0.55,
+		RestBgMixLight: 0.18, RestBgAlphaDark: 0.72, HoverBgAlphaDark: 0.85,
+		RestTextMixDark: 0.08, HoverTextMixDark: 0.16,
+		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.30, AppliedMixDark: 0.32, AppliedHoverMixDark: 0.42,
+	}
 )
 
 // All holds the 10 built-in theme presets (Default, Mica, Acrylic, and 7 solid themes).
@@ -523,6 +621,7 @@ var All = []Preset{
 		Switch:      DefaultSwitchStyle,
 		ScrollTop:   DefaultScrollTopStyle,
 		OrderBadge:  DefaultOrderBadgeStyle,
+		Tags:        DefaultTagStyle,
 		Name:        func(m locales.Messages) string { return m.ThemeDefault() },
 		Keywords:    "default classic green solid 默认 预设 纯色",
 	},
@@ -537,6 +636,7 @@ var All = []Preset{
 		Switch:      micaSwitch,
 		ScrollTop:   micaScrollTop,
 		OrderBadge:  micaOrderBadge,
+		Tags:        micaTags,
 		Backdrop:    &micaBackdrop,
 		Name:        func(m locales.Messages) string { return m.ThemeMica() },
 		Keywords:    "mica win11 fluent glass vibrancy 云母 雲母 毛玻璃 透明",
@@ -566,6 +666,7 @@ var All = []Preset{
 		Switch:      acrylicSwitch,
 		ScrollTop:   acrylicScrollTop,
 		OrderBadge:  acrylicOrderBadge,
+		Tags:        acrylicTags,
 		Backdrop:    &acrylicBackdrop,
 		Name:        func(m locales.Messages) string { return m.ThemeAcrylic() },
 		Keywords:    "acrylic frosted blur glass vibrancy 亚克力 壓克力 毛玻璃 磨砂 透明",
@@ -581,7 +682,7 @@ var All = []Preset{
 			border: "#543b4a", text: "#faf0f4", textMuted: "#cfb2c1", accent: "#f472a6", danger: "#fb7185",
 		},
 		metrics: sakuraMetrics, motion: bouncyMotion, cardActions: sakuraCardActions, scrollbar: sakuraScrollbar,
-		switchStyle: sakuraSwitch, scrollTop: sakuraScrollTop, orderBadge: sakuraOrderBadge,
+		switchStyle: sakuraSwitch, scrollTop: sakuraScrollTop, orderBadge: sakuraOrderBadge, tags: sakuraTags,
 		effects: Effects{Ground: GroundSakura}, surfaceOpacity: 0.94,
 		name:     func(m locales.Messages) string { return m.ThemeSakura() },
 		keywords: "sakura pink cherry blossom 樱花 櫻花 粉",
@@ -597,7 +698,7 @@ var All = []Preset{
 			border: "#573d2a", text: "#f8f3eb", textMuted: "#ccb7a1", accent: "#fa8927", danger: "#ff6e5f",
 		},
 		metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions, scrollbar: walnutScrollbar,
-		switchStyle: walnutSwitch, scrollTop: walnutScrollTop, orderBadge: walnutOrderBadge,
+		switchStyle: walnutSwitch, scrollTop: walnutScrollTop, orderBadge: walnutOrderBadge, tags: walnutTags,
 		effects: Effects{Ground: GroundWarmVignette}, surfaceOpacity: 0.95,
 		name:     func(m locales.Messages) string { return m.ThemeWalnut() },
 		keywords: "walnut warm amber brown wood 胡桃 暖棕",
@@ -613,7 +714,7 @@ var All = []Preset{
 			border: "#4b4d96", text: "#eef8ff", textMuted: "#8be0f0", accent: "#ff4da6", danger: "#ff5c7c",
 		},
 		metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions, scrollbar: cyberpunkScrollbar,
-		switchStyle: cyberpunkSwitch, scrollTop: cyberpunkScrollTop, orderBadge: cyberpunkOrderBadge,
+		switchStyle: cyberpunkSwitch, scrollTop: cyberpunkScrollTop, orderBadge: cyberpunkOrderBadge, tags: cyberpunkTags,
 		effects: Effects{Ground: GroundCyberpunk}, surfaceOpacity: 0.90,
 		name:     func(m locales.Messages) string { return m.ThemeCyberpunk() },
 		keywords: "cyberpunk neon synthwave magenta cyan 赛博朋克 賽博龐克 霓虹",
@@ -629,7 +730,7 @@ var All = []Preset{
 			border: "#5e4e30", text: "#f7f1e3", textMuted: "#c7b68e", accent: "#e5c158", danger: "#f87171",
 		},
 		metrics: goldMetrics, motion: withHoverLift(smoothMotion, -2), cardActions: goldCardActions, scrollbar: goldScrollbar,
-		switchStyle: goldSwitch, scrollTop: goldScrollTop, orderBadge: goldOrderBadge,
+		switchStyle: goldSwitch, scrollTop: goldScrollTop, orderBadge: goldOrderBadge, tags: goldTags,
 		effects: Effects{Ground: GroundGold}, surfaceOpacity: 0.94,
 		name:     func(m locales.Messages) string { return m.ThemeGold() },
 		keywords: "gold obsidian luxury champagne amber 曜金 黑金 鎏金 金色",
@@ -645,7 +746,7 @@ var All = []Preset{
 			border: "#484848", text: "#fafafa", textMuted: "#ababab", accent: "#f5f5f5", danger: "#f87171",
 		},
 		metrics: monoMetrics, motion: withHoverLift(snappyMotion, -1), cardActions: monoCardActions, scrollbar: monoScrollbar,
-		switchStyle: monoSwitch, scrollTop: monoScrollTop, orderBadge: monoOrderBadge,
+		switchStyle: monoSwitch, scrollTop: monoScrollTop, orderBadge: monoOrderBadge, tags: monoTags,
 		name:     func(m locales.Messages) string { return m.ThemeMono() },
 		keywords: "mono monochrome minimal ink black white 极简黑白 極簡黑白 黑白 极简",
 	}),
@@ -660,7 +761,7 @@ var All = []Preset{
 			border: "#4c416e", text: "#f3efff", textMuted: "#bfb3d9", accent: "#a78bfa", danger: "#fb7185",
 		},
 		metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions, scrollbar: mochiScrollbar,
-		switchStyle: mochiSwitch, scrollTop: mochiScrollTop, orderBadge: mochiOrderBadge,
+		switchStyle: mochiSwitch, scrollTop: mochiScrollTop, orderBadge: mochiOrderBadge, tags: mochiTags,
 		effects: Effects{Ground: GroundMochiSparkles}, surfaceOpacity: 0.93,
 		name:     func(m locales.Messages) string { return m.ThemeMochi() },
 		keywords: "mochi lavender purple violet 麻薯 麻糬 紫",
@@ -676,7 +777,7 @@ var All = []Preset{
 			border: "#2f5a2f", text: "#c8fac4", textMuted: "#82c97e", accent: "#34d369", danger: "#ff6b63",
 		},
 		metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions, scrollbar: terminalScrollbar,
-		switchStyle: terminalSwitch, scrollTop: terminalScrollTop, orderBadge: terminalOrderBadge,
+		switchStyle: terminalSwitch, scrollTop: terminalScrollTop, orderBadge: terminalOrderBadge, tags: terminalTags,
 		effects: Effects{Scanlines: true}, font: defaultTerminalFontForOS(runtime.GOOS),
 		name:     func(m locales.Messages) string { return m.ThemeTerminal() },
 		keywords: "terminal phosphor matrix green 终端 終端 极客",
