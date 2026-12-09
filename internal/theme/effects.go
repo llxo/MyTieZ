@@ -11,7 +11,10 @@ type cachedScanlines struct {
 	path ui.Path
 }
 
-var scanlineCache atomic.Pointer[cachedScanlines]
+var (
+	scanlineCache  atomic.Pointer[cachedScanlines]
+	cyberGridCache atomic.Pointer[cachedScanlines]
+)
 
 // PaintGround draws static, zero-polling theme background decorations under window content.
 func PaintGround(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
@@ -57,30 +60,66 @@ func PaintOverlay(p *ui.Painter, r ui.Rect, preset Preset, t *ui.Theme) {
 }
 
 func paintCyberpunkGlow(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	topAlpha := float32(0.09)
-	botAlpha := float32(0.09)
-	cyanCol := ui.Hex("#00d8f5")
+	topAlpha := float32(0.08)
+	botAlpha := float32(0.08)
+	gridAlpha := float32(0.038)
+	hudAlpha := float32(0.24)
+	magenta := ui.Hex("#ff2a7a")
 	if t.Dark {
-		topAlpha = 0.16
+		topAlpha = 0.15
 		botAlpha = 0.15
-		cyanCol = ui.Hex("#00e5ff")
+		gridAlpha = 0.055
+		hudAlpha = 0.34
 	}
-	topRect := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.58}
+	topRect := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.55}
 	p.FillGradient(topRect, ui.LinearGradient{
 		From:  t.Accent.Alpha(topAlpha),
 		To:    ui.Transparent,
-		Angle: 145,
+		Angle: 140,
 		Oklab: true,
 	}, 0)
 
-	botH := r.H * 0.58
+	botH := r.H * 0.55
 	botRect := ui.Rect{X: r.X, Y: r.Y + r.H - botH, W: r.W, H: botH}
 	p.FillGradient(botRect, ui.LinearGradient{
 		From:  ui.Transparent,
-		To:    cyanCol.Alpha(botAlpha),
-		Angle: 135,
+		To:    magenta.Alpha(botAlpha),
+		Angle: 140,
 		Oklab: true,
 	}, 0)
+
+	// Subtle static cyber HUD grid behind translucent cards.
+	const step float32 = 28
+	cached := cyberGridCache.Load()
+	if cached == nil || cached.rect != r {
+		entry := &cachedScanlines{rect: r}
+		x0, x1 := r.X, r.X+r.W
+		y0, y1 := r.Y, r.Y+r.H
+		for x := x0 + step; x < x1; x += step {
+			entry.path.MoveTo(x, y0).LineTo(x+1, y0).LineTo(x+1, y1).LineTo(x, y1).Close()
+		}
+		for y := y0 + step; y < y1; y += step {
+			entry.path.MoveTo(x0, y).LineTo(x1, y).LineTo(x1, y+1).LineTo(x0, y+1).Close()
+		}
+		cyberGridCache.Store(entry)
+		cached = entry
+	}
+	p.FillPath(&cached.path, t.Accent.Alpha(gridAlpha))
+
+	// Crisp top neon edge & diagonal HUD corner reticles.
+	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1.5}, t.Accent.Alpha(hudAlpha), 0)
+	const arm, thick float32 = 16, 1.5
+	var hud ui.Path
+	// Top-left cyan bracket
+	hud.MoveTo(r.X+8, r.Y+8).LineTo(r.X+8+arm, r.Y+8).LineTo(r.X+8+arm, r.Y+8+thick).
+		LineTo(r.X+8+thick, r.Y+8+thick).LineTo(r.X+8+thick, r.Y+8+arm).LineTo(r.X+8, r.Y+8+arm).Close()
+	p.FillPath(&hud, t.Accent.Alpha(hudAlpha))
+	// Bottom-right magenta bracket
+	hud.Reset()
+	bx, by := r.X+r.W-8, r.Y+r.H-8
+	hud.MoveTo(bx, by).LineTo(bx-arm, by).LineTo(bx-arm, by-thick).
+		LineTo(bx-thick, by-thick).LineTo(bx-thick, by-arm).LineTo(bx, by-arm).Close()
+	p.FillPath(&hud, magenta.Alpha(hudAlpha))
 }
 
 func paintTopWash(p *ui.Painter, r ui.Rect, accent ui.Color, alpha, heightRatio float32) {
@@ -94,25 +133,30 @@ func paintTopWash(p *ui.Painter, r ui.Rect, accent ui.Color, alpha, heightRatio 
 }
 
 func paintGoldGlow(p *ui.Painter, r ui.Rect, t *ui.Theme) {
-	topAlpha := float32(0.07)
-	botAlpha := float32(0.05)
+	topAlpha := float32(0.08)
+	botAlpha := float32(0.06)
+	edgeAlpha := float32(0.26)
 	if t.Dark {
-		topAlpha = 0.12
-		botAlpha = 0.08
+		topAlpha = 0.14
+		botAlpha = 0.10
+		edgeAlpha = 0.36
 	}
-	p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.45}, ui.LinearGradient{
+	p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.52}, ui.LinearGradient{
 		From:  t.Accent.Alpha(topAlpha),
 		To:    ui.Transparent,
-		Angle: 180,
+		Angle: 135,
 		Oklab: true,
 	}, 0)
-	botH := r.H * 0.40
+	botH := r.H * 0.42
 	p.FillGradient(ui.Rect{X: r.X, Y: r.Y + r.H - botH, W: r.W, H: botH}, ui.LinearGradient{
 		From:  ui.Transparent,
 		To:    t.Accent.Alpha(botAlpha),
-		Angle: 180,
+		Angle: 135,
 		Oklab: true,
 	}, 0)
+	// Subtle brushed-gold top & bottom metallic hairline accents.
+	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1.5}, t.Accent.Alpha(edgeAlpha), 0)
+	p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1.5, W: r.W, H: 1.5}, t.Accent.Alpha(edgeAlpha*0.65), 0)
 }
 
 func paintSakuraPetals(p *ui.Painter, r ui.Rect, t *ui.Theme) {

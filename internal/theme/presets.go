@@ -174,14 +174,14 @@ var (
 		PillControls: false,
 	}
 	cyberpunkMetrics = Metrics{
-		RadiusCard: 8, RadiusControl: 6, RadiusGroup: 5, RadiusMicro: 3,
-		HeaderBtnSize: 31, HeaderBtnRadius: 5,
-		SearchBoxHeight: 42, FilterPillHeight: 27, PillHeight: 29, CardActionSize: 22,
+		RadiusCard: 5, RadiusControl: 4, RadiusGroup: 3, RadiusMicro: 2,
+		HeaderBtnSize: 31, HeaderBtnRadius: 3,
+		SearchBoxHeight: 42, FilterPillHeight: 26, PillHeight: 28, CardActionSize: 22,
 		CardPadTop: 9, CardPadX: 12, CardPadBottom: 10,
 		PillControls: false,
 	}
 	goldMetrics = Metrics{
-		RadiusCard: 14, RadiusControl: 10, RadiusGroup: 8, RadiusMicro: 5,
+		RadiusCard: 12, RadiusControl: 9, RadiusGroup: 7, RadiusMicro: 4,
 		HeaderBtnSize: 32, HeaderBtnRadius: 16,
 		SearchBoxHeight: 44, FilterPillHeight: 28, PillHeight: 30, CardActionSize: 22,
 		CardPadTop: 10, CardPadX: 13, CardPadBottom: 11,
@@ -230,14 +230,14 @@ var (
 		HoverBgAccentMix: 0.08, HoverBorderMix: 0.35, DangerHover: true,
 	}
 	cyberpunkCardActions = CardActionStyle{
-		Gap: 4, Radius: 4, Pill: false, IconSize: 13, BorderWidth: 1,
-		RestBgMix: 0.05, RestBorderAlpha: 0.95, RestIconMix: 0.45,
-		HoverBgAccentMix: 0.18, HoverBorderMix: 0.65, DangerHover: true,
+		Gap: 4, Radius: 3, Pill: false, IconSize: 13, BorderWidth: 1,
+		RestBgMix: 0.06, RestBorderAlpha: 0.95, RestIconMix: 0.40,
+		HoverBgAccentMix: 0.22, HoverBorderMix: 0.75, DangerHover: true,
 	}
 	goldCardActions = CardActionStyle{
 		Gap: 4.5, Pill: true, IconSize: 13, BorderWidth: 1,
-		RestBgMix: 0.04, RestBorderAlpha: 0.90, RestIconMix: 0.50,
-		HoverBgAccentMix: 0.12, HoverBorderMix: 0.50, DangerHover: true,
+		RestBgMix: 0.03, RestBorderAlpha: 0.85, RestIconMix: 0.45,
+		HoverBgAccentMix: 0.16, HoverBorderMix: 0.72, DangerHover: true,
 	}
 	monoCardActions = CardActionStyle{
 		Gap: 4, Radius: 5, Pill: false, IconSize: 13, BorderWidth: 1,
@@ -342,8 +342,8 @@ var (
 		KnobShadowAlpha: 0.14, KnobUseAccentInk: true,
 	}
 	cyberpunkSwitch = SwitchStyle{
-		Width: 46, Height: 24, Radius: 5, Pill: false, KnobInset: 3, KnobRadius: 3,
-		BorderWidth: 1, OffBorderAlpha: 0.95, OffAccentMix: 0.14, OffAlphaDark: 0.22,
+		Width: 46, Height: 24, Radius: 3, Pill: false, KnobInset: 3, KnobRadius: 2,
+		BorderWidth: 1, OffBorderAlpha: 0.95, OffAccentMix: 0.16, OffAlphaDark: 0.24,
 		KnobShadowAlpha: 0, KnobUseAccentInk: true,
 	}
 	goldSwitch = SwitchStyle{
@@ -386,14 +386,14 @@ var (
 		ShadowAlphaLight: 0.12, ShadowAlphaDark: 0.30, ShadowBlur: 10, ShadowOffsetY: 3,
 	}
 	cyberpunkScrollTop = ScrollTopStyle{
-		Size: 34, Radius: 6, Pill: false, IconSize: 16, BorderWidth: 1,
-		RestBgAccentMix: 0.08, RestBorderAlpha: 0.95, RestBorderAccentMix: 0.45,
+		Size: 34, Radius: 4, Pill: false, IconSize: 16, BorderWidth: 1,
+		RestBgAccentMix: 0.10, RestBorderAlpha: 0.95, RestBorderAccentMix: 0.55,
 		ShadowAlphaLight: 0.16, ShadowAlphaDark: 0.42, ShadowBlur: 14, ShadowOffsetY: 4,
 	}
 	goldScrollTop = ScrollTopStyle{
 		Size: 34, Pill: true, IconSize: 16, BorderWidth: 1,
-		RestBgAccentMix: 0.05, RestBorderAlpha: 0.90, RestBorderAccentMix: 0.35,
-		ShadowAlphaLight: 0.14, ShadowAlphaDark: 0.36, ShadowBlur: 14, ShadowOffsetY: 4,
+		RestBgAccentMix: 0.06, RestBorderAlpha: 0.92, RestBorderAccentMix: 0.55,
+		ShadowAlphaLight: 0.14, ShadowAlphaDark: 0.40, ShadowBlur: 14, ShadowOffsetY: 4,
 	}
 	monoScrollTop = ScrollTopStyle{
 		Size: 34, Radius: 7, Pill: false, IconSize: 15.5, BorderWidth: 1,
@@ -427,8 +427,8 @@ var (
 		UncheckedBgMix: 0.03, UncheckedBorderAlpha: 0.90, QueuedBgAlpha: 0.16, QueuedBorderAlpha: 0.45,
 	}
 	cyberpunkOrderBadge = OrderBadgeStyle{
-		Size: 18, Radius: 4, Pill: false, BorderWidth: 1, FontSize: 10.5,
-		UncheckedBgMix: 0.06, UncheckedBorderAlpha: 0.95, QueuedBgAlpha: 0.22, QueuedBorderAlpha: 0.65,
+		Size: 18, Radius: 3, Pill: false, BorderWidth: 1, FontSize: 10.5,
+		UncheckedBgMix: 0.08, UncheckedBorderAlpha: 0.95, QueuedBgAlpha: 0.24, QueuedBorderAlpha: 0.75,
 	}
 	goldOrderBadge = OrderBadgeStyle{
 		Size: 18, Pill: true, BorderWidth: 1, FontSize: 10.5,
@@ -492,25 +492,25 @@ var (
 		ShadowBlur: 7, ShadowHoverBlur: 11, ShadowOffsetY: 2, ShadowHoverOffsetY: 3.5,
 	}
 	cyberpunkTags = TagStyle{
-		Radius: 4, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
-		BorderWidth: 1.5, AppliedBorderWidth: 2, SuggestionBorderAlpha: 0.68,
+		Radius: 2, Pill: false, PadX: 8, PadY: 2.5, Gap: 4,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.72,
 		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
-		Saturation: 0.90, LightnessLight: 0.50, LightnessDark: 0.64, AccentMix: 0.15,
-		RestBgMixLight: 0.20, RestBgAlphaDark: 0.72, HoverBgAlphaDark: 0.84,
+		Saturation: 0.92, LightnessLight: 0.48, LightnessDark: 0.64, AccentMix: 0.25,
+		RestBgMixLight: 0.18, RestBgAlphaDark: 0.74, HoverBgAlphaDark: 0.86,
 		RestTextMixDark: 0.08, HoverTextMixDark: 0.16,
-		AppliedMixLight: 0.22, AppliedHoverMixLight: 0.32, AppliedMixDark: 0.36, AppliedHoverMixDark: 0.46,
-		ShadowAlphaLight: 0.12, ShadowHoverAlphaLight: 0.20, ShadowAlphaDark: 0.28, ShadowHoverAlphaDark: 0.40,
-		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+		AppliedMixLight: 0.22, AppliedHoverMixLight: 0.32, AppliedMixDark: 0.36, AppliedHoverMixDark: 0.48,
+		ShadowAlphaLight: 0.10, ShadowHoverAlphaLight: 0.18, ShadowAlphaDark: 0.26, ShadowHoverAlphaDark: 0.40,
+		ShadowBlur: 8, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
 	}
 	goldTags = TagStyle{
 		Pill: true, PadX: 10, PadY: 3, Gap: 4.5,
-		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.58,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.65,
 		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
-		Saturation: 0.65, LightnessLight: 0.50, LightnessDark: 0.62, AccentMix: 0.28,
-		RestBgMixLight: 0.22, RestBgAlphaDark: 0.70, HoverBgAlphaDark: 0.80,
-		RestTextMixDark: 0.07, HoverTextMixDark: 0.14,
-		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.30, AppliedMixDark: 0.34, AppliedHoverMixDark: 0.44,
-		ShadowAlphaLight: 0.10, ShadowHoverAlphaLight: 0.16, ShadowAlphaDark: 0.24, ShadowHoverAlphaDark: 0.34,
+		Saturation: 0.62, LightnessLight: 0.48, LightnessDark: 0.62, AccentMix: 0.42,
+		RestBgMixLight: 0.16, RestBgAlphaDark: 0.74, HoverBgAlphaDark: 0.86,
+		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
+		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.28, AppliedMixDark: 0.32, AppliedHoverMixDark: 0.44,
+		ShadowAlphaLight: 0.09, ShadowHoverAlphaLight: 0.15, ShadowAlphaDark: 0.26, ShadowHoverAlphaDark: 0.38,
 		ShadowBlur: 8, ShadowHoverBlur: 13, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
 	}
 	monoTags = TagStyle{

@@ -3,30 +3,30 @@
   "name": "Cyberpunk",
   "version": "1.0.0",
   "author": "MyTieZ",
-  "description": "Neon synthwave magenta and cyan over deep indigo.",
+  "description": "Electric cyan and laser magenta HUD over deep obsidian cyber slate.",
   "scheme": "dark",
   "light": {
-    "bg": "#f3f0ff",
-    "surface": "#ffffff",
-    "surface-hover": "#f6f2ff",
-    "surface-pressed": "#ebe3ff",
-    "border": "#c4b5fd",
-    "text": "#1a1033",
-    "text-muted": "#0c6982",
-    "accent": "#d1186a",
-    "danger": "#d41942"
+    "bg": "#eaf2f8",
+    "surface": "#f8fcff",
+    "surface-hover": "#ecf5fc",
+    "surface-pressed": "#ddecf7",
+    "border": "#5ec2e6",
+    "text": "#061829",
+    "text-muted": "#0d5c78",
+    "accent": "#007ea7",
+    "danger": "#c8114d"
   },
   "dark": {
-    "bg": "#0a0718",
-    "surface": "#140e29",
-    "surface-hover": "#1e163d",
-    "surface-pressed": "#291e52",
-    "border": "#4b4d96",
-    "text": "#eef8ff",
-    "text-muted": "#8be0f0",
-    "accent": "#ff4da6",
-    "danger": "#ff5c7c"
+    "bg": "#05070e",
+    "surface": "#0b1120",
+    "surface-hover": "#111c33",
+    "surface-pressed": "#172747",
+    "border": "#195a78",
+    "text": "#e6fbff",
+    "text-muted": "#78d5f5",
+    "accent": "#00e5ff",
+    "danger": "#ff3b7d"
   },
-  "radius": "8px",
-  "surface_opacity": 0.90
+  "radius": "5px",
+  "surface_opacity": 0.88
 }
