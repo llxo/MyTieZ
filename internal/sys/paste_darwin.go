@@ -35,9 +35,41 @@ func HasPastePermission() bool {
 	return axIsProcessTrusted()
 }
 
-// OpenAccessibilitySettings opens macOS System Settings -> Privacy & Security -> Accessibility.
+// OpenAccessibilitySettings prompts the native macOS Accessibility dialog when
+// not yet trusted (which registers the app in the Accessibility list), or
+// opens System Settings -> Privacy & Security -> Accessibility if already trusted.
 func OpenAccessibilitySettings() error {
+	if !HasPastePermission() {
+		if err := ensureDarwinLibs(); err != nil {
+			return err
+		}
+		if axIsProcessTrustedWithOptions != nil {
+			promptAccessibilityDialog()
+			return nil
+		}
+	}
 	return exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").Start()
+}
+
+func promptAccessibilityDialog() {
+	if axIsProcessTrustedWithOptions == nil {
+		return
+	}
+	withAutoreleasePool(func() {
+		key := axTrustedCheckPromptKey
+		if key == 0 {
+			key = goToNSString("AXTrustedCheckOptionPrompt")
+		}
+		dictCls := cachedClass("NSDictionary")
+		numCls := cachedClass("NSNumber")
+		if dictCls != 0 && numCls != 0 && key != 0 {
+			yes := objcSend(objc.ID(numCls), cachedSel("numberWithBool:"), 1)
+			dict := objcSend(objc.ID(dictCls), cachedSel("dictionaryWithObject:forKey:"), uintptr(yes), uintptr(key))
+			if dict != 0 {
+				axIsProcessTrustedWithOptions(uintptr(dict))
+			}
+		}
+	})
 }
 
 // EnsurePastePermission checks macOS Accessibility permission required to post
@@ -51,22 +83,8 @@ func EnsurePastePermission() error {
 		return errors.New("macOS ApplicationServices symbols unavailable")
 	}
 	if !axIsProcessTrusted() {
-		if axPrompted.CompareAndSwap(false, true) && axIsProcessTrustedWithOptions != nil {
-			withAutoreleasePool(func() {
-				key := axTrustedCheckPromptKey
-				if key == 0 {
-					key = goToNSString("AXTrustedCheckOptionPrompt")
-				}
-				dictCls := cachedClass("NSDictionary")
-				numCls := cachedClass("NSNumber")
-				if dictCls != 0 && numCls != 0 && key != 0 {
-					yes := objcSend(objc.ID(numCls), cachedSel("numberWithBool:"), 1)
-					dict := objcSend(objc.ID(dictCls), cachedSel("dictionaryWithObject:forKey:"), uintptr(yes), uintptr(key))
-					if dict != 0 {
-						axIsProcessTrustedWithOptions(uintptr(dict))
-					}
-				}
-			})
+		if axPrompted.CompareAndSwap(false, true) {
+			promptAccessibilityDialog()
 		}
 		return ErrAccessibilityPermission
 	}

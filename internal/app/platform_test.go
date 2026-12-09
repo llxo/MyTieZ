@@ -348,7 +348,7 @@ func TestDarwinFontPickerAliasesSearchAndOrdering(t *testing.T) {
 	tt := ui.NewTester(a.view, 720, panelHeight)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	tt.Wheel(500, panelHeight/2, 0, 500)
+	tt.Wheel(500, panelHeight/2, 0, 1200)
 	tt.Advance(250 * time.Millisecond)
 
 	// 1. Hidden dot/vertical fonts skipped; macOS preferred fonts ordered ahead of Arial.
