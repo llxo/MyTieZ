@@ -981,7 +981,9 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 	name := preset.Name(msgs)
 	preview := preset.ThemeFor(t.Dark)
 	mo := a.themeMotion()
-	ui.Box(c.Key("theme-card-wrap-"+preset.ID)).FillWidth().MinWidth(0).Height(62).Children(func() {
+	wrap := ui.Box(c.Key("theme-card-wrap-" + preset.ID)).FillWidth().MinWidth(0).Height(62)
+	hovered := wrap.Hovered()
+	wrap.Children(func() {
 		card := ui.ButtonBase(c.Key("theme-card-"+preset.ID)).
 			Fill().MinWidth(0).Padding(8, 10).Radius(preset.Metrics.RadiusGroup).
 			Column().Justify(ui.SpaceBetween).Cursor(ui.CursorPointer).
@@ -990,7 +992,7 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 		borderW, borderCol := float32(1), preview.Border
 		if active {
 			borderW, borderCol = 2, t.Accent
-		} else if card.Hovered() {
+		} else if hovered {
 			borderW, borderCol = 1.5, preview.Accent.Alpha(0.65)
 		}
 		card.Background(preview.Background).Border(borderW, borderCol).Transition(mo.Color)
@@ -1014,18 +1016,20 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 			Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(4).Children(func() {
 					ui.Text(c, name).FontSize(12.5).FontWeight(600).TextColor(preview.Text).SingleLine().Shrink(1)
-					ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-						if active {
-							ui.Box(c).Size(14, 14).Radius(7).Shrink(0).Center().
-								Background(preview.Accent).
-								Children(func() {
-									ui.Text(c, "✓").FontSize(9).Bold().TextColor(preview.AccentText)
-								})
-						}
-						if !preset.Builtin {
-							ui.Box(c).Size(16, 14).Shrink(0)
-						}
-					})
+					if active || (!preset.Builtin && hovered) {
+						ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+							if !preset.Builtin && hovered {
+								ui.Box(c).Size(18, 14).Shrink(0)
+							}
+							if active {
+								ui.Box(c).Size(14, 14).Radius(7).Shrink(0).Center().
+									Background(preview.Accent).
+									Children(func() {
+										ui.Text(c, "✓").FontSize(9).Bold().TextColor(preview.AccentText)
+									})
+							}
+						})
+					}
 				})
 				ui.Row(c).FillWidth().Height(20).Padding(0, 6).Radius(preset.Metrics.RadiusMicro).AlignItems(ui.Center).Gap(5).
 					Background(preview.Surface).Border(1, preview.Border.Alpha(0.75)).
@@ -1037,22 +1041,35 @@ func (a *clipApp) renderThemePresetCard(c *ui.Context, msgs locales.Messages, t 
 					})
 			})
 
-		if !preset.Builtin {
+		if !preset.Builtin && hovered {
 			delLabel := msgs.SettingsThemeDeleteA11y(name)
+			rightOffset := float32(10)
+			if active {
+				rightOffset = 28
+			}
+			delRadius := preset.Metrics.RadiusMicro
+			if preset.Metrics.PillControls || delRadius > 9 {
+				delRadius = 9
+			}
 			delBtn := ui.ButtonBase(c.Key("theme-delete-"+preset.ID)).
-				Absolute().Top(7).Right(7).Size(16, 16).Radius(8).Center().
+				Absolute().Top(7).Right(rightOffset).Size(18, 18).Radius(delRadius).Center().
 				Cursor(ui.CursorPointer).Label(delLabel)
 			a.attachTooltip(c, delBtn, delLabel)
-			delBg := preview.Surface.Alpha(0.75)
+			delBg := preview.Surface.Alpha(0.85)
+			delBorder := preview.Border.Alpha(0.65)
 			delFg := preview.TextMuted
 			if delBtn.Hovered() {
-				delBg = preview.Danger
-				delFg = ui.RGB(255, 255, 255)
+				delBg = preview.Danger.Alpha(0.14)
+				if preview.Dark {
+					delBg = preview.Danger.Alpha(0.22)
+				}
+				delBorder = preview.Danger.Alpha(0.55)
+				delFg = preview.Danger
 			}
-			delBtn.Background(delBg).Transition(mo.Color).
+			delBtn.Background(delBg).Border(1, delBorder).Transition(mo.Color).
 				OnClick(func() { a.deleteCustomTheme(preset.ID, msgs) }).
 				Children(func() {
-					ui.Text(c, "×").FontSize(10.5).Bold().TextColor(delFg).SingleLine()
+					ui.Icon(c, iconTrash).FontSize(11).TextColor(delFg)
 				})
 		}
 	})

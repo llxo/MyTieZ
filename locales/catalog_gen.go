@@ -1962,14 +1962,14 @@ func (msgs Messages) ThemeSakura() string {
 	return Catalog.Format(msgs.locale, "themeSakura", nil)
 }
 
-// ThemeWalnut says "胡桃"
+// ThemeAurora says "极光"
 // in the language the app shows.
-func ThemeWalnut() string { return In(i18n.Locale()).ThemeWalnut() }
+func ThemeAurora() string { return In(i18n.Locale()).ThemeAurora() }
 
-// ThemeWalnut says "胡桃"
+// ThemeAurora says "极光"
 // in the language of msgs.
-func (msgs Messages) ThemeWalnut() string {
-	return Catalog.Format(msgs.locale, "themeWalnut", nil)
+func (msgs Messages) ThemeAurora() string {
+	return Catalog.Format(msgs.locale, "themeAurora", nil)
 }
 
 // ThemeCyberpunk says "赛博朋克"
@@ -2002,14 +2002,14 @@ func (msgs Messages) ThemeMono() string {
 	return Catalog.Format(msgs.locale, "themeMono", nil)
 }
 
-// ThemeMochi says "麻薯"
+// ThemeMatcha says "抹茶"
 // in the language the app shows.
-func ThemeMochi() string { return In(i18n.Locale()).ThemeMochi() }
+func ThemeMatcha() string { return In(i18n.Locale()).ThemeMatcha() }
 
-// ThemeMochi says "麻薯"
+// ThemeMatcha says "抹茶"
 // in the language of msgs.
-func (msgs Messages) ThemeMochi() string {
-	return Catalog.Format(msgs.locale, "themeMochi", nil)
+func (msgs Messages) ThemeMatcha() string {
+	return Catalog.Format(msgs.locale, "themeMatcha", nil)
 }
 
 // ThemeTerminal says "终端"

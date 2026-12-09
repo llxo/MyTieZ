@@ -5,6 +5,7 @@
   "author": "MyTieZ",
   "description": "Green phosphor matrix console in a monospaced font.",
   "scheme": "dark",
+  "pill_controls": false,
   "light": {
     "bg": "#f2f5f2",
     "surface": "#fbfdfb",
@@ -31,6 +32,20 @@
     "body": "Consolas"
   },
   "radius": "4px",
+  "chrome": {
+    "rest_bg_mix": 0.05,
+    "rest_border_alpha": 0.95,
+    "hover_bg_accent_mix": 0.16,
+    "hover_border_mix": 0.65,
+    "active_glow": { "x": 0, "y": 0, "blur": 10, "color": "accent", "alpha": 0.18, "alpha_dark": 0.34 }
+  },
+  "card": {
+    "gradient": { "from": "surface", "to": "surface-hover", "angle": 180 },
+    "border_width": 1,
+    "border_style": "dashed",
+    "shadow": { "x": 0, "y": 3, "blur": 10, "color": "accent", "alpha": 0.04, "alpha_dark": 0.12, "hover_alpha": 0.12, "hover_alpha_dark": 0.24 },
+    "hover_lift": 0
+  },
   "effects": {
     "layers": [
       {

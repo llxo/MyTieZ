@@ -938,16 +938,16 @@ func TestThemePresetsResolveAndOverrideAccent(t *testing.T) {
 
 	// Switching themes updates Metrics, Motion, and list.MoveAnimation dynamically.
 	mainTT := ui.NewTester(a.view, panelWidth, panelHeight)
-	a.setTheme("mochi")
+	a.setTheme("matcha")
 	mainTT.Frame()
-	if a.themeMetrics().RadiusCard != theme.ByID("mochi").Metrics.RadiusCard || !a.themeMetrics().PillControls {
-		t.Fatalf("expected mochi metrics active, got %+v", a.themeMetrics())
+	if a.themeMetrics().RadiusCard != theme.ByID("matcha").Metrics.RadiusCard || !a.themeMetrics().PillControls {
+		t.Fatalf("expected matcha metrics active, got %+v", a.themeMetrics())
 	}
-	if a.themeMotion().CardHoverLift != theme.ByID("mochi").Motion.CardHoverLift || a.listUI.list.MoveAnimation != theme.ByID("mochi").Motion.ListMove {
-		t.Fatalf("expected mochi motion & MoveAnimation active, got motion=%+v listMove=%+v", a.themeMotion(), a.listUI.list.MoveAnimation)
+	if a.themeMotion().CardHoverLift != theme.ByID("matcha").Motion.CardHoverLift || a.listUI.list.MoveAnimation != theme.ByID("matcha").Motion.ListMove {
+		t.Fatalf("expected matcha motion & MoveAnimation active, got motion=%+v listMove=%+v", a.themeMotion(), a.listUI.list.MoveAnimation)
 	}
 	if !a.themeCardActions().Pill {
-		t.Fatalf("expected mochi pill card actions, got %+v", a.themeCardActions())
+		t.Fatalf("expected matcha pill card actions, got %+v", a.themeCardActions())
 	}
 	a.setTheme("terminal")
 	mainTT.Frame()
@@ -1032,12 +1032,12 @@ func TestThemePickerUIAndSearch(t *testing.T) {
 		t.Fatalf("expected persisted Theme=sakura, got %q err=%v", loaded.Theme, err)
 	}
 
-	// Searching "胡桃" surfaces the Walnut theme card.
+	// Searching "极光" surfaces the Aurora theme card.
 	a.settingsSearch.open = true
-	a.settingsSearch.query = "胡桃"
+	a.settingsSearch.query = "极光"
 	tt.Frame()
-	if !tt.HasText("胡桃") {
-		t.Fatalf("expected Walnut theme card in search results, texts=%q", tt.Texts())
+	if !tt.HasText("极光") {
+		t.Fatalf("expected Aurora theme card in search results, texts=%q", tt.Texts())
 	}
 
 	// Resetting all settings restores Theme to "default".
@@ -1225,6 +1225,27 @@ func TestAppearanceLayoutAndThemeExchange(t *testing.T) {
 	}
 	if !tt.HasText("Paper Mint") || !tt.HasText(`已导入主题「Paper Mint」`) {
 		t.Fatalf("expected Paper Mint card and toast visible, texts=%q", tt.Texts())
+	}
+	if _, visible := tt.Find("删除自定义主题 Paper Mint"); visible {
+		t.Fatalf("expected custom theme delete button hidden while card is not hovered")
+	}
+
+	cardRect, ok := tt.Find("选择主题 Paper Mint")
+	if !ok {
+		t.Fatalf("expected Paper Mint card rect")
+	}
+	tt.Move(cardRect.X+cardRect.W/2, cardRect.Y+cardRect.H/2)
+	tt.Frame()
+	delRect, ok := tt.Find("删除自定义主题 Paper Mint")
+	if !ok {
+		t.Fatalf("expected delete button visible on hover, texts=%q", tt.Texts())
+	}
+	checkRect, ok := tt.Find("✓")
+	if !ok {
+		t.Fatalf("expected active checkmark visible on Paper Mint card")
+	}
+	if delRect.X+delRect.W > checkRect.X {
+		t.Fatalf("expected trash button to the left of top-right checkmark: del=%+v check=%+v", delRect, checkRect)
 	}
 
 	if err := tt.Click("删除自定义主题 Paper Mint"); err != nil {

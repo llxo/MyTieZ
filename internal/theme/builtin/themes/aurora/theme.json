@@ -1,0 +1,62 @@
+{
+  "id": "aurora",
+  "name": "Aurora",
+  "version": "1.0.0",
+  "author": "MyTieZ",
+  "description": "Polar night aurora glow with emerald-to-violet gradient chrome, glass cards, and ice crystals.",
+  "scheme": "dark",
+  "pill_controls": true,
+  "light": {
+    "bg": "#eef6fb",
+    "surface": "#ffffff",
+    "surface-hover": "#f4fafe",
+    "surface-pressed": "#e5f1f9",
+    "border": "#cde1ee",
+    "text": "#0f2430",
+    "text-muted": "#3d5a6c",
+    "accent": "#047857",
+    "danger": "#b91c1c"
+  },
+  "dark": {
+    "bg": "#08101c",
+    "surface": "#101c2e",
+    "surface-hover": "#16263d",
+    "surface-pressed": "#1d314e",
+    "border": "#263f5e",
+    "text": "#eef6fb",
+    "text-muted": "#9db6c9",
+    "accent": "#2dd4bf",
+    "danger": "#fb7185"
+  },
+  "radius": "18px",
+  "surface_opacity": 0.90,
+  "chrome": {
+    "ghost_rest": true,
+    "rest_bg_mix": 0.04,
+    "rest_border_alpha": 0.80,
+    "hover_bg_accent_mix": 0.14,
+    "hover_border_mix": 0.55,
+    "border_gradient": { "from": "accent", "to": "#a855f7", "alpha": 0.45, "alpha_dark": 0.62, "angle": 90 },
+    "inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.35, "alpha_dark": 0.12 },
+    "active_glow": { "x": 0, "y": 0, "blur": 10, "color": "accent", "alpha": 0.24, "alpha_dark": 0.38 }
+  },
+  "card": {
+    "gradient": { "from": "surface", "to": "surface-hover", "angle": 135 },
+    "border_width": 1,
+    "border_gradient": { "from": "accent", "to": "#a855f7", "alpha": 0.45, "alpha_dark": 0.65, "angle": 120 },
+    "shadow": { "x": 0, "y": 5, "blur": 16, "color": "accent", "alpha": 0.10, "alpha_dark": 0.16, "hover_alpha": 0.22, "hover_alpha_dark": 0.32 },
+    "inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.45, "alpha_dark": 0.14 },
+    "hover_lift": -2.5
+  },
+  "effects": {
+    "layers": [
+      { "type": "radial", "anchor": "top-right", "x": "16%", "y": "10%", "radius": 280, "from": "accent", "to": "transparent", "alpha": 0.12, "alpha_dark": 0.20 },
+      { "type": "radial", "anchor": "bottom-left", "x": "18%", "y": "14%", "radius": 260, "from": "#a855f7", "to": "transparent", "alpha": 0.10, "alpha_dark": 0.18 },
+      { "type": "rect", "h": 1.5, "color": "accent", "alpha": 0.24, "alpha_dark": 0.36 },
+      { "type": "sparkle", "anchor": "top-right", "x": "10%", "y": 42, "radius": 8, "rotate": 15, "color": "accent", "alpha": 0.18, "alpha_dark": 0.26 },
+      { "type": "sparkle", "anchor": "top-right", "x": 88, "y": 24, "radius": 4.5, "rotate": -20, "color": "text-muted", "alpha": 0.15 },
+      { "type": "sparkle", "anchor": "bottom-left", "x": 36, "y": 46, "radius": 7, "rotate": 25, "color": "#a855f7", "alpha": 0.16, "alpha_dark": 0.24 },
+      { "type": "sparkle", "anchor": "bottom-right", "x": 42, "y": 64, "radius": 5, "color": "accent", "alpha": 0.16 }
+    ]
+  }
+}

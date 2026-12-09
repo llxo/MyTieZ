@@ -45,6 +45,12 @@ func TestBuiltinThemesExportUniformManifestAndRoundTrip(t *testing.T) {
 		if !reflect.DeepEqual(rebuilt.Effects, p.Effects) {
 			t.Fatalf("rebuilt preset %q effects mismatch:\ngot:  %+v\nwant: %+v", p.ID, rebuilt.Effects, p.Effects)
 		}
+		if !reflect.DeepEqual(rebuilt.Card, p.Card) {
+			t.Fatalf("rebuilt preset %q card mismatch:\ngot:  %+v\nwant: %+v", p.ID, rebuilt.Card, p.Card)
+		}
+		if !reflect.DeepEqual(rebuilt.Chrome, p.Chrome) {
+			t.Fatalf("rebuilt preset %q chrome mismatch:\ngot:  %+v\nwant: %+v", p.ID, rebuilt.Chrome, p.Chrome)
+		}
 	}
 }
 

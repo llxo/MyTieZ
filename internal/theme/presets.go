@@ -104,6 +104,7 @@ func makeBuiltinPreset(spec presetSpec) Preset {
 		Metrics:        spec.metrics,
 		Motion:         motion,
 		Card:           cardStyle,
+		Chrome:         cloneChromeStyle(m.Chrome),
 		CardActions:    spec.cardActions,
 		Scrollbar:      spec.scrollbar,
 		Switch:         spec.switchStyle,
@@ -186,12 +187,12 @@ var (
 		CardPadTop: 11, CardPadX: 14, CardPadBottom: 12,
 		PillControls: true,
 	}
-	walnutMetrics = Metrics{
-		RadiusCard: 10, RadiusControl: 8, RadiusGroup: 7, RadiusMicro: 5,
-		HeaderBtnSize: 31, HeaderBtnRadius: 7,
-		SearchBoxHeight: 42, FilterPillHeight: 27, PillHeight: 29, CardActionSize: 22,
-		CardPadTop: 10, CardPadX: 12, CardPadBottom: 10,
-		PillControls: false,
+	auroraMetrics = Metrics{
+		RadiusCard: 18, RadiusControl: 14, RadiusGroup: 12, RadiusMicro: 8,
+		HeaderBtnSize: 33, HeaderBtnRadius: 16.5,
+		SearchBoxHeight: 44, FilterPillHeight: 28, PillHeight: 30, CardActionSize: 23,
+		CardPadTop: 11, CardPadX: 13, CardPadBottom: 11,
+		PillControls: true,
 	}
 	cyberpunkMetrics = Metrics{
 		RadiusCard: 5, RadiusControl: 4, RadiusGroup: 3, RadiusMicro: 2,
@@ -214,11 +215,11 @@ var (
 		CardPadTop: 10, CardPadX: 12, CardPadBottom: 10,
 		PillControls: false,
 	}
-	mochiMetrics = Metrics{
-		RadiusCard: 24, RadiusControl: 20, RadiusGroup: 16, RadiusMicro: 12,
+	matchaMetrics = Metrics{
+		RadiusCard: 20, RadiusControl: 16, RadiusGroup: 14, RadiusMicro: 9,
 		HeaderBtnSize: 34, HeaderBtnRadius: 17,
-		SearchBoxHeight: 46, FilterPillHeight: 30, PillHeight: 32, CardActionSize: 24,
-		CardPadTop: 12, CardPadX: 14, CardPadBottom: 12,
+		SearchBoxHeight: 45, FilterPillHeight: 29, PillHeight: 31, CardActionSize: 23,
+		CardPadTop: 11, CardPadX: 14, CardPadBottom: 12,
 		PillControls: true,
 	}
 	terminalMetrics = Metrics{
@@ -244,10 +245,10 @@ var (
 		RestBgMix: 0.04, RestBorderAlpha: 0.85, RestIconMix: 0.50,
 		HoverBgAccentMix: 0.12, HoverBorderMix: 0.45, DangerHover: true,
 	}
-	walnutCardActions = CardActionStyle{
-		Gap: 4, Radius: 6, Pill: false, IconSize: 13, BorderWidth: 1,
-		RestBgMix: 0.03, RestBorderAlpha: 0.90, RestIconMix: 0.55,
-		HoverBgAccentMix: 0.08, HoverBorderMix: 0.35, DangerHover: true,
+	auroraCardActions = CardActionStyle{
+		Gap: 4.5, Pill: true, IconSize: 13, BorderWidth: 1,
+		GhostRest: true, RestBorderAlpha: 0.72, RestIconMix: 0.48,
+		HoverBgAccentMix: 0.16, HoverBorderMix: 0.55, DangerHover: true,
 	}
 	cyberpunkCardActions = CardActionStyle{
 		Gap: 4, Radius: 3, Pill: false, IconSize: 13, BorderWidth: 1,
@@ -264,10 +265,10 @@ var (
 		RestBorderAlpha: 0.85, RestIconMix: 0.55,
 		HoverBorderMix: 0.55, DangerHover: true,
 	}
-	mochiCardActions = CardActionStyle{
-		Gap: 5, Pill: true, IconSize: 13.5, BorderWidth: 1,
-		RestBgMix: 0.04, RestBorderAlpha: 0.80, RestIconMix: 0.50,
-		HoverBgAccentMix: 0.12, HoverBorderMix: 0.45, DangerHover: true,
+	matchaCardActions = CardActionStyle{
+		Gap: 5, Pill: true, IconSize: 13, BorderWidth: 1,
+		GhostRest: true, RestBorderAlpha: 0.80, RestIconMix: 0.50,
+		HoverBgAccentMix: 0.14, HoverBorderMix: 0.45, DangerHover: true,
 	}
 	terminalCardActions = CardActionStyle{
 		Gap: 3, Radius: 2, Pill: false, IconSize: 12, BorderWidth: 1,
@@ -297,12 +298,12 @@ var (
 		ActiveAlphaLight: 0.64, ActiveAlphaDark: 0.72,
 		AccentMix: 0.32, ActiveAccentMix: 0.65,
 	}
-	walnutScrollbar = ScrollbarStyle{
-		TrackWidth: 10, ThumbWidth: 5, Radius: 2.5, MinLength: 26,
-		ThumbAlphaLight: 0.22, ThumbAlphaDark: 0.26,
-		HoverAlphaLight: 0.42, HoverAlphaDark: 0.46,
-		ActiveAlphaLight: 0.62, ActiveAlphaDark: 0.68,
-		AccentMix: 0.24, ActiveAccentMix: 0.55,
+	auroraScrollbar = ScrollbarStyle{
+		TrackWidth: 11, ThumbWidth: 5.5, MinLength: 28,
+		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
+		HoverAlphaLight: 0.44, HoverAlphaDark: 0.52,
+		ActiveAlphaLight: 0.66, ActiveAlphaDark: 0.74,
+		AccentMix: 0.36, ActiveAccentMix: 0.68,
 	}
 	cyberpunkScrollbar = ScrollbarStyle{
 		TrackWidth: 10, ThumbWidth: 5, Radius: 1.5, MinLength: 24,
@@ -325,12 +326,12 @@ var (
 		HoverAlphaLight: 0.48, HoverAlphaDark: 0.52,
 		ActiveAlphaLight: 0.72, ActiveAlphaDark: 0.76,
 	}
-	mochiScrollbar = ScrollbarStyle{
-		TrackWidth: 12, ThumbWidth: 6, MinLength: 30,
-		ThumbAlphaLight: 0.24, ThumbAlphaDark: 0.28,
-		HoverAlphaLight: 0.44, HoverAlphaDark: 0.50,
-		ActiveAlphaLight: 0.64, ActiveAlphaDark: 0.72,
-		AccentMix: 0.30, ActiveAccentMix: 0.65,
+	matchaScrollbar = ScrollbarStyle{
+		TrackWidth: 11, ThumbWidth: 5.5, MinLength: 28,
+		ThumbAlphaLight: 0.22, ThumbAlphaDark: 0.26,
+		HoverAlphaLight: 0.42, HoverAlphaDark: 0.48,
+		ActiveAlphaLight: 0.62, ActiveAlphaDark: 0.70,
+		AccentMix: 0.30, ActiveAccentMix: 0.60,
 	}
 	terminalScrollbar = ScrollbarStyle{
 		TrackWidth: 9, ThumbWidth: 5, Square: true, Flush: true, MinLength: 20,
@@ -356,9 +357,9 @@ var (
 		OffAccentMix: 0.14, OffAlphaDark: 0.20,
 		KnobShadowAlpha: 0.14, KnobUseAccentInk: true,
 	}
-	walnutSwitch = SwitchStyle{
-		Width: 45, Height: 24, Radius: 7, Pill: false, KnobInset: 3, KnobRadius: 4.5,
-		BorderWidth: 1, OffBorderAlpha: 0.85, OffAccentMix: 0.06, OffAlphaDark: 0.18,
+	auroraSwitch = SwitchStyle{
+		Width: 46, Height: 25, Pill: true, KnobInset: 3,
+		BorderWidth: 1, OffBorderAlpha: 0.75, OffAccentMix: 0.10, OffAlphaDark: 0.18,
 		KnobShadowAlpha: 0.14, KnobUseAccentInk: true,
 	}
 	cyberpunkSwitch = SwitchStyle{
@@ -376,7 +377,7 @@ var (
 		BorderWidth: 1, OffBorderAlpha: 0.90, OffAccentMix: 0, OffAlphaDark: 0.22,
 		KnobShadowAlpha: 0, KnobUseAccentInk: true,
 	}
-	mochiSwitch = SwitchStyle{
+	matchaSwitch = SwitchStyle{
 		Width: 48, Height: 26, Pill: true, KnobInset: 3,
 		OffAccentMix: 0.12, OffAlphaDark: 0.20,
 		KnobShadowAlpha: 0.14, KnobUseAccentInk: true,
@@ -400,10 +401,10 @@ var (
 		RestBgAccentMix: 0.05, RestBorderAlpha: 0.85, RestBorderAccentMix: 0.25,
 		ShadowAlphaLight: 0.10, ShadowAlphaDark: 0.28, ShadowBlur: 14, ShadowOffsetY: 4,
 	}
-	walnutScrollTop = ScrollTopStyle{
-		Size: 34, Radius: 8, Pill: false, IconSize: 15, BorderWidth: 1,
-		RestBgAccentMix: 0.04, RestBorderAlpha: 0.92,
-		ShadowAlphaLight: 0.12, ShadowAlphaDark: 0.30, ShadowBlur: 10, ShadowOffsetY: 3,
+	auroraScrollTop = ScrollTopStyle{
+		Size: 35, Pill: true, IconSize: 16, BorderWidth: 1,
+		RestBgAccentMix: 0.05, RestBorderAlpha: 0.85, RestBorderAccentMix: 0.35,
+		ShadowAlphaLight: 0.12, ShadowAlphaDark: 0.34, ShadowBlur: 14, ShadowOffsetY: 4,
 	}
 	cyberpunkScrollTop = ScrollTopStyle{
 		Size: 34, Radius: 4, Pill: false, IconSize: 16, BorderWidth: 1,
@@ -419,10 +420,10 @@ var (
 		Size: 34, Radius: 7, Pill: false, IconSize: 15.5, BorderWidth: 1,
 		RestBorderAlpha: 0.90, ShadowAlphaLight: 0.08, ShadowAlphaDark: 0.24, ShadowBlur: 8, ShadowOffsetY: 2,
 	}
-	mochiScrollTop = ScrollTopStyle{
-		Size: 36, Pill: true, IconSize: 16, BorderWidth: 1,
-		RestBgAccentMix: 0.04, RestBorderAlpha: 0.85, RestBorderAccentMix: 0.22,
-		ShadowAlphaLight: 0.11, ShadowAlphaDark: 0.30, ShadowBlur: 14, ShadowOffsetY: 4,
+	matchaScrollTop = ScrollTopStyle{
+		Size: 35, Pill: true, IconSize: 16, BorderWidth: 1,
+		RestBgAccentMix: 0.04, RestBorderAlpha: 0.85, RestBorderAccentMix: 0.25,
+		ShadowAlphaLight: 0.10, ShadowAlphaDark: 0.28, ShadowBlur: 12, ShadowOffsetY: 4,
 	}
 	terminalScrollTop = ScrollTopStyle{
 		Size: 32, Radius: 4, Pill: false, IconSize: 15, BorderWidth: 1,
@@ -442,9 +443,9 @@ var (
 		Size: 19, Pill: true, BorderWidth: 1, FontSize: 10.5,
 		UncheckedBgMix: 0.05, UncheckedBorderAlpha: 0.90, QueuedBgAlpha: 0.18, QueuedBorderAlpha: 0.50,
 	}
-	walnutOrderBadge = OrderBadgeStyle{
-		Size: 18, Radius: 5, Pill: false, BorderWidth: 1, FontSize: 10.5,
-		UncheckedBgMix: 0.03, UncheckedBorderAlpha: 0.90, QueuedBgAlpha: 0.16, QueuedBorderAlpha: 0.45,
+	auroraOrderBadge = OrderBadgeStyle{
+		Size: 18, Pill: true, BorderWidth: 1, FontSize: 10.5,
+		UncheckedBgMix: 0.04, UncheckedBorderAlpha: 0.85, QueuedBgAlpha: 0.18, QueuedBorderAlpha: 0.55,
 	}
 	cyberpunkOrderBadge = OrderBadgeStyle{
 		Size: 18, Radius: 3, Pill: false, BorderWidth: 1, FontSize: 10.5,
@@ -458,7 +459,7 @@ var (
 		Size: 18, Radius: 5, Pill: false, BorderWidth: 1, FontSize: 10.5,
 		UncheckedBorderAlpha: 0.88, QueuedBgAlpha: 0.14, QueuedBorderAlpha: 0.50,
 	}
-	mochiOrderBadge = OrderBadgeStyle{
+	matchaOrderBadge = OrderBadgeStyle{
 		Size: 19, Pill: true, BorderWidth: 1, FontSize: 10.5,
 		UncheckedBgMix: 0.04, UncheckedBorderAlpha: 0.85, QueuedBgAlpha: 0.18, QueuedBorderAlpha: 0.50,
 	}
@@ -500,16 +501,16 @@ var (
 		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.20, ShadowHoverAlphaDark: 0.28,
 		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
 	}
-	walnutTags = TagStyle{
-		Radius: 5, Pill: false, PadX: 9, PadY: 2.5, Gap: 4,
+	auroraTags = TagStyle{
+		Pill: true, PadX: 10, PadY: 3, Gap: 4.5,
 		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.55,
 		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
-		Saturation: 0.60, LightnessLight: 0.50, LightnessDark: 0.60, AccentMix: 0.22,
-		RestBgMixLight: 0.24, RestBgAlphaDark: 0.68, HoverBgAlphaDark: 0.78,
+		Saturation: 0.74, LightnessLight: 0.54, LightnessDark: 0.64, AccentMix: 0.25,
+		RestBgMixLight: 0.18, RestBgAlphaDark: 0.66, HoverBgAlphaDark: 0.78,
 		RestTextMixDark: 0.07, HoverTextMixDark: 0.14,
-		AppliedMixLight: 0.20, AppliedHoverMixLight: 0.28, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
-		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.22, ShadowHoverAlphaDark: 0.30,
-		ShadowBlur: 7, ShadowHoverBlur: 11, ShadowOffsetY: 2, ShadowHoverOffsetY: 3.5,
+		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.28, AppliedMixDark: 0.32, AppliedHoverMixDark: 0.44,
+		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.20, ShadowHoverAlphaDark: 0.30,
+		ShadowBlur: 8, ShadowHoverBlur: 13, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
 	}
 	cyberpunkTags = TagStyle{
 		Radius: 2, Pill: false, PadX: 8, PadY: 2.5, Gap: 4,
@@ -542,16 +543,16 @@ var (
 		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
 		AppliedMixLight: 0.16, AppliedHoverMixLight: 0.24, AppliedMixDark: 0.28, AppliedHoverMixDark: 0.38,
 	}
-	mochiTags = TagStyle{
-		Pill: true, PadX: 11, PadY: 3, Gap: 5,
-		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.50,
+	matchaTags = TagStyle{
+		Pill: true, PadX: 10.5, PadY: 3, Gap: 5,
+		BorderWidth: 1.25, AppliedBorderWidth: 1.75, SuggestionBorderAlpha: 0.52,
 		FontSize: 10.5, WideFontSize: 11, FontWeight: 600, AppliedFontWeight: 700,
-		Saturation: 0.64, LightnessLight: 0.62, LightnessDark: 0.70, AccentMix: 0.20,
-		RestBgMixLight: 0.22, RestBgAlphaDark: 0.64, HoverBgAlphaDark: 0.76,
+		Saturation: 0.58, LightnessLight: 0.52, LightnessDark: 0.64, AccentMix: 0.30,
+		RestBgMixLight: 0.22, RestBgAlphaDark: 0.66, HoverBgAlphaDark: 0.78,
 		RestTextMixDark: 0.06, HoverTextMixDark: 0.14,
 		AppliedMixLight: 0.18, AppliedHoverMixLight: 0.26, AppliedMixDark: 0.30, AppliedHoverMixDark: 0.40,
 		ShadowAlphaLight: 0.08, ShadowHoverAlphaLight: 0.14, ShadowAlphaDark: 0.20, ShadowHoverAlphaDark: 0.28,
-		ShadowBlur: 9, ShadowHoverBlur: 14, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
+		ShadowBlur: 8, ShadowHoverBlur: 13, ShadowOffsetY: 2, ShadowHoverOffsetY: 4,
 	}
 	terminalTags = TagStyle{
 		Radius: 2, Pill: false, PadX: 7, PadY: 2.5, Gap: 3.5,
@@ -595,11 +596,11 @@ var All = []Preset{
 		keywords: "sakura pink cherry blossom 樱花 櫻花 粉",
 	}),
 	makeBuiltinPreset(presetSpec{
-		id: "walnut", metrics: walnutMetrics, motion: withHoverLift(smoothMotion, -1.5), cardActions: walnutCardActions,
-		scrollbar: walnutScrollbar, switchStyle: walnutSwitch, scrollTop: walnutScrollTop,
-		orderBadge: walnutOrderBadge, tags: walnutTags,
-		name:     func(m locales.Messages) string { return m.ThemeWalnut() },
-		keywords: "walnut warm amber brown wood 胡桃 暖棕",
+		id: "aurora", metrics: auroraMetrics, motion: withHoverLift(smoothMotion, -2.5), cardActions: auroraCardActions,
+		scrollbar: auroraScrollbar, switchStyle: auroraSwitch, scrollTop: auroraScrollTop,
+		orderBadge: auroraOrderBadge, tags: auroraTags,
+		name:     func(m locales.Messages) string { return m.ThemeAurora() },
+		keywords: "aurora frost polar emerald violet glow 极光 冰霜 极地",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "cyberpunk", metrics: cyberpunkMetrics, motion: withHoverLift(snappyMotion, -2), cardActions: cyberpunkCardActions,
@@ -623,11 +624,11 @@ var All = []Preset{
 		keywords: "mono monochrome minimal ink black white 极简黑白 極簡黑白 黑白 极简",
 	}),
 	makeBuiltinPreset(presetSpec{
-		id: "mochi", metrics: mochiMetrics, motion: withHoverLift(bouncyMotion, -3.5), cardActions: mochiCardActions,
-		scrollbar: mochiScrollbar, switchStyle: mochiSwitch, scrollTop: mochiScrollTop,
-		orderBadge: mochiOrderBadge, tags: mochiTags,
-		name:     func(m locales.Messages) string { return m.ThemeMochi() },
-		keywords: "mochi lavender purple violet 麻薯 麻糬 紫",
+		id: "matcha", metrics: matchaMetrics, motion: withHoverLift(bouncyMotion, -2), cardActions: matchaCardActions,
+		scrollbar: matchaScrollbar, switchStyle: matchaSwitch, scrollTop: matchaScrollTop,
+		orderBadge: matchaOrderBadge, tags: matchaTags,
+		name:     func(m locales.Messages) string { return m.ThemeMatcha() },
+		keywords: "matcha tea green bamboo washi kyoto 抹茶 茶绿 京都",
 	}),
 	makeBuiltinPreset(presetSpec{
 		id: "terminal", metrics: terminalMetrics, motion: withHoverLift(snappyMotion, 0), cardActions: terminalCardActions,

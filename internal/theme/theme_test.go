@@ -92,20 +92,20 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 
 	term := ByID("terminal")
 	def := ByID("default")
-	mochi := ByID("mochi")
+	matcha := ByID("matcha")
 
-	if !(term.Metrics.RadiusCard < def.Metrics.RadiusCard && def.Metrics.RadiusCard < mochi.Metrics.RadiusCard) {
-		t.Fatalf("expected terminal (%v) < default (%v) < mochi (%v) card radius",
-			term.Metrics.RadiusCard, def.Metrics.RadiusCard, mochi.Metrics.RadiusCard)
+	if !(term.Metrics.RadiusCard < def.Metrics.RadiusCard && def.Metrics.RadiusCard < matcha.Metrics.RadiusCard) {
+		t.Fatalf("expected terminal (%v) < default (%v) < matcha (%v) card radius",
+			term.Metrics.RadiusCard, def.Metrics.RadiusCard, matcha.Metrics.RadiusCard)
 	}
 	if term.Font != "Consolas" {
 		t.Fatalf("expected terminal font Consolas, got %q", term.Font)
 	}
-	if !mochi.Metrics.PillControls {
-		t.Fatalf("expected mochi PillControls=true")
+	if !matcha.Metrics.PillControls {
+		t.Fatalf("expected matcha PillControls=true")
 	}
-	if mochi.Metrics.SearchRadius() != mochi.Metrics.SearchBoxHeight/2 {
-		t.Fatalf("expected pill search radius %v, got %v", mochi.Metrics.SearchBoxHeight/2, mochi.Metrics.SearchRadius())
+	if matcha.Metrics.SearchRadius() != matcha.Metrics.SearchBoxHeight/2 {
+		t.Fatalf("expected pill search radius %v, got %v", matcha.Metrics.SearchBoxHeight/2, matcha.Metrics.SearchRadius())
 	}
 	if def.Metrics.SearchRadius() != def.Metrics.RadiusControl {
 		t.Fatalf("expected default search radius %v, got %v", def.Metrics.RadiusControl, def.Metrics.SearchRadius())
@@ -113,8 +113,8 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 	if !term.Effects.HasOverlay() || term.Effects.HasGround() {
 		t.Fatalf("expected terminal to have overlay scanlines only, got %+v", term.Effects)
 	}
-	if !ByID("cyberpunk").Effects.HasGround() || !ByID("gold").Effects.HasGround() || !ByID("sakura").Effects.HasGround() {
-		t.Fatalf("expected cyberpunk, gold, and sakura to enable ground effects")
+	if !ByID("cyberpunk").Effects.HasGround() || !ByID("gold").Effects.HasGround() || !ByID("sakura").Effects.HasGround() || !ByID("aurora").Effects.HasGround() || !ByID("matcha").Effects.HasGround() {
+		t.Fatalf("expected cyberpunk, gold, sakura, aurora, and matcha to enable ground effects")
 	}
 	if ByID("mono").Effects.HasGround() || ByID("mono").Effects.HasOverlay() {
 		t.Fatalf("expected mono theme to remain pure minimal without effects")
@@ -281,7 +281,7 @@ func TestResolveThemeSurfaceBorderTextOverrides(t *testing.T) {
 	}
 
 	// Ground-effect presets apply subtle default SurfaceOpacity while crisp presets remain opaque.
-	for _, id := range []string{"sakura", "walnut", "cyberpunk", "gold", "mochi"} {
+	for _, id := range []string{"sakura", "aurora", "cyberpunk", "gold", "matcha"} {
 		resolved := Resolve(ResolveOptions{ThemeID: id, ColorMode: "dark"})
 		if resolved.Surface.A >= 255 {
 			t.Fatalf("expected ground-effect preset %q to resolve with translucent Surface, got alpha=%d", id, resolved.Surface.A)

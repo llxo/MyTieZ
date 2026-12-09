@@ -5,6 +5,7 @@
   "author": "MyTieZ",
   "description": "Electric cyan and laser magenta HUD over deep obsidian cyber slate.",
   "scheme": "dark",
+  "pill_controls": false,
   "light": {
     "bg": "#eaf2f8",
     "surface": "#f8fcff",
@@ -29,8 +30,26 @@
   },
   "radius": "5px",
   "surface_opacity": 0.88,
+  "chrome": {
+    "rest_bg_mix": 0.06,
+    "rest_border_alpha": 0.92,
+    "hover_bg_accent_mix": 0.22,
+    "hover_border_mix": 0.75,
+    "border_gradient": { "from": "accent", "to": "#ff2a7a", "alpha": 0.50, "alpha_dark": 0.68, "angle": 90 },
+    "inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.25, "alpha_dark": 0.08 },
+    "active_glow": { "x": 0, "y": 0, "blur": 12, "color": "accent", "alpha": 0.24, "alpha_dark": 0.42 }
+  },
+  "card": {
+    "gradient": { "from": "surface", "to": "surface-hover", "angle": 145 },
+    "border_widths": [1, 1, 1, 3],
+    "border_gradient": { "from": "accent", "to": "#ff2a7a", "alpha": 0.55, "alpha_dark": 0.72, "angle": 90 },
+    "shadow": { "x": 0, "y": 4, "blur": 14, "color": "accent", "alpha": 0.08, "alpha_dark": 0.16, "hover_alpha": 0.20, "hover_alpha_dark": 0.34 },
+    "inset_shadow": { "x": 0, "y": 1, "blur": 0, "color": "#ffffff", "alpha": 0.28, "alpha_dark": 0.09 },
+    "hover_lift": -2
+  },
   "effects": {
     "layers": [
+      { "type": "radial", "anchor": "top-left", "x": "16%", "y": "12%", "radius": 240, "from": "accent", "to": "transparent", "alpha": 0.08, "alpha_dark": 0.16 },
       { "type": "gradient", "h": "55%", "from": "accent", "to": "transparent", "alpha": 0.08, "alpha_dark": 0.15, "angle": 140 },
       { "type": "gradient", "anchor": "bottom-left", "h": "55%", "from": "transparent", "to": "#ff2a7a", "alpha": 0.08, "alpha_dark": 0.15, "angle": 140 },
       { "type": "grid", "color": "accent", "alpha": 0.038, "alpha_dark": 0.055, "step": 28, "thickness": 1 },
