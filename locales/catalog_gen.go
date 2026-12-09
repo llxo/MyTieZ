@@ -3981,3 +3981,57 @@ func SettingsThemeDeleted(name string) string { return In(i18n.Locale()).Setting
 func (msgs Messages) SettingsThemeDeleted(name string) string {
 	return Catalog.Format(msgs.locale, "settingsThemeDeleted", map[string]any{"name": name})
 }
+
+// ToastOpenSettings says "前往授权"
+// in the language the app shows.
+func ToastOpenSettings() string { return In(i18n.Locale()).ToastOpenSettings() }
+
+// ToastOpenSettings says "前往授权"
+// in the language of msgs.
+func (msgs Messages) ToastOpenSettings() string {
+	return Catalog.Format(msgs.locale, "toastOpenSettings", nil)
+}
+
+// SettingsAccessibility says "辅助功能权限"
+// in the language the app shows.
+func SettingsAccessibility() string { return In(i18n.Locale()).SettingsAccessibility() }
+
+// SettingsAccessibility says "辅助功能权限"
+// in the language of msgs.
+func (msgs Messages) SettingsAccessibility() string {
+	return Catalog.Format(msgs.locale, "settingsAccessibility", nil)
+}
+
+// SettingsAccessibilityGrantedDesc says "已授权，自动粘贴与全局快捷键粘贴可正常使用"
+// in the language the app shows.
+func SettingsAccessibilityGrantedDesc() string {
+	return In(i18n.Locale()).SettingsAccessibilityGrantedDesc()
+}
+
+// SettingsAccessibilityGrantedDesc says "已授权，自动粘贴与全局快捷键粘贴可正常使用"
+// in the language of msgs.
+func (msgs Messages) SettingsAccessibilityGrantedDesc() string {
+	return Catalog.Format(msgs.locale, "settingsAccessibilityGrantedDesc", nil)
+}
+
+// SettingsAccessibilityRequiredDesc says "未授权，当前仅能复制；授权后支持自动粘贴"
+// in the language the app shows.
+func SettingsAccessibilityRequiredDesc() string {
+	return In(i18n.Locale()).SettingsAccessibilityRequiredDesc()
+}
+
+// SettingsAccessibilityRequiredDesc says "未授权，当前仅能复制；授权后支持自动粘贴"
+// in the language of msgs.
+func (msgs Messages) SettingsAccessibilityRequiredDesc() string {
+	return Catalog.Format(msgs.locale, "settingsAccessibilityRequiredDesc", nil)
+}
+
+// SettingsAccessibilityOpenBtn says "打开设置"
+// in the language the app shows.
+func SettingsAccessibilityOpenBtn() string { return In(i18n.Locale()).SettingsAccessibilityOpenBtn() }
+
+// SettingsAccessibilityOpenBtn says "打开设置"
+// in the language of msgs.
+func (msgs Messages) SettingsAccessibilityOpenBtn() string {
+	return Catalog.Format(msgs.locale, "settingsAccessibilityOpenBtn", nil)
+}

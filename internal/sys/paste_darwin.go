@@ -4,6 +4,7 @@ package sys
 
 import (
 	"errors"
+	"os/exec"
 	"sync/atomic"
 	"time"
 
@@ -21,6 +22,23 @@ var axPrompted atomic.Bool
 
 // CancelGameModePaste is a no-op on macOS.
 func CancelGameModePaste() {}
+
+// HasPastePermission reports whether macOS Accessibility permission is granted
+// without triggering a system prompt.
+func HasPastePermission() bool {
+	if err := ensureDarwinLibs(); err != nil {
+		return false
+	}
+	if axIsProcessTrusted == nil {
+		return false
+	}
+	return axIsProcessTrusted()
+}
+
+// OpenAccessibilitySettings opens macOS System Settings -> Privacy & Security -> Accessibility.
+func OpenAccessibilitySettings() error {
+	return exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").Start()
+}
 
 // EnsurePastePermission checks macOS Accessibility permission required to post
 // synthetic keyboard events, prompting the system dialog at most once per

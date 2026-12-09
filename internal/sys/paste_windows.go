@@ -40,6 +40,12 @@ const (
 // require a separate Accessibility permission grant.
 func EnsurePastePermission() error { return nil }
 
+// HasPastePermission always returns true on Windows.
+func HasPastePermission() bool { return true }
+
+// OpenAccessibilitySettings is a no-op on Windows.
+func OpenAccessibilitySettings() error { return nil }
+
 type keyboardInput struct {
 	wVk         uint16
 	wScan       uint16

@@ -402,5 +402,10 @@
   "settingsThemeImportDone": "已匯入主題「{name}」",
   "settingsThemeImportErr": "匯入主題失敗: {err}",
   "settingsThemeDeleteA11y": "刪除自訂主題 {name}",
-  "settingsThemeDeleted": "已刪除主題「{name}」"
+  "settingsThemeDeleted": "已刪除主題「{name}」",
+  "toastOpenSettings": "前往授權",
+  "settingsAccessibility": "輔助功能權限",
+  "settingsAccessibilityGrantedDesc": "已授權，自動貼上與全域快捷鍵貼上可正常使用",
+  "settingsAccessibilityRequiredDesc": "未授權，目前僅能複製；授權後支援自動貼上",
+  "settingsAccessibilityOpenBtn": "開啟設定"
 }

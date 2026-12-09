@@ -332,6 +332,29 @@ func (a *clipApp) buildClipboardSettingsGroup(c *ui.Context, msgs locales.Messag
 				render: func() { a.renderPasteMethodGroup(c, msgs) },
 			},
 			{
+				section: msgs.SettingsSectionPasteBehavior(),
+				hidden:  !supportsAccessibilityGuide(),
+				keywords: []string{
+					msgs.SettingsAccessibility(),
+					msgs.SettingsAccessibilityGrantedDesc(),
+					msgs.SettingsAccessibilityRequiredDesc(),
+					msgs.ToastOpenSettings(),
+					msgs.SettingsAccessibilityOpenBtn(),
+					"accessibility permission 辅助功能 权限 授权",
+				},
+				render: func() {
+					desc := msgs.SettingsAccessibilityRequiredDesc()
+					btnLabel := msgs.ToastOpenSettings()
+					if hasPastePermissionFn() {
+						desc = msgs.SettingsAccessibilityGrantedDesc()
+						btnLabel = msgs.SettingsAccessibilityOpenBtn()
+					}
+					a.renderSettingRow(c, msgs.SettingsAccessibility(), desc, func() {
+						a.renderSettingActionBtn(c, btnLabel, msgs.SettingsAccessibility(), a.openAccessibilitySettings)
+					})
+				},
+			},
+			{
 				section:  msgs.SettingsSectionPasteBehavior(),
 				keywords: []string{msgs.SettingsSequentialPaste(), msgs.SettingsSequentialPasteDesc(), "sequential queue 顺序 排队"},
 				render: func() {

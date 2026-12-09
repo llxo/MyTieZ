@@ -561,5 +561,10 @@
     "placeholders": {
       "name": { "type": "String" }
     }
-  }
+  },
+  "toastOpenSettings": "前往授权",
+  "settingsAccessibility": "辅助功能权限",
+  "settingsAccessibilityGrantedDesc": "已授权，自动粘贴与全局快捷键粘贴可正常使用",
+  "settingsAccessibilityRequiredDesc": "未授权，当前仅能复制；授权后支持自动粘贴",
+  "settingsAccessibilityOpenBtn": "打开设置"
 }

@@ -39,7 +39,11 @@ func supportsHideTrayIcon() bool {
 }
 
 func supportsAutoUpdater() bool {
-	return currentOS == "windows"
+	return currentOS == "windows" || currentOS == "darwin"
+}
+
+func supportsAccessibilityGuide() bool {
+	return isDarwin()
 }
 
 // usesTrayPopupOnRightClick reports whether the tray icon must stay without a

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"mytiez/internal/store"
+	"mytiez/internal/sys"
 	"mytiez/locales"
 
 	"github.com/egoist/mygo"
@@ -17,18 +19,40 @@ import (
 )
 
 var (
-	shellOpenPath         = mygo.Shell.OpenPath
-	shellShowItemInFolder = mygo.Shell.ShowItemInFolder
+	shellOpenPath               = mygo.Shell.OpenPath
+	shellShowItemInFolder       = mygo.Shell.ShowItemInFolder
+	openAccessibilitySettingsFn = sys.OpenAccessibilitySettings
+	hasPastePermissionFn        = sys.HasPastePermission
 )
 
 func (a *clipApp) setStatus(msg string) {
-	a.toast.message = msg
-	a.toast.timeout = statusToastDuration
+	a.toast = toastState{
+		message: msg,
+		timeout: statusToastDuration,
+	}
 }
 
 func (a *clipApp) setQuickStatus(msg string) {
-	a.toast.message = msg
-	a.toast.timeout = quickToastDuration
+	a.toast = toastState{
+		message: msg,
+		timeout: quickToastDuration,
+	}
+}
+
+func (a *clipApp) openAccessibilitySettings() {
+	if err := openAccessibilitySettingsFn(); err != nil {
+		log.Printf("open accessibility settings: %v", err)
+	}
+}
+
+func (a *clipApp) setAccessibilityGuideStatus() {
+	a.toast = toastState{
+		id:       accessibilityToastID,
+		message:  locales.StatusAccessibilityRequired(),
+		timeout:  accessibilityToastTimeout,
+		action:   locales.ToastOpenSettings(),
+		onAction: a.openAccessibilitySettings,
+	}
 }
 
 func (a *clipApp) openAppForKind(kind store.ClipKind) string {

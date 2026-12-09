@@ -560,7 +560,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 			if willAutoHide {
 				a.reloadIfStale()
 			}
-			a.setStatus(locales.StatusAccessibilityRequired())
+			a.setAccessibilityGuideStatus()
 			return
 		}
 	}
@@ -604,8 +604,14 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 				log.Printf("send paste: %v", err)
 				if errors.Is(err, sys.ErrAccessibilityPermission) && a.panel != nil {
 					a.panel.Update(func() {
-						if a.panel != nil && a.panel.IsVisible() {
-							a.setStatus(locales.StatusAccessibilityRequired())
+						if a.panel == nil {
+							return
+						}
+						if fromBackground && !a.panel.IsVisible() {
+							a.showPanel()
+						}
+						if a.panel.IsVisible() {
+							a.setAccessibilityGuideStatus()
 						}
 					})
 				}

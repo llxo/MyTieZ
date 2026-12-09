@@ -402,5 +402,10 @@
   "settingsThemeImportDone": "Imported theme \"{name}\"",
   "settingsThemeImportErr": "Failed to import theme: {err}",
   "settingsThemeDeleteA11y": "Delete custom theme {name}",
-  "settingsThemeDeleted": "Deleted theme \"{name}\""
+  "settingsThemeDeleted": "Deleted theme \"{name}\"",
+  "toastOpenSettings": "Grant Access",
+  "settingsAccessibility": "Accessibility Permission",
+  "settingsAccessibilityGrantedDesc": "Granted. Auto-paste and global shortcut paste are ready.",
+  "settingsAccessibilityRequiredDesc": "Not granted. Copying works; grant access to enable auto-paste.",
+  "settingsAccessibilityOpenBtn": "Open Settings"
 }

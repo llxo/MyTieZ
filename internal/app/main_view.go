@@ -493,15 +493,20 @@ func (a *clipApp) renderHistoryListPane(c *ui.Context, t *ui.Theme, msgs locales
 }
 
 const (
-	clearUndoToastID       = "clear-undo"
-	quickToastDuration     = 1500 * time.Millisecond
-	statusToastDuration    = 3 * time.Second
-	clearUndoToastDuration = 4 * time.Second
+	clearUndoToastID          = "clear-undo"
+	accessibilityToastID      = "accessibility-guide"
+	quickToastDuration        = 1500 * time.Millisecond
+	statusToastDuration       = 3 * time.Second
+	clearUndoToastDuration    = 4 * time.Second
+	accessibilityToastTimeout = 6 * time.Second
 )
 
 type toastState struct {
-	message string
-	timeout time.Duration
+	id       string
+	message  string
+	timeout  time.Duration
+	action   string
+	onAction func()
 }
 
 func (a *clipApp) flushPendingToast(c *ui.Context) {
@@ -510,13 +515,18 @@ func (a *clipApp) flushPendingToast(c *ui.Context) {
 		if timeout <= 0 {
 			timeout = statusToastDuration
 		}
+		id := a.toast.id
+		if id == "" {
+			id = a.toast.message
+		}
 		c.AddToast(ui.Toast{
-			ID:      a.toast.message,
-			Title:   a.toast.message,
-			Timeout: timeout,
+			ID:       id,
+			Title:    a.toast.message,
+			Timeout:  timeout,
+			Action:   a.toast.action,
+			OnAction: a.toast.onAction,
 		})
-		a.toast.message = ""
-		a.toast.timeout = 0
+		a.toast = toastState{}
 	}
 	if a.clearUndo.closeToast {
 		a.clearUndo.closeToast = false

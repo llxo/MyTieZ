@@ -15,9 +15,10 @@ type panelWindowState struct {
 	pickingApp      bool
 	draggingOut     bool
 	lastShowAt      time.Time
-	lastOutsideHide time.Time
-	hasShownOnce    bool
-	resizeTimer     *time.Timer
+	lastOutsideHide            time.Time
+	hasShownOnce               bool
+	accessibilityGuidePrompted bool
+	resizeTimer                *time.Timer
 	stopTrack       func()
 }
 
@@ -47,6 +48,18 @@ func (a *clipApp) consumePendingListReset() {
 	}
 	a.listUI.list = ui.ListState{}
 	a.scrollUI.listResetPending = false
+}
+
+func (a *clipApp) maybePromptAccessibilityOnShow() {
+	if !supportsAccessibilityGuide() || a.panelWin.accessibilityGuidePrompted || !appIsReadyFn() {
+		return
+	}
+	a.panelWin.accessibilityGuidePrompted = true
+	if hasPastePermissionFn() {
+		return
+	}
+	_ = ensurePastePermissionFn()
+	a.setAccessibilityGuideStatus()
 }
 
 func (a *clipApp) showPanel() {
@@ -120,6 +133,7 @@ func (a *clipApp) showPanelWithFocus(focus bool) {
 		sys.SyncWindowPaint(hwnd)
 	}
 	a.panelWin.hasShownOnce = true
+	a.maybePromptAccessibilityOnShow()
 }
 
 func (a *clipApp) hidePanel() {

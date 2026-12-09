@@ -27,8 +27,14 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	if !isDarwin() {
 		t.Fatal("expected isDarwin() to be true")
 	}
-	if supportsNoFocusMode() || supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() || supportsHideTrayIcon() || supportsAutoUpdater() {
+	if supportsNoFocusMode() || supportsEdgeDocking() || supportsRestartAdmin() || supportsWinVOverride() || supportsPasteMethodChoice() || supportsHideTrayIcon() {
 		t.Fatal("expected Windows-only feature capabilities to be false on darwin")
+	}
+	if !supportsAutoUpdater() {
+		t.Fatal("expected autoUpdater to be supported on darwin")
+	}
+	if !supportsAccessibilityGuide() {
+		t.Fatal("expected accessibility guide to be supported on darwin")
 	}
 	if got := hotkeyNeedModMessage(); got != locales.SettingsHotkeyNeedModMac() {
 		t.Fatalf("darwin hotkeyNeedModMessage = %q, want %q", got, locales.SettingsHotkeyNeedModMac())
@@ -229,22 +235,30 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 		t.Fatalf("did not expect PasteMethod on darwin")
 	}
 
-	// 5. About pane on darwin: hides CheckUpdate and QuitApp button.
+	// 5. About pane on darwin: shows CheckUpdate and hides QuitApp button.
 	if err := tt.Click(msgs.SettingsGroupAbout()); err != nil {
 		t.Fatalf("click about nav: %v", err)
 	}
-	if tt.HasText(msgs.SettingsCheckUpdate()) || tt.HasText(msgs.SettingsQuitApp()) {
-		t.Fatalf("did not expect CheckUpdate or QuitApp button on darwin, texts=%q", tt.Texts())
+	if !tt.HasText(msgs.SettingsCheckUpdate()) {
+		t.Fatalf("expected CheckUpdate button on darwin, texts=%q", tt.Texts())
+	}
+	if tt.HasText(msgs.SettingsQuitApp()) {
+		t.Fatalf("did not expect QuitApp button on darwin, texts=%q", tt.Texts())
 	}
 
-	// 6. Search should match macOS autostart desc, and never surface hidden Windows items or Windows-only registry/admin keywords.
+	// 6. Search should match macOS autostart desc & CheckUpdate, and never surface hidden Windows items or Windows-only registry/admin keywords.
 	a.settingsSearch.open = true
 	a.settingsSearch.query = "登录 macOS"
 	tt.Frame()
 	if !tt.HasText(msgs.SettingsAutostart()) {
 		t.Fatalf("expected search for macOS autostart desc to match autostart row, texts=%q", tt.Texts())
 	}
-	for _, q := range []string{"管理员", "Win+V", "贴边", "粘贴方案", "检查更新", "注册表", "托盘"} {
+	a.settingsSearch.query = "检查更新"
+	tt.Frame()
+	if !tt.HasText(msgs.SettingsCheckUpdate()) {
+		t.Fatalf("expected search for CheckUpdate to match on darwin, texts=%q", tt.Texts())
+	}
+	for _, q := range []string{"管理员", "Win+V", "贴边", "粘贴方案", "注册表", "托盘"} {
 		a.settingsSearch.query = q
 		tt.Frame()
 		if !tt.HasText(msgs.SettingsSearchEmpty()) {
@@ -407,16 +421,65 @@ func TestPastePermissionPrecheckShowsToastWithoutHiding(t *testing.T) {
 	withCurrentOS(t, "darwin")
 	prevReady := appIsReadyFn
 	prevPerm := ensurePastePermissionFn
+	prevOpen := openAccessibilitySettingsFn
+	opened := 0
 	appIsReadyFn = func() bool { return true }
 	ensurePastePermissionFn = func() error { return sys.ErrAccessibilityPermission }
+	openAccessibilitySettingsFn = func() error {
+		opened++
+		return nil
+	}
 	t.Cleanup(func() {
 		appIsReadyFn = prevReady
 		ensurePastePermissionFn = prevPerm
+		openAccessibilitySettingsFn = prevOpen
 	})
 
 	_, a := newTestAppWithStore(t)
 	a.pasteItemWithOptions(store.ClipItem{Kind: store.KindText, Text: "hello"}, pasteOptions{})
 	if a.toast.message != locales.StatusAccessibilityRequired() {
 		t.Fatalf("expected accessibility toast %q, got %q", locales.StatusAccessibilityRequired(), a.toast.message)
+	}
+	if a.toast.action != locales.ToastOpenSettings() || a.toast.onAction == nil {
+		t.Fatalf("expected accessibility toast action %q with callback", locales.ToastOpenSettings())
+	}
+	a.toast.onAction()
+	if opened != 1 {
+		t.Fatalf("expected openAccessibilitySettingsFn to be called once, got %d", opened)
+	}
+}
+
+func TestStartupAccessibilityGuidePromptsOnceWhenUntrusted(t *testing.T) {
+	withCurrentOS(t, "darwin")
+	prevReady := appIsReadyFn
+	prevHas := hasPastePermissionFn
+	prevEnsure := ensurePastePermissionFn
+	ensureCalls := 0
+	appIsReadyFn = func() bool { return true }
+	hasPastePermissionFn = func() bool { return false }
+	ensurePastePermissionFn = func() error {
+		ensureCalls++
+		return sys.ErrAccessibilityPermission
+	}
+	t.Cleanup(func() {
+		appIsReadyFn = prevReady
+		hasPastePermissionFn = prevHas
+		ensurePastePermissionFn = prevEnsure
+	})
+
+	_, a := newTestAppWithStore(t)
+	a.maybePromptAccessibilityOnShow()
+	if ensureCalls != 1 {
+		t.Fatalf("expected ensurePastePermissionFn called once, got %d", ensureCalls)
+	}
+	if a.toast.message != locales.StatusAccessibilityRequired() || a.toast.action != locales.ToastOpenSettings() {
+		t.Fatalf("expected startup accessibility guide toast, got msg=%q action=%q", a.toast.message, a.toast.action)
+	}
+
+	// Second call in the same process must not re-prompt.
+	a.toast = toastState{}
+	a.maybePromptAccessibilityOnShow()
+	if ensureCalls != 1 || a.toast.message != "" {
+		t.Fatalf("expected no duplicate startup prompt, ensureCalls=%d msg=%q", ensureCalls, a.toast.message)
 	}
 }
