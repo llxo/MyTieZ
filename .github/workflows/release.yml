@@ -78,3 +78,4 @@ jobs:
         run: |
           set -euo pipefail
           go tool mygo build -platform darwin/arm64 -upload
+          gh release delete-asset "${{ github.ref_name }}" install.sh --yes || true
