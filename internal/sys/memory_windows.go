@@ -41,16 +41,43 @@ const (
 	memoryIdleSoftMaxBytes = 64 << 20
 )
 
-// WorkingSetBytes returns the current physical working set size of the process in bytes.
-func WorkingSetBytes() uintptr {
+// ProcessMemoryStats holds Windows OS-level working set and private commit metrics.
+type ProcessMemoryStats struct {
+	WorkingSetBytes     uint64
+	PeakWorkingSetBytes uint64
+	PrivateCommitBytes  uint64
+	PeakCommitBytes     uint64
+}
+
+func readProcessMemoryCounters() (processMemoryCounters, bool) {
 	proc, _, _ := procGetCurrentProcess.Call()
 	if proc == 0 {
-		return 0
+		return processMemoryCounters{}, false
 	}
 	var pmc processMemoryCounters
 	pmc.cb = uint32(unsafe.Sizeof(pmc))
 	ok, _, _ := procGetProcessMemoryInfo.Call(proc, uintptr(unsafe.Pointer(&pmc)), uintptr(pmc.cb))
-	if ok == 0 {
+	return pmc, ok != 0
+}
+
+// ProcessMemory returns OS-level memory counters for the current process.
+func ProcessMemory() ProcessMemoryStats {
+	pmc, ok := readProcessMemoryCounters()
+	if !ok {
+		return ProcessMemoryStats{}
+	}
+	return ProcessMemoryStats{
+		WorkingSetBytes:     uint64(pmc.workingSetSize),
+		PeakWorkingSetBytes: uint64(pmc.peakWorkingSetSize),
+		PrivateCommitBytes:  uint64(pmc.pagefileUsage),
+		PeakCommitBytes:     uint64(pmc.peakPagefileUsage),
+	}
+}
+
+// WorkingSetBytes returns the current physical working set size of the process in bytes.
+func WorkingSetBytes() uintptr {
+	pmc, ok := readProcessMemoryCounters()
+	if !ok {
 		return 0
 	}
 	return pmc.workingSetSize

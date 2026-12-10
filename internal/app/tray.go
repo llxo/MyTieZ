@@ -185,6 +185,7 @@ func (a *clipApp) setupAppLifecycle() {
 		a.discardClearUndo()
 		a.cleanupTempFiles()
 		a.destroyTray()
+		a.stopMemDebugServer()
 	})
 }
 

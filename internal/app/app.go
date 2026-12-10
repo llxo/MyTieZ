@@ -63,6 +63,7 @@ type clipApp struct {
 	quitting  bool
 	persist   settingsPersistState
 	memTrim   memTrimState
+	memDebug  memDebugState
 	updater   updaterState
 
 	settingsPage   settingsPageState
@@ -465,6 +466,7 @@ func (a *clipApp) ready() {
 	a.syncSequentialPasteHotkey()
 
 	a.setupAppLifecycle()
+	a.startMemDebugServer()
 	a.syncTray()
 	a.syncAutoStartOnReady()
 	a.clipWatch.stop = mygo.Clipboard.OnChanged(a.onClipboardChanged)

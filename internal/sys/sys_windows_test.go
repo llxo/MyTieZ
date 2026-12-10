@@ -264,3 +264,13 @@ func TestElevatedAutostartTaskXMLAndHelpers(t *testing.T) {
 		t.Fatalf("expected error written to helper error file, got %q (err=%v)", string(b), err)
 	}
 }
+
+func TestProcessMemory(t *testing.T) {
+	stats := ProcessMemory()
+	if stats.WorkingSetBytes == 0 || stats.PrivateCommitBytes == 0 {
+		t.Fatalf("expected non-zero process memory counters, got %+v", stats)
+	}
+	if stats.PeakWorkingSetBytes < stats.WorkingSetBytes {
+		t.Fatalf("expected peak working set >= current working set, got %+v", stats)
+	}
+}
