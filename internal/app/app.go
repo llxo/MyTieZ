@@ -464,6 +464,7 @@ func (a *clipApp) ready() {
 	}
 	a.syncGlobalPlainPasteHotkey()
 	a.syncSequentialPasteHotkey()
+	a.syncQuickPasteHotkeys()
 
 	a.setupAppLifecycle()
 	a.startMemDebugServer()

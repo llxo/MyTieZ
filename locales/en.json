@@ -173,6 +173,7 @@
   "settingsMoveToTop": "Move to Top on Paste",
   "settingsDeleteAfterPaste": "Delete After Paste",
   "settingsQuickPaste": "Quick Paste Shortcut",
+  "settingsQuickPasteDesc": "Globally paste pinned items 1–9 even when hidden; inactive for unpinned slots",
   "settingsQuickPasteOff": "Off",
   "settingsQuickPasteOffA11y": "Quick paste off",
   "settingsQuickPasteAltA11y": "Quick paste Alt",

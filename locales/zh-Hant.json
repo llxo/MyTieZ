@@ -173,6 +173,7 @@
   "settingsMoveToTop": "貼上後移到頂部",
   "settingsDeleteAfterPaste": "貼上後刪除",
   "settingsQuickPaste": "數字鍵快捷貼上",
+  "settingsQuickPasteDesc": "全域貼上第 1~9 筆釘選項目，隱藏面板時也生效；無對應釘選項目時不觸發",
   "settingsQuickPasteOff": "關閉",
   "settingsQuickPasteOffA11y": "快捷貼上關閉",
   "settingsQuickPasteAltA11y": "快捷貼上Alt",

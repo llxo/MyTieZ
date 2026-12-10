@@ -274,6 +274,32 @@ LIMIT 1
 	return scanItem(row)
 }
 
+// CountPinned returns the number of pinned clipboard items.
+func (s *Store) CountPinned() (int, error) {
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM clip_items WHERE pinned = 1`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// PinnedItemAt returns the 0-based index-th pinned clipboard item in canonical pin order
+// (pin_order ASC, updated_at DESC, id DESC). Returns sql.ErrNoRows if index < 0 or fewer
+// than index+1 items are pinned.
+func (s *Store) PinnedItemAt(index int) (ClipItem, error) {
+	if index < 0 {
+		return ClipItem{}, sql.ErrNoRows
+	}
+	row := s.db.QueryRow(`
+SELECT id, kind, content_hash, text_content, html_content, image_path, files_json, preview, source_app, source_path, byte_size, pinned, tags_json, created_at, updated_at, use_count, last_used_at
+FROM clip_items
+WHERE pinned = 1
+ORDER BY pin_order ASC, updated_at DESC, id DESC
+LIMIT 1 OFFSET ?
+`, index)
+	return scanItem(row)
+}
+
 func (s *Store) List(query string, kind ClipKind, limit int) ([]ClipItem, error) {
 	return s.listItems(query, kind, limit, false, SortActivity)
 }

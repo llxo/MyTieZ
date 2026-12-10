@@ -223,7 +223,7 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 				section:  msgs.SettingsSectionPasteHotkey(),
 				keywords: quickPasteKeywords(msgs),
 				render: func() {
-					a.renderChoiceGroup(c, msgs.SettingsQuickPaste(), a.quickPasteOptions(msgs))
+					a.renderChoiceGroupWithDesc(c, msgs.SettingsQuickPaste(), msgs.SettingsQuickPasteDesc(), a.quickPasteOptions(msgs))
 				},
 			},
 			{
@@ -659,9 +659,9 @@ func (a *clipApp) renderFollowMouseGroup(c *ui.Context, msgs locales.Messages) {
 
 func quickPasteKeywords(msgs locales.Messages) []string {
 	if isDarwin() {
-		return []string{msgs.SettingsQuickPaste(), "Option+1~9", "Ctrl+1~9", "⌥+1~9", "⌃+1~9", "number quick paste 数字"}
+		return []string{msgs.SettingsQuickPaste(), msgs.SettingsQuickPasteDesc(), "Option+1~9", "Ctrl+1~9", "⌥+1~9", "⌃+1~9", "number quick paste pinned 数字 置顶 固定"}
 	}
-	return []string{msgs.SettingsQuickPaste(), "Alt+1~9", "Ctrl+1~9", "number quick paste 数字"}
+	return []string{msgs.SettingsQuickPaste(), msgs.SettingsQuickPasteDesc(), "Alt+1~9", "Ctrl+1~9", "number quick paste pinned 数字 置顶 固定"}
 }
 
 func (a *clipApp) quickPasteOptions(msgs locales.Messages) []choiceOption {
@@ -680,8 +680,7 @@ func (a *clipApp) quickPasteOptions(msgs locales.Messages) []choiceOption {
 }
 
 func (a *clipApp) setQuickPasteModifier(mod string) {
-	a.settings.QuickPasteModifier = mod
-	a.persistSettings()
+	a.applyQuickPasteModifier(mod)
 }
 
 func (a *clipApp) setPasteMethod(method string) {

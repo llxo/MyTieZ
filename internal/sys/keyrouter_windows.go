@@ -180,7 +180,7 @@ func shouldRouteKey(vk uint32, ctrl, alt bool) bool {
 		case 'A', 'V', vkBack:
 			return true
 		}
-		return vk >= '1' && vk <= '9'
+		return false
 	}
 	switch vk {
 	case vkUp, vkDown, vkReturn, vkEscape, vkBack, vkDelete, vkTab, vkHome, vkEnd:

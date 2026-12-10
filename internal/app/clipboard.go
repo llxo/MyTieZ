@@ -272,6 +272,7 @@ func (a *clipApp) togglePin(id int64) {
 		log.Printf("toggle pin: %v", err)
 		return
 	}
+	a.syncQuickPasteHotkeys()
 	a.reload()
 }
 
@@ -286,6 +287,7 @@ func (a *clipApp) deleteItem(id int64) {
 	}
 	a.removeTempFilesForID(id)
 	a.removeIDFromQueueAndSelection(id)
+	a.syncQuickPasteHotkeys()
 	a.reload()
 }
 
@@ -354,6 +356,7 @@ func (a *clipApp) clearAll() {
 	a.exitMultiSelect()
 	a.thumbs.clear()
 	a.richCache.clear()
+	a.syncQuickPasteHotkeys()
 	a.reload()
 }
 
@@ -432,6 +435,7 @@ func (a *clipApp) resetSettings() {
 		a.panel.SetSize(aw, ah)
 	}
 	a.syncGlobalPlainPasteHotkey()
+	a.syncQuickPasteHotkeys()
 	a.clearPasteQueue()
 	a.exitMultiSelect()
 	if a.loaded.sortMode != a.settings.SortMode {
@@ -509,6 +513,22 @@ func (a *clipApp) pasteLatestPlainTextGlobal() {
 	})
 }
 
+func (a *clipApp) pasteQuickPinned(index int) {
+	if a.hotkeyRec.recording || a.store == nil || index < 0 || index >= maxQuickPasteSlots {
+		return
+	}
+	item, err := a.store.PinnedItemAt(index)
+	if err != nil {
+		return
+	}
+	panelVisible := a.panel != nil && a.panel.IsVisible()
+	a.pasteItemWithOptions(item, pasteOptions{
+		plainText:      false,
+		forcePaste:     true,
+		fromBackground: !panelVisible,
+	})
+}
+
 func (a *clipApp) pasteItem(raw store.ClipItem, plainText bool) {
 	a.pasteItemWithOptions(raw, pasteOptions{plainText: plainText})
 }
@@ -540,6 +560,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 		} else {
 			a.removeTempFilesForID(item.ID)
 			a.removeIDFromQueueAndSelection(item.ID)
+			a.syncQuickPasteHotkeys()
 			if !willAutoHide {
 				a.reload()
 			}

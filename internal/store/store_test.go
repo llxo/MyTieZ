@@ -1263,6 +1263,68 @@ func TestNormalizeQuickPasteModifier(t *testing.T) {
 	}
 }
 
+func TestCountPinnedAndPinnedItemAt(t *testing.T) {
+	st, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	// Unpinned items must not be counted or returned by PinnedItemAt.
+	u1, err := st.UpsertText("unpinned one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u2, err := st.UpsertText("unpinned two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.CountPinned(); err != nil || n != 0 {
+		t.Fatalf("CountPinned = (%d, %v), want (0, nil)", n, err)
+	}
+	if _, err := st.PinnedItemAt(0); err == nil {
+		t.Fatal("expected error when no items are pinned")
+	}
+	if _, err := st.PinnedItemAt(-1); err == nil {
+		t.Fatal("expected error for negative index")
+	}
+
+	// Pinning puts the most recently pinned item at index 0.
+	if _, err := st.TogglePin(u1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.TogglePin(u2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.CountPinned(); err != nil || n != 2 {
+		t.Fatalf("CountPinned = (%d, %v), want (2, nil)", n, err)
+	}
+	got0, err := st.PinnedItemAt(0)
+	if err != nil || got0.ID != u2.ID || got0.Text != "unpinned two" {
+		t.Fatalf("PinnedItemAt(0) = (%+v, %v), want ID=%d", got0, err, u2.ID)
+	}
+	got1, err := st.PinnedItemAt(1)
+	if err != nil || got1.ID != u1.ID || got1.Text != "unpinned one" {
+		t.Fatalf("PinnedItemAt(1) = (%+v, %v), want ID=%d", got1, err, u1.ID)
+	}
+	if _, err := st.PinnedItemAt(2); err == nil {
+		t.Fatal("expected error for out-of-range pinned index")
+	}
+
+	// ReorderPinned updates the slot mapping returned by PinnedItemAt.
+	if err := st.ReorderPinned([]int64{u1.ID, u2.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got0, err = st.PinnedItemAt(0)
+	if err != nil || got0.ID != u1.ID {
+		t.Fatalf("after reorder, PinnedItemAt(0) = (%+v, %v), want ID=%d", got0, err, u1.ID)
+	}
+	got1, err = st.PinnedItemAt(1)
+	if err != nil || got1.ID != u2.ID {
+		t.Fatalf("after reorder, PinnedItemAt(1) = (%+v, %v), want ID=%d", got1, err, u2.ID)
+	}
+}
+
 func TestClearKindsAndFilteredPreservesPinnedAndTagged(t *testing.T) {
 	st, err := OpenStore(t.TempDir())
 	if err != nil {

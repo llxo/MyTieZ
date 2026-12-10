@@ -171,6 +171,7 @@ func (a *clipApp) runImportBackup(zipPath, password string) {
 			a.backup.open = false
 			a.backup.password = ""
 			a.backup.importPath = ""
+			a.syncQuickPasteHotkeys()
 			a.reload()
 			a.setStatus(locales.SettingsImportDone(strconv.Itoa(res.Imported), strconv.Itoa(res.Skipped)))
 		})

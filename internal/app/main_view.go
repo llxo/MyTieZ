@@ -213,7 +213,6 @@ func (a *clipApp) mainView(c *ui.Context) {
 		if c.Shortcut(0, ui.KeyUp) {
 			a.moveSelection(-1)
 		}
-		a.handleQuickPasteShortcut(c)
 		enterPressed = c.Shortcut(0, ui.KeyEnter)
 	}
 
@@ -954,28 +953,6 @@ func (a *clipApp) clearSearch(c *ui.Context) {
 
 func (a *clipApp) canAutoCollapseControls() bool {
 	return len(a.items) > 0 && strings.TrimSpace(a.search.query) == ""
-}
-
-func (a *clipApp) handleQuickPasteShortcut(c *ui.Context) {
-	var mod ui.Modifiers
-	switch a.settings.QuickPasteModifier {
-	case "alt":
-		mod = ui.Alt
-	case "ctrl":
-		mod = ui.Ctrl
-	default:
-		return
-	}
-	for i := 0; i < 9; i++ {
-		if c.Shortcut(mod, ui.Key(int(ui.Key1)+i)) {
-			if i < len(a.items) {
-				a.selected = i
-				a.pasteSelected()
-				a.selected = -1
-			}
-			return
-		}
-	}
 }
 
 func (a *clipApp) renderScrollTopButton(c *ui.Context, t *ui.Theme) {

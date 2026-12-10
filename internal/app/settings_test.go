@@ -218,10 +218,11 @@ func TestSettingsAndQuickPaste(t *testing.T) {
 		t.Fatalf("expected scrolled back to top with controls expanded, scrollY=%v atTop=%v collapsed=%v", a.listUI.scroll.Y, a.scrollUI.atTop, a.scrollUI.controlsCollapsed)
 	}
 
+	// 未置顶记录不受 Alt+1~9 数字键快捷粘贴影响（全局快捷粘贴仅针对置顶项）
 	secondText := a.items[1].Text
 	tt.Key(ui.Alt, ui.Key2)
-	if tt.HasText(secondText) {
-		t.Fatalf("expected second item %q deleted after Alt+2 quick paste", secondText)
+	if !tt.HasText(secondText) {
+		t.Fatalf("expected unpinned item %q untouched by Alt+2", secondText)
 	}
 }
 

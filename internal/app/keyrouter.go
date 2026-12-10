@@ -94,15 +94,6 @@ func (a *clipApp) applyRoutedKey(ev sys.RoutedKey) {
 	}
 
 	if ev.Ctrl {
-		if ev.VK >= '1' && ev.VK <= '9' && a.settings.QuickPasteModifier == "ctrl" {
-			idx := int(ev.VK - '1')
-			if idx < len(a.items) {
-				a.selected = idx
-				a.pasteSelected()
-				a.selected = -1
-			}
-			return
-		}
 		switch ev.VK {
 		case 'V':
 			if mygo.App.IsReady() {

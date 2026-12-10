@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"log"
 	"strings"
 
 	"mytiez/locales"
@@ -14,12 +15,23 @@ const (
 	recordTargetGlobal      = "global"
 	recordTargetGlobalPlain = "global_plain_paste"
 	recordTargetSeqPaste    = "seq_paste"
+	recordTargetQuickPaste  = "quick_paste"
+
+	maxQuickPasteSlots = 9
+)
+
+var (
+	globalShortcutsReadyFn       = func() bool { return mygo.App.IsReady() }
+	globalShortcutRegisterFn     = func(acc string, fn func()) error { return mygo.GlobalShortcut.Register(acc, fn) }
+	globalShortcutUnregisterFn   = func(acc string) { mygo.GlobalShortcut.Unregister(acc) }
+	globalShortcutIsRegisteredFn = func(acc string) bool { return mygo.GlobalShortcut.IsRegistered(acc) }
 )
 
 type globalHotkeysState struct {
 	toggle     string
 	plainPaste string
 	seqPaste   string
+	quickPaste [maxQuickPasteSlots]string
 }
 
 type hotkeyRecorderState struct {
@@ -119,6 +131,9 @@ func (a *clipApp) conflictsWithGlobalHotkey(target, combo string) bool {
 	if target != recordTargetSeqPaste && a.shouldRegisterSequentialHotkey() && strings.EqualFold(combo, a.settings.SequentialPasteHotkey) {
 		return true
 	}
+	if target != recordTargetQuickPaste && matchesQuickPasteModifier(a.settings.QuickPasteModifier, combo) {
+		return true
+	}
 	return false
 }
 
@@ -145,6 +160,7 @@ func (a *clipApp) applyHotkey(combo string) {
 		return
 	}
 	a.settings.Hotkey = combo
+	a.syncQuickPasteHotkeys()
 	a.persistSettings()
 }
 
@@ -164,6 +180,7 @@ func (a *clipApp) applyGlobalPlainPasteHotkey(combo string) {
 		return
 	}
 	a.settings.GlobalPlainPasteHotkey = combo
+	a.syncQuickPasteHotkeys()
 	a.persistSettings()
 }
 
@@ -221,6 +238,7 @@ func (a *clipApp) applySequentialPasteHotkey(combo string) {
 		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
+	a.syncQuickPasteHotkeys()
 	a.persistSettings()
 }
 
@@ -267,6 +285,150 @@ func (a *clipApp) switchSequentialPasteHotkey(newKey string) error {
 	}
 	a.hotkeys.seqPaste = newKey
 	return nil
+}
+
+func quickPasteCombo(mod string, index int) string {
+	if index < 0 || index >= maxQuickPasteSlots {
+		return ""
+	}
+	switch mod {
+	case "alt":
+		return fmt.Sprintf("Alt+%d", index+1)
+	case "ctrl":
+		return fmt.Sprintf("Ctrl+%d", index+1)
+	default:
+		return ""
+	}
+}
+
+func matchesQuickPasteModifier(mod, combo string) bool {
+	combo = strings.TrimSpace(combo)
+	if combo == "" || quickPasteCombo(mod, 0) == "" {
+		return false
+	}
+	for i := 0; i < maxQuickPasteSlots; i++ {
+		if strings.EqualFold(combo, quickPasteCombo(mod, i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *clipApp) desiredQuickPasteSlotCount() int {
+	if quickPasteCombo(a.settings.QuickPasteModifier, 0) == "" || a.store == nil {
+		return 0
+	}
+	pinnedCount, err := a.store.CountPinned()
+	if err != nil {
+		log.Printf("count pinned items: %v", err)
+		return 0
+	}
+	if pinnedCount <= 0 {
+		return 0
+	}
+	return min(pinnedCount, maxQuickPasteSlots)
+}
+
+func (a *clipApp) unregisterQuickPasteHotkeys() {
+	ready := globalShortcutsReadyFn()
+	for i, old := range a.hotkeys.quickPaste {
+		if old != "" {
+			if ready {
+				globalShortcutUnregisterFn(old)
+			}
+			a.hotkeys.quickPaste[i] = ""
+		}
+	}
+}
+
+func (a *clipApp) syncQuickPasteHotkeys() (desiredCount, registeredCount int, firstFailed string) {
+	desiredCount = a.desiredQuickPasteSlotCount()
+	var want [maxQuickPasteSlots]string
+	for i := 0; i < desiredCount; i++ {
+		combo := quickPasteCombo(a.settings.QuickPasteModifier, i)
+		if combo == "" {
+			continue
+		}
+		if a.conflictsWithGlobalHotkey(recordTargetQuickPaste, combo) {
+			if firstFailed == "" {
+				firstFailed = combo
+			}
+			continue
+		}
+		want[i] = combo
+	}
+
+	if !globalShortcutsReadyFn() {
+		a.hotkeys.quickPaste = want
+		for _, combo := range want {
+			if combo != "" {
+				registeredCount++
+			}
+		}
+		return desiredCount, registeredCount, firstFailed
+	}
+
+	// Unregister obsolete or changed slots first so rebinding stays clean.
+	for i := 0; i < maxQuickPasteSlots; i++ {
+		old := a.hotkeys.quickPaste[i]
+		if old != "" && old != want[i] {
+			globalShortcutUnregisterFn(old)
+			a.hotkeys.quickPaste[i] = ""
+		}
+	}
+
+	for i := 0; i < maxQuickPasteSlots; i++ {
+		combo := want[i]
+		if combo == "" {
+			continue
+		}
+		if a.hotkeys.quickPaste[i] == combo && globalShortcutIsRegisteredFn(combo) {
+			registeredCount++
+			continue
+		}
+		slot := i
+		if err := globalShortcutRegisterFn(combo, func() { a.pasteQuickPinned(slot) }); err != nil {
+			log.Printf("register quick paste shortcut %s: %v", combo, err)
+			a.hotkeys.quickPaste[i] = ""
+			if firstFailed == "" {
+				firstFailed = combo
+			}
+			continue
+		}
+		a.hotkeys.quickPaste[i] = combo
+		registeredCount++
+	}
+	return desiredCount, registeredCount, firstFailed
+}
+
+func (a *clipApp) applyQuickPasteModifier(mod string) {
+	switch mod {
+	case "none", "alt", "ctrl":
+	default:
+		mod = "none"
+	}
+	oldMod := a.settings.QuickPasteModifier
+	a.settings.QuickPasteModifier = mod
+	desired, registered, firstFailed := a.syncQuickPasteHotkeys()
+	if mod != "none" && firstFailed == "" {
+		for i := 0; i < maxQuickPasteSlots; i++ {
+			combo := quickPasteCombo(mod, i)
+			if a.conflictsWithGlobalHotkey(recordTargetQuickPaste, combo) {
+				firstFailed = combo
+				break
+			}
+		}
+	}
+	if mod != "none" && desired > 0 && registered == 0 && firstFailed != "" {
+		a.settings.QuickPasteModifier = oldMod
+		a.syncQuickPasteHotkeys()
+		a.setHotkeyOccupiedStatus(firstFailed)
+		return
+	}
+	a.persistSettings()
+	if firstFailed != "" {
+		a.setHotkeyOccupiedStatus(firstFailed)
+	}
 }
 
 func (a *clipApp) handleHotkeyInput(ev ui.InputEvent) bool {

@@ -23,8 +23,11 @@ func TestInputStructLayout(t *testing.T) {
 }
 
 func TestKeyRouterPredicate(t *testing.T) {
-	if !shouldRouteKey(vkUp, false, false) || !shouldRouteKey('A', true, false) || !shouldRouteKey('1', true, false) {
-		t.Fatal("expected navigation, Ctrl+A, and Ctrl+1 keys routed")
+	if !shouldRouteKey(vkUp, false, false) || !shouldRouteKey('A', true, false) {
+		t.Fatal("expected navigation and Ctrl+A keys routed")
+	}
+	if shouldRouteKey('1', true, false) || shouldRouteKey('9', true, false) {
+		t.Fatal("expected Ctrl+1..9 left unrouted for global quick-paste hotkeys")
 	}
 	if shouldRouteKey('A', false, true) || shouldRouteKey('C', true, false) || shouldRouteKey(vkLShift, false, false) {
 		t.Fatal("expected Alt combos, Ctrl+C, and raw modifiers not routed")

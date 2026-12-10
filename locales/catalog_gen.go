@@ -1636,6 +1636,16 @@ func (msgs Messages) SettingsQuickPaste() string {
 	return Catalog.Format(msgs.locale, "settingsQuickPaste", nil)
 }
 
+// SettingsQuickPasteDesc says "全局粘贴第 1~9 条置顶项，隐藏面板时也生效；无对应置顶项时不触发"
+// in the language the app shows.
+func SettingsQuickPasteDesc() string { return In(i18n.Locale()).SettingsQuickPasteDesc() }
+
+// SettingsQuickPasteDesc says "全局粘贴第 1~9 条置顶项，隐藏面板时也生效；无对应置顶项时不触发"
+// in the language of msgs.
+func (msgs Messages) SettingsQuickPasteDesc() string {
+	return Catalog.Format(msgs.locale, "settingsQuickPasteDesc", nil)
+}
+
 // SettingsQuickPasteOff says "关闭"
 // in the language the app shows.
 func SettingsQuickPasteOff() string { return In(i18n.Locale()).SettingsQuickPasteOff() }

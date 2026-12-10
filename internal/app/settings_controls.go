@@ -232,8 +232,12 @@ func (a *clipApp) renderSettingIconBtn(c *ui.Context, icon *ui.SVG, a11y, toolti
 }
 
 func (a *clipApp) renderChoiceGroup(c *ui.Context, title string, opts []choiceOption) {
+	a.renderChoiceGroupWithDesc(c, title, "", opts)
+}
+
+func (a *clipApp) renderChoiceGroupWithDesc(c *ui.Context, title, desc string, opts []choiceOption) {
 	ui.Column(c).FillWidth().Padding(8, 16).Gap(8).Children(func() {
-		a.renderSettingTitle(c, title, "")
+		a.renderSettingTitle(c, title, desc)
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			for _, opt := range opts {
 				a.renderChoicePill(c, opt.label, opt.a11y, opt.tooltip, opt.active, opt.onClick)

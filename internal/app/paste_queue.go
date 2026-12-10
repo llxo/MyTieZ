@@ -320,6 +320,7 @@ func (a *clipApp) deleteMultiSelected() {
 		a.removeIDFromQueueAndSelection(id)
 	}
 	a.exitMultiSelect()
+	a.syncQuickPasteHotkeys()
 	a.reload()
 }
 

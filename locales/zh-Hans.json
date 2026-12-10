@@ -208,6 +208,7 @@
   "settingsMoveToTop": "粘贴后移到顶部",
   "settingsDeleteAfterPaste": "粘贴后删除",
   "settingsQuickPaste": "数字键快捷粘贴",
+  "settingsQuickPasteDesc": "全局粘贴第 1~9 条置顶项，隐藏面板时也生效；无对应置顶项时不触发",
   "settingsQuickPasteOff": "关闭",
   "settingsQuickPasteOffA11y": "快捷粘贴关闭",
   "settingsQuickPasteAltA11y": "快捷粘贴Alt",

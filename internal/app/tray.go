@@ -39,11 +39,13 @@ func (a *clipApp) applyWinVOverride() {
 		}
 		a.syncGlobalPlainPasteHotkey()
 		a.syncSequentialPasteHotkey()
+		a.syncQuickPasteHotkeys()
 		return
 	}
 	sys.StopGlobalHotkeyHook()
 	a.syncGlobalPlainPasteHotkey()
 	a.syncSequentialPasteHotkey()
+	a.syncQuickPasteHotkeys()
 	if a.settings.Hotkey != "" {
 		_ = a.switchHotkey(a.settings.Hotkey)
 	}
@@ -156,6 +158,7 @@ func (a *clipApp) setupAppLifecycle() {
 			mygo.GlobalShortcut.Unregister(a.hotkeys.seqPaste)
 			a.hotkeys.seqPaste = ""
 		}
+		a.unregisterQuickPasteHotkeys()
 		a.stopOutsideClickWatch()
 		a.stopKeyRouting()
 		a.stopEdgeDocking()
