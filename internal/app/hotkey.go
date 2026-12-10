@@ -122,12 +122,16 @@ func (a *clipApp) conflictsWithGlobalHotkey(target, combo string) bool {
 	return false
 }
 
+func (a *clipApp) setHotkeyOccupiedStatus(combo string) {
+	a.setStatus(locales.SettingsHotkeyOccupied(formatHotkeyDisplay(combo)))
+}
+
 func (a *clipApp) applyHotkey(combo string) {
 	if a.conflictsWithGlobalHotkey(recordTargetGlobal, combo) {
 		if a.hotkeys.toggle != "" && !(supportsWinVOverride() && a.settings.OverrideWinV) && mygo.App.IsReady() && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.toggle) {
 			_ = mygo.GlobalShortcut.Register(a.hotkeys.toggle, a.togglePanel)
 		}
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	if err := a.switchHotkey(combo); err != nil {
@@ -137,7 +141,7 @@ func (a *clipApp) applyHotkey(combo string) {
 				_ = mygo.GlobalShortcut.Register(a.hotkeys.toggle, a.togglePanel)
 			}
 		}
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	a.settings.Hotkey = combo
@@ -150,13 +154,13 @@ func (a *clipApp) applyGlobalPlainPasteHotkey(combo string) {
 		if mygo.App.IsReady() && a.hotkeys.plainPaste != "" && !mygo.GlobalShortcut.IsRegistered(a.hotkeys.plainPaste) {
 			_ = mygo.GlobalShortcut.Register(a.hotkeys.plainPaste, a.pasteLatestPlainTextGlobal)
 		}
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	oldKey := a.hotkeys.plainPaste
 	if err := a.switchGlobalPlainPasteHotkey(combo); err != nil {
 		a.settings.GlobalPlainPasteHotkey = oldKey
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	a.settings.GlobalPlainPasteHotkey = combo
@@ -207,14 +211,14 @@ func (a *clipApp) applySequentialPasteHotkey(combo string) {
 	combo = strings.TrimSpace(combo)
 	if a.conflictsWithGlobalHotkey(recordTargetSeqPaste, combo) {
 		a.syncSequentialPasteHotkey()
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	oldSetting := a.settings.SequentialPasteHotkey
 	a.settings.SequentialPasteHotkey = combo
 	if err := a.switchSequentialPasteHotkey(combo); err != nil {
 		a.settings.SequentialPasteHotkey = oldSetting
-		a.setStatus(locales.SettingsHotkeyOccupied(combo))
+		a.setHotkeyOccupiedStatus(combo)
 		return
 	}
 	a.persistSettings()
@@ -345,6 +349,79 @@ func modifierPartsForOS(goos string, mods ui.Modifiers) []string {
 		}
 	}
 	return parts
+}
+
+// formatHotkeyDisplay formats a stored hotkey combo for tooltip/search/status display on the current OS.
+func formatHotkeyDisplay(combo string) string {
+	return formatHotkeyDisplayForOS(currentOS, combo)
+}
+
+// formatHotkeyDisplayForOS formats a stored hotkey combo into human-readable modifier names
+// (e.g. Option+V on darwin, Alt+V on Windows/other platforms).
+func formatHotkeyDisplayForOS(goos, combo string) string {
+	combo = strings.TrimSpace(combo)
+	if goos != "darwin" || combo == "" {
+		return combo
+	}
+	parts := strings.Split(combo, "+")
+	out := make([]string, 0, len(parts))
+	for _, raw := range parts {
+		part := strings.TrimSpace(raw)
+		if part == "" {
+			continue
+		}
+		switch strings.ToLower(part) {
+		case "alt", "option":
+			out = append(out, "Option")
+		case "win", "super", "cmd", "command":
+			out = append(out, "Cmd")
+		case "ctrl", "control":
+			out = append(out, "Ctrl")
+		case "shift":
+			out = append(out, "Shift")
+		default:
+			out = append(out, part)
+		}
+	}
+	return strings.Join(out, "+")
+}
+
+// formatHotkeySymbolsForOS formats a hotkey combo using compact macOS modifier
+// symbols (⌃, ⌥, ⇧, ⌘) on darwin, returning combo unchanged on other platforms.
+func formatHotkeySymbolsForOS(goos, combo string) string {
+	combo = strings.TrimSpace(combo)
+	if goos != "darwin" || combo == "" {
+		return combo
+	}
+	parts := strings.Split(combo, "+")
+	out := make([]string, 0, len(parts))
+	hasSymbol := false
+	for _, raw := range parts {
+		part := strings.TrimSpace(raw)
+		if part == "" {
+			continue
+		}
+		switch strings.ToLower(part) {
+		case "ctrl", "control":
+			out = append(out, "⌃")
+			hasSymbol = true
+		case "alt", "option":
+			out = append(out, "⌥")
+			hasSymbol = true
+		case "shift":
+			out = append(out, "⇧")
+			hasSymbol = true
+		case "cmd", "command", "super", "win":
+			out = append(out, "⌘")
+			hasSymbol = true
+		default:
+			out = append(out, part)
+		}
+	}
+	if !hasSymbol {
+		return combo
+	}
+	return strings.Join(out, " ")
 }
 
 func isFunctionKey(k ui.Key) bool {

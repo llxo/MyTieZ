@@ -1251,8 +1251,8 @@ func TestMultiDimensionalSortAndUsageTracking(t *testing.T) {
 }
 
 func TestNormalizeQuickPasteModifierForOS(t *testing.T) {
-	if got := normalizeQuickPasteModifier("cmd", "darwin"); got != "cmd" {
-		t.Fatalf("expected cmd preserved on darwin, got %q", got)
+	if got := normalizeQuickPasteModifier("cmd", "darwin"); got != "none" {
+		t.Fatalf("expected cmd cleared on darwin, got %q", got)
 	}
 	if got := normalizeQuickPasteModifier("cmd", "windows"); got != "none" {
 		t.Fatalf("expected cmd cleared on windows, got %q", got)

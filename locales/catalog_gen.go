@@ -1676,16 +1676,6 @@ func (msgs Messages) SettingsQuickPasteOptionA11y() string {
 	return Catalog.Format(msgs.locale, "settingsQuickPasteOptionA11y", nil)
 }
 
-// SettingsQuickPasteCmdA11y says "快捷粘贴Cmd"
-// in the language the app shows.
-func SettingsQuickPasteCmdA11y() string { return In(i18n.Locale()).SettingsQuickPasteCmdA11y() }
-
-// SettingsQuickPasteCmdA11y says "快捷粘贴Cmd"
-// in the language of msgs.
-func (msgs Messages) SettingsQuickPasteCmdA11y() string {
-	return Catalog.Format(msgs.locale, "settingsQuickPasteCmdA11y", nil)
-}
-
 // SettingsQuickPasteCtrlA11y says "快捷粘贴Ctrl"
 // in the language the app shows.
 func SettingsQuickPasteCtrlA11y() string { return In(i18n.Locale()).SettingsQuickPasteCtrlA11y() }

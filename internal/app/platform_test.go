@@ -41,7 +41,7 @@ func TestPlatformDefaultsAndHelpersForDarwin(t *testing.T) {
 	}
 
 	shortcuts := defaultGlobalShortcutsForOS("darwin")
-	if !slices.Equal(shortcuts, []string{"Cmd+Shift+V", "Ctrl+Shift+V", "Alt+Shift+V"}) {
+	if !slices.Equal(shortcuts, []string{"Alt+V", "Cmd+Shift+V", "Ctrl+Shift+V"}) {
 		t.Fatalf("unexpected darwin default shortcuts: %v", shortcuts)
 	}
 
@@ -208,24 +208,60 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 		t.Fatalf("expected AutoHide setting visible on darwin")
 	}
 
-	// 3. Shortcuts group on darwin: hides Win+V override, adapts QuickPaste to Option/Cmd/Ctrl.
+	// 3. Shortcuts group on darwin: hides Win+V override, adapts QuickPaste to Option/Ctrl.
 	if err := tt.Click(msgs.SettingsGroupShortcuts()); err != nil {
 		t.Fatalf("click shortcuts nav: %v", err)
 	}
 	if tt.HasText(msgs.SettingsOverrideWinV()) {
 		t.Fatalf("did not expect Win+V override on darwin")
 	}
-	for _, want := range []string{"Option+1~9", "Cmd+1~9", "Ctrl+1~9"} {
-		if !tt.HasText(want) {
-			t.Fatalf("expected quick paste option %q on darwin, texts=%q", want, tt.Texts())
+	quickOpts := []string{
+		msgs.SettingsQuickPasteOffA11y(),
+		msgs.SettingsQuickPasteOptionA11y(),
+		msgs.SettingsQuickPasteCtrlA11y(),
+	}
+	var firstY float32
+	for i, a11y := range quickOpts {
+		r, ok := tt.Find(a11y)
+		if !ok {
+			t.Fatalf("expected quick paste option %q on darwin, texts=%q", a11y, tt.Texts())
+		}
+		if i == 0 {
+			firstY = r.Y
+		} else if r.Y != firstY {
+			t.Fatalf("expected quick paste option %q to stay on single row (y=%v vs %v)", a11y, r.Y, firstY)
 		}
 	}
-	if err := tt.Click(msgs.SettingsQuickPasteCmdA11y()); err != nil {
-		t.Fatalf("click Cmd+1~9 option: %v", err)
+	if tt.HasText("Cmd+1~9") {
+		t.Fatalf("did not expect Cmd+1~9 option on darwin")
 	}
-	if a.settings.QuickPasteModifier != "cmd" {
-		t.Fatalf("expected QuickPasteModifier=cmd, got %q", a.settings.QuickPasteModifier)
+	if err := tt.Click(msgs.SettingsQuickPasteOptionA11y()); err != nil {
+		t.Fatalf("click Option+1~9 option: %v", err)
 	}
+	if a.settings.QuickPasteModifier != "alt" {
+		t.Fatalf("expected QuickPasteModifier=alt, got %q", a.settings.QuickPasteModifier)
+	}
+
+	// Verify 352px macOS narrow window still keeps all 3 QuickPaste pills on a single horizontal row.
+	a.settingsSearch.open = true
+	a.settingsSearch.query = msgs.SettingsQuickPaste()
+	narrowTT := ui.NewTester(a.view, 352, 400)
+	narrowTT.SetLocale("zh-Hans")
+	narrowTT.Frame()
+	var narrowY float32
+	for i, a11y := range quickOpts {
+		r, ok := narrowTT.Find(a11y)
+		if !ok {
+			t.Fatalf("narrow 352px: expected quick paste option %q", a11y)
+		}
+		if i == 0 {
+			narrowY = r.Y
+		} else if r.Y != narrowY {
+			t.Fatalf("narrow 352px: expected quick paste option %q on single row (y=%v vs %v)", a11y, r.Y, narrowY)
+		}
+	}
+	a.settingsSearch.open = false
+	a.settingsSearch.query = ""
 
 	// 4. Clipboard group on darwin: hides PasteMethod selector.
 	if err := tt.Click(msgs.SettingsGroupClipboard()); err != nil {
@@ -481,5 +517,67 @@ func TestStartupAccessibilityGuidePromptsOnceWhenUntrusted(t *testing.T) {
 	a.maybePromptAccessibilityOnShow()
 	if ensureCalls != 1 || a.toast.message != "" {
 		t.Fatalf("expected no duplicate startup prompt, ensureCalls=%d msg=%q", ensureCalls, a.toast.message)
+	}
+}
+
+func TestDarwinHotkeyDisplaySymbolsAndEdgeCases(t *testing.T) {
+	if got := formatHotkeyDisplayForOS("darwin", "Alt+V"); got != "Option+V" {
+		t.Fatalf("darwin Alt+V display = %q, want Option+V", got)
+	}
+	if got := formatHotkeyDisplayForOS("darwin", "Alt+Shift+V"); got != "Option+Shift+V" {
+		t.Fatalf("darwin Alt+Shift+V display = %q, want Option+Shift+V", got)
+	}
+	if got := formatHotkeyDisplayForOS("darwin", "Win+V"); got != "Cmd+V" {
+		t.Fatalf("darwin Win+V display = %q, want Cmd+V", got)
+	}
+	if got := formatHotkeyDisplayForOS("darwin", "F8"); got != "F8" {
+		t.Fatalf("darwin F8 display = %q, want F8", got)
+	}
+	if got := formatHotkeyDisplayForOS("windows", "Alt+V"); got != "Alt+V" {
+		t.Fatalf("windows Alt+V display = %q, want Alt+V", got)
+	}
+
+	if got := formatHotkeySymbolsForOS("windows", "Alt+V"); got != "Alt+V" {
+		t.Fatalf("expected windows hotkeys to stay plain text, got %q", got)
+	}
+	if got := formatHotkeySymbolsForOS("darwin", "F8"); got != "F8" {
+		t.Fatalf("expected single function key F8 to stay plain text, got %q", got)
+	}
+	if got := formatHotkeySymbolsForOS("darwin", ""); got != "" {
+		t.Fatalf("expected empty combo to return empty, got %q", got)
+	}
+	if got := formatHotkeySymbolsForOS("darwin", "关闭"); got != "关闭" {
+		t.Fatalf("expected Off label to stay unchanged, got %q", got)
+	}
+	if got := formatHotkeySymbolsForOS("darwin", "Alt+Shift+V"); got != "⌥ ⇧ V" {
+		t.Fatalf("unexpected darwin Alt+Shift+V symbols: got %q", got)
+	}
+	if got := formatHotkeySymbolsForOS("darwin", "Ctrl+Cmd+..."); got != "⌃ ⌘ ..." {
+		t.Fatalf("unexpected darwin recording symbols: got %q", got)
+	}
+
+	// Verify rendered Settings Shortcuts view on darwin renders Unicode modifier symbols
+	// instead of literal "Alt+V" / "Alt+Shift+V", while still matching "Option" in Settings search.
+	withCurrentOS(t, "darwin")
+	_, a := newTestAppWithStore(t)
+	a.settingsPage.open = true
+	a.expanded.shortcuts = true
+	a.settingsPage.scroll.Y = 145
+	tt := ui.NewTester(a.view, 352, 400)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if tt.HasText("Alt+V") || tt.HasText("Alt+Shift+V") {
+		t.Fatalf("did not expect literal Windows Alt text in darwin hotkey pills, texts=%q", tt.Texts())
+	}
+	if !tt.HasText("⌥ V") || !tt.HasText("⌥ ⇧ V") || !tt.HasText("⌥ 1~9") || !tt.HasText("⌃ 1~9") || !tt.HasText("关闭") {
+		t.Fatalf("expected darwin modifier symbols and Off pill rendered, texts=%q", tt.Texts())
+	}
+
+	a.settingsSearch.open = true
+	a.settingsSearch.query = "Option"
+	tt.Frame()
+	msgs := locales.In("zh-Hans")
+	if !tt.HasText(msgs.SettingsHotkey()) || !tt.HasText(msgs.SettingsSeqPasteHotkey()) {
+		t.Fatalf("expected searching Option on darwin to find hotkey settings, texts=%q", tt.Texts())
 	}
 }

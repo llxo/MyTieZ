@@ -957,11 +957,6 @@ func (a *clipApp) handleQuickPasteShortcut(c *ui.Context) {
 		mod = ui.Alt
 	case "ctrl":
 		mod = ui.Ctrl
-	case "cmd":
-		if !isDarwin() {
-			return
-		}
-		mod = ui.Super
 	default:
 		return
 	}

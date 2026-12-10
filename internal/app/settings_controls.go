@@ -410,17 +410,32 @@ func (a *clipApp) renderHotkeyRecorderRow(c *ui.Context, spec hotkeyRecorderSpec
 			}
 
 			labelText := spec.current
-			if labelText == "" {
+			isHotkeyText := labelText != ""
+			if !isHotkeyText {
 				labelText = spec.emptyLabel
+				isHotkeyText = labelText != "" && labelText != msgs.SettingsQuickPasteOff()
 			}
+			displayText := labelText
 			if recording {
-				labelText = recordingHotkeyLabel(msgs, a.hotkeyRec.mods)
+				if a.hotkeyRec.mods != 0 {
+					displayText = formatHotkeySymbolsForOS(currentOS, recordingHotkeyLabel(msgs, a.hotkeyRec.mods))
+				} else {
+					displayText = msgs.SettingsHotkeyPrompt()
+				}
+			} else if isHotkeyText {
+				displayText = formatHotkeySymbolsForOS(currentOS, labelText)
 			}
 
 			recBtn := ui.ButtonBase(c.Key(spec.key)).Bind(spec.handle).
 				Height(m.PillHeight).MinWidth(108).Padding(0, 12).Radius(m.ControlRadius(m.PillHeight)).
 				Center().Label(spec.recA11y).
 				HandleInput(a.handleHotkeyInput)
+			if !recording && isHotkeyText && isDarwin() {
+				if tip := formatHotkeyDisplay(labelText); tip != "" {
+					recBtn.Description(tip)
+					a.attachTooltip(c, recBtn, tip)
+				}
+			}
 
 			bg, border, borderW, fg := t.Surface, t.Border.Alpha(0.7), float32(1), t.Text
 			if recording {
@@ -443,7 +458,7 @@ func (a *clipApp) renderHotkeyRecorderRow(c *ui.Context, spec hotkeyRecorderSpec
 			recBtn.Background(bg).Border(borderW, border).Transition(mo.Color).
 				OnClick(spec.onStart).
 				Children(func() {
-					ui.Text(c, labelText).FontSize(14).FontWeight(500).TextColor(fg)
+					ui.Text(c, displayText).FontSize(14).FontWeight(500).TextColor(fg).SingleLine()
 				})
 		})
 	})

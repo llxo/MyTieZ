@@ -10,7 +10,7 @@
 
 - **隐藏平台不兼容设置项**：由 [platform.go](../internal/app/platform.go) 统一提供能力开关，并通过 [settings_groups.go](../internal/app/settings_groups.go) / [settings_view.go](../internal/app/settings_view.go) 的声明式 `hidden` 字段在 macOS 上直接隐藏不适用项，同步过滤搜索词与空分组。
 - **底层保留静默能力守卫**：防止导入 Windows 备份配置或程序内部调用触发 Windows 专有路径（不再保留 UI 弹窗拦截提示）。
-- **已完成的平台体验优化**：macOS 登录自启开关与文案、数字键快捷粘贴（`Option+1~9` / `Cmd+1~9` / `Ctrl+1~9`）、`NSFontManager` 实时本地化字体名及虚拟化字体选择器、复制规则无 `.exe` 示例与密码管理器预设、保留菜单栏图标及 `Terminal` 预设默认字体 `Menlo`。
+- **已完成的平台体验优化**：macOS 登录自启开关与文案、数字键快捷粘贴（`Option+1~9` / `Ctrl+1~9`）、`NSFontManager` 实时本地化字体名及虚拟化字体选择器、复制规则无 `.exe` 示例与密码管理器预设、保留菜单栏图标及 `Terminal` 预设默认字体 `Menlo`。
 
 ---
 
@@ -47,7 +47,7 @@
 - **后台驻留与托盘**：`mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)`、`OnWindowAllClosed` 保活、`LSUIElement: true`（[mygo.json](../mygo.json)）、标准开机自启（`mygo.App.SetOpenAtLogin`）。
 - **自动更新**：已通过 `supportsAutoUpdater()` 开启启动定时检查与「关于」页手动检查更新（[platform.go](../internal/app/platform.go)）。
 - **辅助功能权限引导**：首次显示面板时主动检测并引导授权；前台点击或后台全局快捷键触发粘贴未授权时弹出带「前往授权」按钮的 Toast，并在设置页「粘贴行为」分组提供权限状态展示与系统设置入口（[panel.go](../internal/app/panel.go)、[clipboard.go](../internal/app/clipboard.go)、[settings_groups.go](../internal/app/settings_groups.go)）。
-- **热键与修饰键**：默认热键 `Cmd+Shift+V`（[settings.go](../internal/store/settings.go)）、修饰键展示 `Cmd`（[hotkey.go](../internal/app/hotkey.go)）。
+- **热键与修饰键**：默认热键 `⌥+V`（，[settings.go](../internal/store/settings.go)）、修饰键展示 `Cmd`（[hotkey.go](../internal/app/hotkey.go)）。
 - **浮层置顶**：[platform.go](../internal/app/platform.go) 保持面板处于浮层置顶级别，避免非激活 `NSPanel` 呼出后被其他应用遮挡。
 - **数据目录、字体与外部打开**：默认数据目录优先 `os.UserConfigDir()`（[store.go](../internal/store/store.go)）；非 Windows 下不硬编码 `Microsoft YaHei UI`（[presets.go](../internal/theme/presets.go)、[font_picker.go](../internal/app/font_picker.go)）；外部程序通过 `open -a` 启动并默认定位 `/Applications`（[open.go](../internal/app/open.go)）。
 

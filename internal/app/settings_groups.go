@@ -216,7 +216,7 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 			},
 			{
 				section:  msgs.SettingsSectionPanelHotkey(),
-				keywords: []string{msgs.SettingsHotkey(), msgs.SettingsHotkeyDesc(), a.settings.Hotkey, "hotkey shortcut 热键"},
+				keywords: []string{msgs.SettingsHotkey(), msgs.SettingsHotkeyDesc(), a.settings.Hotkey, formatHotkeyDisplay(a.settings.Hotkey), "hotkey shortcut 热键"},
 				render:   func() { a.renderHotkeyRecorder(c) },
 			},
 			{
@@ -228,12 +228,12 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 			},
 			{
 				section:  msgs.SettingsSectionPasteHotkey(),
-				keywords: []string{msgs.SettingsGlobalPlainPasteHotkey(), msgs.SettingsGlobalPlainPasteDesc(), a.settings.GlobalPlainPasteHotkey, "plain text 纯文本 去格式"},
+				keywords: []string{msgs.SettingsGlobalPlainPasteHotkey(), msgs.SettingsGlobalPlainPasteDesc(), a.settings.GlobalPlainPasteHotkey, formatHotkeyDisplay(a.settings.GlobalPlainPasteHotkey), "plain text 纯文本 去格式"},
 				render:   func() { a.renderGlobalPlainPasteHotkeyRecorder(c) },
 			},
 			{
 				section:  msgs.SettingsSectionPasteHotkey(),
-				keywords: []string{msgs.SettingsSeqPasteHotkey(), msgs.SettingsSeqPasteHotkeyDesc(), a.settings.SequentialPasteHotkey, "sequential queue 顺序 队列"},
+				keywords: []string{msgs.SettingsSeqPasteHotkey(), msgs.SettingsSeqPasteHotkeyDesc(), a.settings.SequentialPasteHotkey, formatHotkeyDisplay(a.settings.SequentialPasteHotkey), "sequential queue 顺序 队列"},
 				render:   func() { a.renderSeqPasteHotkeyRecorder(c) },
 			},
 		},
@@ -659,7 +659,7 @@ func (a *clipApp) renderFollowMouseGroup(c *ui.Context, msgs locales.Messages) {
 
 func quickPasteKeywords(msgs locales.Messages) []string {
 	if isDarwin() {
-		return []string{msgs.SettingsQuickPaste(), "Option+1~9", "Cmd+1~9", "Ctrl+1~9", "number quick paste 数字"}
+		return []string{msgs.SettingsQuickPaste(), "Option+1~9", "Ctrl+1~9", "number quick paste 数字"}
 	}
 	return []string{msgs.SettingsQuickPaste(), "Alt+1~9", "Ctrl+1~9", "number quick paste 数字"}
 }
@@ -668,9 +668,8 @@ func (a *clipApp) quickPasteOptions(msgs locales.Messages) []choiceOption {
 	if isDarwin() {
 		return []choiceOption{
 			{label: msgs.SettingsQuickPasteOff(), a11y: msgs.SettingsQuickPasteOffA11y(), active: a.settings.QuickPasteModifier == "none", onClick: func() { a.setQuickPasteModifier("none") }},
-			{label: "Option+1~9", a11y: msgs.SettingsQuickPasteOptionA11y(), active: a.settings.QuickPasteModifier == "alt", onClick: func() { a.setQuickPasteModifier("alt") }},
-			{label: "Cmd+1~9", a11y: msgs.SettingsQuickPasteCmdA11y(), active: a.settings.QuickPasteModifier == "cmd", onClick: func() { a.setQuickPasteModifier("cmd") }},
-			{label: "Ctrl+1~9", a11y: msgs.SettingsQuickPasteCtrlA11y(), active: a.settings.QuickPasteModifier == "ctrl", onClick: func() { a.setQuickPasteModifier("ctrl") }},
+			{label: "⌥ 1~9", a11y: msgs.SettingsQuickPasteOptionA11y(), tooltip: "Option+1~9", active: a.settings.QuickPasteModifier == "alt", onClick: func() { a.setQuickPasteModifier("alt") }},
+			{label: "⌃ 1~9", a11y: msgs.SettingsQuickPasteCtrlA11y(), tooltip: "Ctrl+1~9", active: a.settings.QuickPasteModifier == "ctrl", onClick: func() { a.setQuickPasteModifier("ctrl") }},
 		}
 	}
 	return []choiceOption{
