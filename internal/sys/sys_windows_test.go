@@ -40,6 +40,61 @@ func TestKeyRouterPredicate(t *testing.T) {
 	}
 }
 
+func TestHeldModifiersAndReleaseInputs(t *testing.T) {
+	// No modifiers held -> empty release inputs.
+	held, hasAltOrWin := heldModifiers(func(uint32) bool { return false })
+	if len(held) != 0 || hasAltOrWin {
+		t.Fatalf("expected no held modifiers, got held=%+v hasAltOrWin=%v", held, hasAltOrWin)
+	}
+	if inputs := buildModifierReleaseInputs(held, hasAltOrWin); len(inputs) != 0 {
+		t.Fatalf("expected no inputs when no modifiers held, got %d", len(inputs))
+	}
+
+	// Alt+Shift (Left Alt + Left Shift): masks Alt first, then releases only held LShift + LMenu.
+	held, hasAltOrWin = heldModifiers(func(vk uint32) bool {
+		return vk == vkLMenu || vk == vkLShift
+	})
+	if !hasAltOrWin || len(held) != 2 {
+		t.Fatalf("expected LMenu+LShift with hasAltOrWin=true, got held=%+v hasAltOrWin=%v", held, hasAltOrWin)
+	}
+	inputs := buildModifierReleaseInputs(held, hasAltOrWin)
+	if len(inputs) != 4 {
+		t.Fatalf("expected 4 inputs (mask down/up + 2 modifier ups), got %d", len(inputs))
+	}
+	if inputs[0].ki.wVk != vkMaskKey || inputs[0].ki.dwFlags != 0 ||
+		inputs[1].ki.wVk != vkMaskKey || inputs[1].ki.dwFlags != keyeventfKeyUp {
+		t.Fatalf("expected vkMaskKey down+up prefix, got %+v %+v", inputs[0].ki, inputs[1].ki)
+	}
+	if inputs[2].ki.wVk != uint16(vkLShift) || inputs[2].ki.dwFlags != keyeventfKeyUp ||
+		inputs[3].ki.wVk != uint16(vkLMenu) || inputs[3].ki.dwFlags != keyeventfKeyUp {
+		t.Fatalf("unexpected left modifier release inputs: %+v %+v", inputs[2].ki, inputs[3].ki)
+	}
+
+	// Right Ctrl + Right Alt: both must include KEYEVENTF_EXTENDEDKEY.
+	held, hasAltOrWin = heldModifiers(func(vk uint32) bool {
+		return vk == vkRControl || vk == vkRMenu
+	})
+	inputs = buildModifierReleaseInputs(held, hasAltOrWin)
+	if len(inputs) != 4 {
+		t.Fatalf("expected 4 inputs for RCtrl+RAlt, got %d", len(inputs))
+	}
+	for _, inp := range inputs[2:] {
+		if inp.ki.dwFlags != (keyeventfKeyUp | keyeventfExtended) {
+			t.Fatalf("expected extended key-up for right modifier %#x, got flags=%#x", inp.ki.wVk, inp.ki.dwFlags)
+		}
+	}
+
+	// Left Ctrl only: must NOT emit vkMaskKey.
+	held, hasAltOrWin = heldModifiers(func(vk uint32) bool { return vk == vkLControl })
+	if hasAltOrWin || len(held) != 1 {
+		t.Fatalf("expected only LControl without Alt/Win, got held=%+v hasAltOrWin=%v", held, hasAltOrWin)
+	}
+	inputs = buildModifierReleaseInputs(held, hasAltOrWin)
+	if len(inputs) != 1 || inputs[0].ki.wVk != uint16(vkLControl) || inputs[0].ki.dwFlags != keyeventfKeyUp {
+		t.Fatalf("unexpected LControl-only inputs: %+v", inputs)
+	}
+}
+
 func TestWriteDIBInto(t *testing.T) {
 	checkHeader := func(t *testing.T, buf []byte, w, h int) {
 		t.Helper()

@@ -5,6 +5,7 @@ package sys
 import (
 	"errors"
 	"os/exec"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,13 +13,24 @@ import (
 )
 
 const (
-	kVKANSIV                         uint16 = 0x09
-	kCGEventFlagMaskCommand          uint64 = 1 << 20
-	kCGHIDEventTap                   uint32 = 0
+	kVKANSIV                          uint16 = 0x09
+	kCGEventFlagMaskShift             uint64 = 1 << 17
+	kCGEventFlagMaskControl           uint64 = 1 << 18
+	kCGEventFlagMaskAlternate         uint64 = 1 << 19
+	kCGEventFlagMaskCommand           uint64 = 1 << 20
+	kCGEventFlagMaskPasteModifiers           = kCGEventFlagMaskShift | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand
+	kCGHIDEventTap                    uint32 = 0
+	kCGEventSourceStatePrivate        int32  = -1
 	kCGEventSourceStateHIDSystemState int32  = 1
+
+	darwinModifierReleaseWaitMax  = 180 * time.Millisecond
+	darwinModifierReleaseWaitStep = 10 * time.Millisecond
 )
 
-var axPrompted atomic.Bool
+var (
+	axPrompted atomic.Bool
+	pasteMu    sync.Mutex
+)
 
 // CancelGameModePaste is a no-op on macOS.
 func CancelGameModePaste() {}
@@ -91,6 +103,23 @@ func EnsurePastePermission() error {
 	return nil
 }
 
+func waitForDarwinModifiersRelease() {
+	if cgEventSourceFlagsState == nil {
+		return
+	}
+	if cgEventSourceFlagsState(kCGEventSourceStateHIDSystemState)&kCGEventFlagMaskPasteModifiers == 0 {
+		return
+	}
+	deadline := time.Now().Add(darwinModifierReleaseWaitMax)
+	for time.Now().Before(deadline) {
+		time.Sleep(darwinModifierReleaseWaitStep)
+		if cgEventSourceFlagsState(kCGEventSourceStateHIDSystemState)&kCGEventFlagMaskPasteModifiers == 0 {
+			time.Sleep(15 * time.Millisecond)
+			return
+		}
+	}
+}
+
 // SendPasteWith posts a synthetic Cmd+V keystroke via CoreGraphics on macOS.
 func SendPasteWith(method, text string, isTextKind bool) error {
 	if err := EnsurePastePermission(); err != nil {
@@ -100,7 +129,12 @@ func SendPasteWith(method, text string, isTextKind bool) error {
 		return errors.New("macOS CoreGraphics symbols unavailable")
 	}
 
-	src := cgEventSourceCreate(kCGEventSourceStateHIDSystemState)
+	pasteMu.Lock()
+	defer pasteMu.Unlock()
+
+	waitForDarwinModifiersRelease()
+
+	src := cgEventSourceCreate(kCGEventSourceStatePrivate)
 	if src != 0 {
 		defer cfRelease(src)
 	}
@@ -120,7 +154,7 @@ func SendPasteWith(method, text string, isTextKind bool) error {
 	cgEventSetFlags(up, kCGEventFlagMaskCommand)
 
 	cgEventPost(kCGHIDEventTap, down)
-	time.Sleep(15 * time.Millisecond)
+	time.Sleep(25 * time.Millisecond)
 	cgEventPost(kCGHIDEventTap, up)
 	return nil
 }

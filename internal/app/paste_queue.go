@@ -99,6 +99,9 @@ func (a *clipApp) startManualPasteQueue(ids []int64) {
 }
 
 func (a *clipApp) pasteNextInQueue() {
+	if a.hotkeyRec.recording {
+		return
+	}
 	if len(a.queue.items) == 0 || a.store == nil {
 		a.syncSequentialPasteHotkey()
 		return
@@ -121,16 +124,20 @@ func (a *clipApp) pasteNextInQueue() {
 		a.syncSequentialPasteHotkey()
 		return
 	}
+	panelVisible := a.panel != nil && a.panel.IsVisible()
+	if !a.pasteItemWithOptions(nextItem, pasteOptions{
+		plainText:      false,
+		forcePaste:     true,
+		fromBackground: !panelVisible,
+	}) {
+		a.queue.items = append([]int64{nextItem.ID}, a.queue.items...)
+		a.syncSequentialPasteHotkey()
+		return
+	}
 	a.queue.lastWasPaste = true
 	if len(a.queue.items) == 0 {
 		a.syncSequentialPasteHotkey()
 	}
-	panelVisible := a.panel != nil && a.panel.IsVisible()
-	a.pasteItemWithOptions(nextItem, pasteOptions{
-		plainText:      false,
-		forcePaste:     true,
-		fromBackground: !panelVisible,
-	})
 }
 
 func (a *clipApp) clearPasteQueue() {

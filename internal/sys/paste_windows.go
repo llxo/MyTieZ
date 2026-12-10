@@ -4,6 +4,7 @@ package sys
 
 import (
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
@@ -17,6 +18,7 @@ var (
 	procSendInput     = user32.NewProc("SendInput")
 	procMapVirtualKey = user32.NewProc("MapVirtualKeyW")
 	gameModeSeq       atomic.Uint64
+	pasteMu           sync.Mutex
 )
 
 const (
@@ -83,14 +85,98 @@ func scanCode(vk uint16) uint16 {
 	return uint16(sc)
 }
 
-func releaseModifiers() {
-	_ = sendInputs(
-		inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkLWin, dwFlags: keyeventfKeyUp}},
-		inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkRWin, dwFlags: keyeventfKeyUp}},
-		inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkShift, dwFlags: keyeventfKeyUp}},
-		inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkControl, dwFlags: keyeventfKeyUp}},
-		inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkMenu, dwFlags: keyeventfKeyUp}},
-	)
+type modifierKeySpec struct {
+	vk       uint16
+	extended bool
+}
+
+var physicalModifierKeys = []modifierKeySpec{
+	{vk: vkLWin, extended: true},
+	{vk: vkRWin, extended: true},
+	{vk: uint16(vkLShift)},
+	{vk: uint16(vkRShift)},
+	{vk: uint16(vkLControl)},
+	{vk: uint16(vkRControl), extended: true},
+	{vk: uint16(vkLMenu)},
+	{vk: uint16(vkRMenu), extended: true},
+}
+
+const (
+	modifierReleaseWaitMax  = 180 * time.Millisecond
+	modifierReleaseWaitStep = 10 * time.Millisecond
+)
+
+func heldModifiers(isDown func(uint32) bool) (held []modifierKeySpec, hasAltOrWin bool) {
+	for _, m := range physicalModifierKeys {
+		if isDown(uint32(m.vk)) {
+			held = append(held, m)
+			if m.vk == uint16(vkLMenu) || m.vk == uint16(vkRMenu) || m.vk == vkLWin || m.vk == vkRWin {
+				hasAltOrWin = true
+			}
+		}
+	}
+	return held, hasAltOrWin
+}
+
+func buildModifierReleaseInputs(held []modifierKeySpec, maskAltOrWin bool) []inputStruct {
+	if len(held) == 0 {
+		return nil
+	}
+	capHint := len(held)
+	if maskAltOrWin {
+		capHint += 2
+	}
+	inputs := make([]inputStruct, 0, capHint)
+	if maskAltOrWin {
+		inputs = append(inputs,
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkMaskKey}},
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkMaskKey, dwFlags: keyeventfKeyUp}},
+		)
+	}
+	for _, m := range held {
+		flags := uint32(keyeventfKeyUp)
+		if m.extended {
+			flags |= keyeventfExtended
+		}
+		inputs = append(inputs, inputStruct{
+			inputType: inputKeyboard,
+			ki: keyboardInput{
+				wVk:     m.vk,
+				wScan:   scanCode(m.vk),
+				dwFlags: flags,
+			},
+		})
+	}
+	return inputs
+}
+
+// prepareModifiersForPaste clears physical hotkey modifiers before injecting a
+// paste chord: it masks Alt/Win first so releasing them never activates the
+// foreground window's menu bar or Start menu, waits briefly for the user to
+// lift held keys naturally, and only synthesizes key-up for keys still held.
+func prepareModifiersForPaste() {
+	held, hasAltOrWin := heldModifiers(keyDownAsync)
+	if len(held) == 0 {
+		return
+	}
+	if hasAltOrWin {
+		sendWinMaskKey()
+	}
+
+	deadline := time.Now().Add(modifierReleaseWaitMax)
+	for time.Now().Before(deadline) {
+		time.Sleep(modifierReleaseWaitStep)
+		held, hasAltOrWin = heldModifiers(keyDownAsync)
+		if len(held) == 0 {
+			time.Sleep(15 * time.Millisecond)
+			return
+		}
+	}
+
+	if inputs := buildModifierReleaseInputs(held, hasAltOrWin); len(inputs) > 0 {
+		_ = sendInputs(inputs...)
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 // CancelGameModePaste aborts any in-flight game_mode keystroke injection.
@@ -102,8 +188,10 @@ func CancelGameModePaste() {
 // specified method ("auto", "shift_insert", "ctrl_v", "ctrl_shift_v", or "game_mode").
 func SendPasteWith(method, text string, isTextKind bool) error {
 	seq := gameModeSeq.Add(1)
-	releaseModifiers()
-	time.Sleep(50 * time.Millisecond)
+	pasteMu.Lock()
+	defer pasteMu.Unlock()
+
+	prepareModifiersForPaste()
 
 	effective := method
 	if effective == "auto" {
@@ -119,32 +207,52 @@ func SendPasteWith(method, text string, isTextKind bool) error {
 		shiftScan := scanCode(vkShift)
 		vScan := scanCode(vkV)
 		if err := sendInputs(
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkControl, wScan: ctrlScan, dwFlags: keyeventfScancode}},
 			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkShift, wScan: shiftScan, dwFlags: keyeventfScancode}},
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: ctrlScan, dwFlags: keyeventfScancode}},
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: vScan, dwFlags: keyeventfScancode}},
 		); err != nil {
 			return err
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
+		if err := sendInputs(
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkV, wScan: vScan, dwFlags: keyeventfScancode}},
+		); err != nil {
+			return err
+		}
+		time.Sleep(30 * time.Millisecond)
+		if err := sendInputs(
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkV, wScan: vScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
+		); err != nil {
+			return err
+		}
+		time.Sleep(15 * time.Millisecond)
 		return sendInputs(
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: vScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: ctrlScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
 			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkShift, wScan: shiftScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkControl, wScan: ctrlScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
 		)
 
 	case "ctrl_v":
 		ctrlScan := scanCode(vkControl)
 		vScan := scanCode(vkV)
 		if err := sendInputs(
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: ctrlScan, dwFlags: keyeventfScancode}},
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: vScan, dwFlags: keyeventfScancode}},
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkControl, wScan: ctrlScan, dwFlags: keyeventfScancode}},
 		); err != nil {
 			return err
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
+		if err := sendInputs(
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkV, wScan: vScan, dwFlags: keyeventfScancode}},
+		); err != nil {
+			return err
+		}
+		time.Sleep(30 * time.Millisecond)
+		if err := sendInputs(
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkV, wScan: vScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
+		); err != nil {
+			return err
+		}
+		time.Sleep(15 * time.Millisecond)
 		return sendInputs(
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: vScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
-			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wScan: ctrlScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
+			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkControl, wScan: ctrlScan, dwFlags: keyeventfScancode | keyeventfKeyUp}},
 		)
 
 	case "game_mode":
@@ -158,19 +266,19 @@ func SendPasteWith(method, text string, isTextKind bool) error {
 		); err != nil {
 			return err
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
 		if err := sendInputs(
 			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkInsert, wScan: insertScan, dwFlags: keyeventfExtended | keyeventfScancode}},
 		); err != nil {
 			return err
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 		if err := sendInputs(
 			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkInsert, wScan: insertScan, dwFlags: keyeventfKeyUp | keyeventfExtended | keyeventfScancode}},
 		); err != nil {
 			return err
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
 		return sendInputs(
 			inputStruct{inputType: inputKeyboard, ki: keyboardInput{wVk: vkShift, wScan: shiftScan, dwFlags: keyeventfKeyUp | keyeventfScancode}},
 		)

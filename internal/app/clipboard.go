@@ -24,12 +24,18 @@ type clipWatchState struct {
 	paused        bool
 	stop          func()
 	ignoreHash    string
+	ignoreAltHash string
 	ignoreUntil   time.Time
 	ignoreClipSeq uint32
 }
 
 func (w *clipWatchState) markSelfCopyHash(hash string) {
-	w.ignoreHash = hash
+	w.markSelfCopyHashes(hash, "")
+}
+
+func (w *clipWatchState) markSelfCopyHashes(primary, alt string) {
+	w.ignoreHash = primary
+	w.ignoreAltHash = alt
 	w.ignoreUntil = time.Now().Add(1500 * time.Millisecond)
 }
 
@@ -533,11 +539,16 @@ func (a *clipApp) pasteItem(raw store.ClipItem, plainText bool) {
 	a.pasteItemWithOptions(raw, pasteOptions{plainText: plainText})
 }
 
-func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
+func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) bool {
 	plainText := opts.plainText
 	item := a.hydrateItem(raw)
-	if plainText && item.HTML != "" && item.Text != "" {
-		a.clipWatch.markSelfCopyHash(store.TextContentHash(item.Text, ""))
+	if item.HTML != "" && item.Text != "" {
+		plainHash := store.TextContentHash(item.Text, "")
+		if plainText {
+			a.clipWatch.markSelfCopyHash(plainHash)
+		} else {
+			a.clipWatch.markSelfCopyHashes(item.Hash, plainHash)
+		}
 	} else {
 		a.clipWatch.markSelfCopyHash(item.Hash)
 	}
@@ -545,7 +556,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	if mygo.App.IsReady() || writeClipItemFn != nil {
 		if err := writeClipItemFn(item, plainText); err != nil {
 			log.Printf("write clipboard: %v", err)
-			return
+			return false
 		}
 		a.clipWatch.captureIgnoreSeq()
 		if item.Kind == store.KindImage && mygo.App.IsReady() {
@@ -574,7 +585,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	}
 	if copyOnly {
 		a.setQuickStatus(locales.StatusCopied())
-		return
+		return true
 	}
 	if appIsReadyFn() && !opts.fromBackground {
 		if err := ensurePastePermissionFn(); errors.Is(err, sys.ErrAccessibilityPermission) {
@@ -582,7 +593,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 				a.reloadIfStale()
 			}
 			a.setAccessibilityGuideStatus()
-			return
+			return true
 		}
 	}
 	wasNoActivate := a.noActivate.active
@@ -642,6 +653,7 @@ func (a *clipApp) pasteItemWithOptions(raw store.ClipItem, opts pasteOptions) {
 	if willAutoHide {
 		a.finishHidePanel()
 	}
+	return true
 }
 
 func writeClipItem(item store.ClipItem, plainText bool) error {
@@ -838,7 +850,11 @@ func (a *clipApp) applyCopyRulesToText(text, htmlStr string, appCleanupRaws []st
 }
 
 func (a *clipApp) shouldIgnore(h string) bool {
-	return a.clipWatch.ignoreHash != "" && h == a.clipWatch.ignoreHash && time.Now().Before(a.clipWatch.ignoreUntil)
+	if h == "" || !time.Now().Before(a.clipWatch.ignoreUntil) {
+		return false
+	}
+	return (a.clipWatch.ignoreHash != "" && h == a.clipWatch.ignoreHash) ||
+		(a.clipWatch.ignoreAltHash != "" && h == a.clipWatch.ignoreAltHash)
 }
 
 func (a *clipApp) saveAsync(fn func() (int64, error)) {

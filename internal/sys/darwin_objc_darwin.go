@@ -25,6 +25,7 @@ var (
 
 	cfRelease                  func(cf uintptr)
 	cgEventSourceCreate        func(stateID int32) uintptr
+	cgEventSourceFlagsState    func(stateID int32) uint64
 	cgEventCreateKeyboardEvent func(source uintptr, virtualKey uint16, keyDown bool) uintptr
 	cgEventSetFlags            func(event uintptr, flags uint64)
 	cgEventPost                func(tap uint32, event uintptr)
@@ -84,6 +85,7 @@ func ensureDarwinLibs() error {
 
 		purego.RegisterLibFunc(&cfRelease, libCF, "CFRelease")
 		purego.RegisterLibFunc(&cgEventSourceCreate, libCG, "CGEventSourceCreate")
+		purego.RegisterLibFunc(&cgEventSourceFlagsState, libCG, "CGEventSourceFlagsState")
 		purego.RegisterLibFunc(&cgEventCreateKeyboardEvent, libCG, "CGEventCreateKeyboardEvent")
 		purego.RegisterLibFunc(&cgEventSetFlags, libCG, "CGEventSetFlags")
 		purego.RegisterLibFunc(&cgEventPost, libCG, "CGEventPost")

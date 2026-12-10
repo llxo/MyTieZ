@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"mytiez/internal/store"
@@ -201,5 +202,52 @@ func TestSeqPasteHotkeyValidationAndSettingsRender(t *testing.T) {
 	wantSeqHotkey := formatHotkeySymbolsForOS(currentOS, "Ctrl+Alt+Q")
 	if !tt.HasText(msgs.SettingsSequentialPaste()) || !tt.HasText(wantSeqHotkey) {
 		t.Fatalf("expected sequential paste settings visible (want %q), texts=%q", wantSeqHotkey, tt.Texts())
+	}
+}
+
+func TestPasteNextInQueueGuardAndRollback(t *testing.T) {
+	st, err := store.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	it1, err := st.SaveText("rich first", store.SaveOptions{HTML: "<p><b>rich</b> first</p>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it2, err := st.UpsertText("plain second")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := newClipApp(st, nil)
+	a.startManualPasteQueue([]int64{it1.ID, it2.ID})
+
+	// While recording a hotkey, pasteNextInQueue must be ignored without mutating the queue.
+	writes := stubWriteClipItem(t)
+	a.hotkeyRec.recording = true
+	a.pasteNextInQueue()
+	a.hotkeyRec.recording = false
+	if len(*writes) != 0 || len(a.queue.items) != 2 {
+		t.Fatalf("expected queue untouched during hotkey recording, writes=%d queue=%v", len(*writes), a.queue.items)
+	}
+
+	// If clipboard write fails, the popped item must be restored to the front of the queue.
+	prevWrite := writeClipItemFn
+	writeClipItemFn = func(store.ClipItem, bool) error { return errors.New("clipboard busy") }
+	a.pasteNextInQueue()
+	writeClipItemFn = prevWrite
+	if len(a.queue.items) != 2 || a.queue.items[0] != it1.ID || a.queue.items[1] != it2.ID || a.queue.lastWasPaste {
+		t.Fatalf("expected failed clipboard write to restore queue head, queue=%v lastWasPaste=%v", a.queue.items, a.queue.lastWasPaste)
+	}
+
+	// Successful rich-text paste must ignore both full rich hash and plain-text fallback hash.
+	a.pasteNextInQueue()
+	if len(a.queue.items) != 1 || a.queue.items[0] != it2.ID || !a.queue.lastWasPaste {
+		t.Fatalf("expected first item popped after successful write, queue=%v lastWasPaste=%v", a.queue.items, a.queue.lastWasPaste)
+	}
+	if !a.shouldIgnore(it1.Hash) || !a.shouldIgnore(store.TextContentHash(it1.Text, "")) {
+		t.Fatalf("expected both rich and plain hashes ignored after rich-text paste")
 	}
 }
