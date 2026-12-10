@@ -414,7 +414,7 @@ func TestWidePreviewInlineEditorIsolationAndToolbarMultiFile(t *testing.T) {
 			ID:        402,
 			Kind:      store.KindFile,
 			Preview:   "a.txt 等 2 个文件",
-			Files:     []string{`C:\tmp\a.txt`, `C:\tmp\b.txt`},
+			Files:     []string{filepath.Join("tmp", "a.txt"), filepath.Join("tmp", "b.txt")},
 			SourceApp: "explorer.exe",
 			UpdatedAt: now.Add(-time.Minute),
 		},

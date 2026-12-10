@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -63,7 +62,7 @@ func NormalizeAppCopyRules(rules []AppCopyRule) []AppCopyRule {
 		r.AppName = strings.TrimSpace(r.AppName)
 		r.AppPath = strings.TrimSpace(r.AppPath)
 		if r.AppName == "" && r.AppPath != "" {
-			r.AppName = CrossPlatformPathBase(r.AppPath)
+			r.AppName = filepath.Base(r.AppPath)
 		}
 		if r.AppName == "" && r.AppPath == "" {
 			continue
@@ -110,7 +109,7 @@ func MatchAppCopyRule(rule AppCopyRule, sourceApp, sourcePath string) bool {
 
 	ruleName := normalizeAppName(rule.AppName)
 	if ruleName == "" && rulePath != "" {
-		ruleName = normalizeAppName(CrossPlatformPathBase(rule.AppPath))
+		ruleName = normalizeAppName(filepath.Base(rule.AppPath))
 	}
 	if ruleName == "" {
 		return false
@@ -119,30 +118,11 @@ func MatchAppCopyRule(rule AppCopyRule, sourceApp, sourcePath string) bool {
 		return true
 	}
 	if srcPath != "" {
-		if baseName := normalizeAppName(CrossPlatformPathBase(sourcePath)); baseName != "" && baseName != "unknown" && ruleName == baseName {
+		if baseName := normalizeAppName(filepath.Base(sourcePath)); baseName != "" && baseName != "unknown" && ruleName == baseName {
 			return true
 		}
 	}
 	return false
-}
-
-func normalizeCrossPlatformPath(p string) string {
-	if os.PathSeparator == '/' && !strings.ContainsRune(p, '/') && strings.ContainsRune(p, '\\') {
-		return strings.ReplaceAll(p, "\\", "/")
-	}
-	return p
-}
-
-// CrossPlatformPathBase returns the last path element, handling Windows-style
-// backslash paths cleanly even when running on POSIX platforms.
-func CrossPlatformPathBase(p string) string {
-	return filepath.Base(normalizeCrossPlatformPath(p))
-}
-
-// CrossPlatformPathDir returns the directory portion of a path, handling
-// Windows-style backslash paths cleanly even when running on POSIX platforms.
-func CrossPlatformPathDir(p string) string {
-	return filepath.Dir(normalizeCrossPlatformPath(p))
 }
 
 func normalizeRulePath(p string) string {

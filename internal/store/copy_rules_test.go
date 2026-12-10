@@ -1,6 +1,7 @@
 package store
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -150,7 +151,7 @@ func TestCopyRulesSettingsPersistence(t *testing.T) {
 	cfg.CleanupRules = `foo => bar`
 	cfg.AppCopyRules = []AppCopyRule{
 		{Enabled: true, AppName: "KeePass.exe", Action: "invalid_action"},
-		{Enabled: true, AppPath: `C:\Apps\WeChat.exe`, Action: AppCopyActionClean, CleanupRules: `a => b`},
+		{Enabled: true, AppPath: filepath.Join("Apps", "WeChat.exe"), Action: AppCopyActionClean, CleanupRules: `a => b`},
 	}
 	if err := st.SaveSettings(cfg); err != nil {
 		t.Fatalf("SaveSettings: %v", err)

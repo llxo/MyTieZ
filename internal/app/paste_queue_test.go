@@ -198,7 +198,8 @@ func TestSeqPasteHotkeyValidationAndSettingsRender(t *testing.T) {
 	tt := ui.NewTester(a.view, panelWidth, 1400)
 	tt.Frame()
 	msgs := locales.In("zh-Hans")
-	if !tt.HasText(msgs.SettingsSequentialPaste()) || !tt.HasText("Ctrl+Alt+Q") {
-		t.Fatalf("expected sequential paste settings visible, texts=%q", tt.Texts())
+	wantSeqHotkey := formatHotkeySymbolsForOS(currentOS, "Ctrl+Alt+Q")
+	if !tt.HasText(msgs.SettingsSequentialPaste()) || !tt.HasText(wantSeqHotkey) {
+		t.Fatalf("expected sequential paste settings visible (want %q), texts=%q", wantSeqHotkey, tt.Texts())
 	}
 }

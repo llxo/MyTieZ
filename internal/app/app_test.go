@@ -1172,8 +1172,11 @@ func TestAppHelpersAndSecurity(t *testing.T) {
 	if got := openAppDisplayName(locales.In(""), ""); got != "系统默认" {
 		t.Fatalf("expected empty app path to display 系统默认, got %q", got)
 	}
-	if got := openAppDisplayName(locales.In(""), `C:\Program Files\Notepad++\notepad++.exe`); got != "notepad++" {
+	if got := openAppDisplayName(locales.In(""), filepath.Join("Program Files", "Notepad++", "notepad++.exe")); got != "notepad++" {
 		t.Fatalf("expected exe suffix stripped, got %q", got)
+	}
+	if got := openAppDisplayName(locales.In(""), filepath.Join("Applications", "Sublime Text.app")); got != "Sublime Text" {
+		t.Fatalf("expected app suffix stripped, got %q", got)
 	}
 
 	rawHTML := `<div onclick="alert(1)"><script>evil()</script><iframe src="https://x.test"></iframe><a href="javascript:alert(2)">bad</a><a href="https://example.com">ok</a></div>`

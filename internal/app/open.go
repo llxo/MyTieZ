@@ -365,7 +365,7 @@ func openAppDisplayName(msgs locales.Messages, path string) string {
 	if path == "" {
 		return msgs.OpenAppDefault()
 	}
-	base := store.CrossPlatformPathBase(path)
+	base := filepath.Base(path)
 	for _, ext := range []string{".exe", ".EXE", ".app", ".APP"} {
 		if strings.HasSuffix(base, ext) {
 			return strings.TrimSuffix(base, ext)
