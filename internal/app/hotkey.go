@@ -421,7 +421,7 @@ func formatHotkeySymbolsForOS(goos, combo string) string {
 	if !hasSymbol {
 		return combo
 	}
-	return strings.Join(out, " ")
+	return strings.Join(out, "+")
 }
 
 func isFunctionKey(k ui.Key) bool {

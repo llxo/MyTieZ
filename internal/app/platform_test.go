@@ -549,10 +549,10 @@ func TestDarwinHotkeyDisplaySymbolsAndEdgeCases(t *testing.T) {
 	if got := formatHotkeySymbolsForOS("darwin", "关闭"); got != "关闭" {
 		t.Fatalf("expected Off label to stay unchanged, got %q", got)
 	}
-	if got := formatHotkeySymbolsForOS("darwin", "Alt+Shift+V"); got != "⌥ ⇧ V" {
+	if got := formatHotkeySymbolsForOS("darwin", "Alt+Shift+V"); got != "⌥+⇧+V" {
 		t.Fatalf("unexpected darwin Alt+Shift+V symbols: got %q", got)
 	}
-	if got := formatHotkeySymbolsForOS("darwin", "Ctrl+Cmd+..."); got != "⌃ ⌘ ..." {
+	if got := formatHotkeySymbolsForOS("darwin", "Ctrl+Cmd+..."); got != "⌃+⌘+..." {
 		t.Fatalf("unexpected darwin recording symbols: got %q", got)
 	}
 
@@ -569,7 +569,7 @@ func TestDarwinHotkeyDisplaySymbolsAndEdgeCases(t *testing.T) {
 	if tt.HasText("Alt+V") || tt.HasText("Alt+Shift+V") {
 		t.Fatalf("did not expect literal Windows Alt text in darwin hotkey pills, texts=%q", tt.Texts())
 	}
-	if !tt.HasText("⌥ V") || !tt.HasText("⌥ ⇧ V") || !tt.HasText("⌥ 1~9") || !tt.HasText("⌃ 1~9") || !tt.HasText("关闭") {
+	if !tt.HasText("⌥+V") || !tt.HasText("⌥+⇧+V") || !tt.HasText("⌥+1~9") || !tt.HasText("⌃+1~9") || !tt.HasText("关闭") {
 		t.Fatalf("expected darwin modifier symbols and Off pill rendered, texts=%q", tt.Texts())
 	}
 

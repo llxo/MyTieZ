@@ -668,8 +668,8 @@ func (a *clipApp) quickPasteOptions(msgs locales.Messages) []choiceOption {
 	if isDarwin() {
 		return []choiceOption{
 			{label: msgs.SettingsQuickPasteOff(), a11y: msgs.SettingsQuickPasteOffA11y(), active: a.settings.QuickPasteModifier == "none", onClick: func() { a.setQuickPasteModifier("none") }},
-			{label: "⌥ 1~9", a11y: msgs.SettingsQuickPasteOptionA11y(), tooltip: "Option+1~9", active: a.settings.QuickPasteModifier == "alt", onClick: func() { a.setQuickPasteModifier("alt") }},
-			{label: "⌃ 1~9", a11y: msgs.SettingsQuickPasteCtrlA11y(), tooltip: "Ctrl+1~9", active: a.settings.QuickPasteModifier == "ctrl", onClick: func() { a.setQuickPasteModifier("ctrl") }},
+			{label: "⌥+1~9", a11y: msgs.SettingsQuickPasteOptionA11y(), tooltip: "Option+1~9", active: a.settings.QuickPasteModifier == "alt", onClick: func() { a.setQuickPasteModifier("alt") }},
+			{label: "⌃+1~9", a11y: msgs.SettingsQuickPasteCtrlA11y(), tooltip: "Ctrl+1~9", active: a.settings.QuickPasteModifier == "ctrl", onClick: func() { a.setQuickPasteModifier("ctrl") }},
 		}
 	}
 	return []choiceOption{
