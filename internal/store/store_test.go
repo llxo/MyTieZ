@@ -146,8 +146,12 @@ func TestStoreSettingsAndLimits(t *testing.T) {
 	}
 	cfg.FollowMouseAnchor = "top_left"
 
+	if cfg.PreviewFade {
+		t.Fatalf("expected PreviewFade disabled by default")
+	}
 	cfg.Deduplicate = false
 	cfg.CompactMode = true
+	cfg.PreviewFade = true
 	cfg.NoFocusMode = true
 	cfg.ColorMode = "dark"
 	if err := st.SaveSettings(cfg); err != nil {
@@ -158,7 +162,7 @@ func TestStoreSettingsAndLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Deduplicate || !loaded.CompactMode || !loaded.NoFocusMode || loaded.ColorMode != "dark" {
+	if loaded.Deduplicate || !loaded.CompactMode || !loaded.PreviewFade || !loaded.NoFocusMode || loaded.ColorMode != "dark" {
 		t.Fatalf("unexpected loaded settings: %+v", loaded)
 	}
 

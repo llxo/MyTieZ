@@ -58,6 +58,7 @@ type Settings struct {
 	FontFamily               string   `json:"font_family"`      // "" (default Microsoft YaHei UI) or font family name
 	UIScale                  float32  `json:"ui_scale"`         // 0 (auto) or explicit zoom factor in [0.70, 1.30]
 	CompactMode              bool     `json:"compact_mode"`
+	PreviewFade              bool     `json:"preview_fade"`
 	SortMode                 SortMode `json:"sort_mode"` // "activity" | "created" | "last_used" | "usage"
 	ShowAllCardActions       bool     `json:"show_all_card_actions"`
 	HideCardActions          bool     `json:"hide_card_actions"`
@@ -134,6 +135,7 @@ func DefaultSettings() Settings {
 		ColorMode:           "system",
 		Theme:               "default",
 		CompactMode:         false,
+		PreviewFade:         false,
 		SortMode:            SortActivity,
 		ShowAllCardActions:  true,
 		HideCardActions:     false,

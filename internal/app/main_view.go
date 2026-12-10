@@ -776,8 +776,10 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 				ui.Box(c).Height(3)
 			}
 
-			cs := a.compiledTheme(t)
-			fadeColor := cs.CardFadeColor(t, bg, hovered, pressed, selected)
+			var fadeColor ui.Color
+			if a.settings.PreviewFade {
+				fadeColor = a.compiledTheme(t).CardFadeColor(t, bg, hovered, pressed, selected)
+			}
 			if isSensitive && !isRevealed {
 				if item.Kind == store.KindImage {
 					a.renderSensitiveImageMask(c, t, msgs)
@@ -866,46 +868,48 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 	contentW := a.cardContentWidthFor(paneWidth)
 
 	var overflows bool
-	if !rich && len(spans) == 0 && len(text) < 40 && contentW >= 160 && strings.IndexByte(text, '\n') < 0 {
-		overflows = false
-	} else {
-		key := cardOverflowKey{
-			itemID:    item.ID,
-			hash:      item.Hash,
-			text:      text,
-			contentW:  int32(contentW + 0.5),
-			font:      t.Font,
-			bodySize:  bodySize,
-			spanCount: len(spans),
-			rich:      rich && len(spans) > 0,
-		}
-		if cached, ok := a.renderCache.overflow[key]; ok {
-			overflows = cached
+	if a.settings.PreviewFade {
+		if !rich && len(spans) == 0 && len(text) < 40 && contentW >= 160 && strings.IndexByte(text, '\n') < 0 {
+			overflows = false
 		} else {
-			var measureSpans []ui.Span
-			if len(spans) > 0 {
-				measureSpans = make([]ui.Span, len(spans))
-				for i, sp := range spans {
-					if sp.Size == 0 {
-						sp.Size = bodySize
-					}
-					if sp.Font == "" {
-						sp.Font = t.Font
-					}
-					measureSpans[i] = sp
-				}
+			key := cardOverflowKey{
+				itemID:    item.ID,
+				hash:      item.Hash,
+				text:      text,
+				contentW:  int32(contentW + 0.5),
+				font:      t.Font,
+				bodySize:  bodySize,
+				spanCount: len(spans),
+				rich:      rich && len(spans) > 0,
+			}
+			if cached, ok := a.renderCache.overflow[key]; ok {
+				overflows = cached
 			} else {
-				measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
+				var measureSpans []ui.Span
+				if len(spans) > 0 {
+					measureSpans = make([]ui.Span, len(spans))
+					for i, sp := range spans {
+						if sp.Size == 0 {
+							sp.Size = bodySize
+						}
+						if sp.Font == "" {
+							sp.Font = t.Font
+						}
+						measureSpans[i] = sp
+					}
+				} else {
+					measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
+				}
+				_, measuredH := c.MeasureText(contentW, measureSpans...)
+				// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
+				// while rendering applies LineHeight(1.45); scale the threshold accordingly so
+				// clipped previews still receive the bottom fade mask.
+				overflows = measuredH > bodySize*previewLines*1.12
+				if a.renderCache.overflow == nil || len(a.renderCache.overflow) >= maxCardOverflowCacheEntries {
+					a.renderCache.overflow = make(map[cardOverflowKey]bool, 64)
+				}
+				a.renderCache.overflow[key] = overflows
 			}
-			_, measuredH := c.MeasureText(contentW, measureSpans...)
-			// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
-			// while rendering applies LineHeight(1.45); scale the threshold accordingly so
-			// clipped previews still receive the bottom fade mask.
-			overflows = measuredH > bodySize*previewLines*1.12
-			if a.renderCache.overflow == nil || len(a.renderCache.overflow) >= maxCardOverflowCacheEntries {
-				a.renderCache.overflow = make(map[cardOverflowKey]bool, 64)
-			}
-			a.renderCache.overflow[key] = overflows
 		}
 	}
 

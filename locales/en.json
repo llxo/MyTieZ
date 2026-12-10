@@ -228,6 +228,8 @@
   "settingsFontReset": "Reset",
   "settingsFontPickerA11y": "Select interface font",
   "settingsCompactMode": "Compact Cards",
+  "settingsPreviewFade": "Fade Long Text Preview",
+  "settingsPreviewFadeDesc": "Fade out the bottom edge when text exceeds card preview height",
   "settingsShowAllCardActions": "Show All Card Actions",
   "settingsShowAllCardActionsDesc": "Show open and tag buttons on cards; when off, only pin, delete, and rich-text plain paste remain (other actions stay in the context menu)",
   "settingsHideCardActions": "Show Actions on Hover",

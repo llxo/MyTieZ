@@ -2184,6 +2184,26 @@ func (msgs Messages) SettingsCompactMode() string {
 	return Catalog.Format(msgs.locale, "settingsCompactMode", nil)
 }
 
+// SettingsPreviewFade says "长文本底部渐隐"
+// in the language the app shows.
+func SettingsPreviewFade() string { return In(i18n.Locale()).SettingsPreviewFade() }
+
+// SettingsPreviewFade says "长文本底部渐隐"
+// in the language of msgs.
+func (msgs Messages) SettingsPreviewFade() string {
+	return Catalog.Format(msgs.locale, "settingsPreviewFade", nil)
+}
+
+// SettingsPreviewFadeDesc says "文本超出卡片预览高度时在底部显示渐隐过渡"
+// in the language the app shows.
+func SettingsPreviewFadeDesc() string { return In(i18n.Locale()).SettingsPreviewFadeDesc() }
+
+// SettingsPreviewFadeDesc says "文本超出卡片预览高度时在底部显示渐隐过渡"
+// in the language of msgs.
+func (msgs Messages) SettingsPreviewFadeDesc() string {
+	return Catalog.Format(msgs.locale, "settingsPreviewFadeDesc", nil)
+}
+
 // SettingsShowAllCardActions says "显示全部卡片操作"
 // in the language the app shows.
 func SettingsShowAllCardActions() string { return In(i18n.Locale()).SettingsShowAllCardActions() }

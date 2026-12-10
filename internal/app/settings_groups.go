@@ -479,6 +479,14 @@ func (a *clipApp) buildListLayoutSettingsGroup(c *ui.Context, msgs locales.Messa
 				},
 			},
 			{
+				keywords: []string{msgs.SettingsPreviewFade(), msgs.SettingsPreviewFadeDesc(), "fade overflow gradient preview 渐隐 渐变 溢出 预览"},
+				render: func() {
+					a.renderSwitchRow(c, msgs.SettingsPreviewFade(), msgs.SettingsPreviewFadeDesc(), &a.settings.PreviewFade, func(bool) {
+						a.persistSettings()
+					})
+				},
+			},
+			{
 				keywords: []string{msgs.SettingsPinSearchBox(), msgs.SettingsPinSearchBoxDesc(), "search bar 搜索栏"},
 				render: func() {
 					a.renderSwitchRow(c, msgs.SettingsPinSearchBox(), msgs.SettingsPinSearchBoxDesc(), &a.settings.PinSearchBox, func(on bool) {

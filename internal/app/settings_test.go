@@ -1367,6 +1367,57 @@ func TestCustomCardStyleRendersInMainListCleanly(t *testing.T) {
 	}
 }
 
+func TestPreviewFadeSettingDefaultAndToggle(t *testing.T) {
+	st, err := store.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := st.SaveText("Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7", store.SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newClipApp(st, nil)
+	a.reload()
+	if a.settings.PreviewFade {
+		t.Fatalf("expected PreviewFade disabled by default")
+	}
+
+	// With PreviewFade disabled, overflowing previews skip overflow measurement cache.
+	mainTT := ui.NewTester(a.view, panelWidth, panelHeight)
+	mainTT.Frame()
+	if len(a.renderCache.overflow) != 0 {
+		t.Fatalf("expected overflow measurement skipped when PreviewFade=false, got %d entries", len(a.renderCache.overflow))
+	}
+
+	// Toggle PreviewFade via Settings UI search and verify persistence + overflow measurement.
+	a.settingsPage.open = true
+	a.settingsSearch.open = true
+	msgs := locales.In("zh-Hans")
+	a.settingsSearch.query = msgs.SettingsPreviewFade()
+	settingsTT := ui.NewTester(a.view, panelWidth, panelHeight)
+	settingsTT.Frame()
+	if err := settingsTT.Click(msgs.SettingsSwitchA11y(msgs.SettingsPreviewFade())); err != nil {
+		t.Fatalf("click PreviewFade switch: %v", err)
+	}
+	settingsTT.Frame()
+	a.flushPendingSettingsPersist()
+	if !a.settings.PreviewFade {
+		t.Fatalf("expected PreviewFade enabled after clicking switch")
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil || !loaded.PreviewFade {
+		t.Fatalf("expected PreviewFade=true persisted, got %v (err=%v)", loaded.PreviewFade, err)
+	}
+
+	a.settingsPage.open = false
+	mainTT.Frame()
+	if len(a.renderCache.overflow) == 0 {
+		t.Fatalf("expected overflow measurement populated when PreviewFade=true")
+	}
+}
+
 
 
 
