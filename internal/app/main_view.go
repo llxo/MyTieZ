@@ -2,7 +2,6 @@ package app
 
 import (
 	"log"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1224,8 +1223,8 @@ func (a *clipApp) renderFilesPreview(c *ui.Context, item store.ClipItem) {
 	ui.Column(c).Gap(3).Children(func() {
 		for i := 0; i < maxShow; i++ {
 			p := item.Files[i]
-			base := filepath.Base(p)
-			dir := filepath.Dir(p)
+			base := crossPlatformPathBase(p)
+			dir := crossPlatformPathDir(p)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, base).FontSize(14.5).TextColor(t.Text).SingleLine()
 				ui.Text(c, dir).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)

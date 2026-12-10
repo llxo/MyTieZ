@@ -256,7 +256,7 @@ func TestWidePreviewTextSelectableAndEditBoundary(t *testing.T) {
 	tt.Press(previewRect.X+4, cy)
 	tt.Move(previewRect.X+previewRect.W-4, cy)
 	tt.Release(previewRect.X+previewRect.W-4, cy)
-	tt.Key(ui.Ctrl, ui.KeyC)
+	tt.Key(ui.Cmd, ui.KeyC)
 	selectedSnippet := tt.Clipboard()
 	if selectedSnippet == "" {
 		t.Fatalf("expected selectable preview text to copy via Ctrl+C, clipboard is empty (rect=%+v)", previewRect)

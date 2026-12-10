@@ -2,6 +2,7 @@ package theme
 
 import (
 	"image"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -98,8 +99,9 @@ func TestPresetsMetadataGeometryAndMotion(t *testing.T) {
 		t.Fatalf("expected terminal (%v) < default (%v) < matcha (%v) card radius",
 			term.Metrics.RadiusCard, def.Metrics.RadiusCard, matcha.Metrics.RadiusCard)
 	}
-	if term.Font != "Consolas" {
-		t.Fatalf("expected terminal font Consolas, got %q", term.Font)
+	wantTermFont := defaultTerminalFontForOS(runtime.GOOS)
+	if term.Font != wantTermFont {
+		t.Fatalf("expected terminal font %q, got %q", wantTermFont, term.Font)
 	}
 	if !matcha.Metrics.PillControls {
 		t.Fatalf("expected matcha PillControls=true")
@@ -192,8 +194,9 @@ func TestResolveThemeFontAccentAndDefaultIdentity(t *testing.T) {
 	}
 
 	termLight := Resolve(ResolveOptions{ThemeID: "terminal", ColorMode: "light"})
-	if termLight.Font != "Consolas" {
-		t.Fatalf("expected terminal resolved font Consolas, got %q", termLight.Font)
+	wantTermFont := defaultTerminalFontForOS(runtime.GOOS)
+	if termLight.Font != wantTermFont {
+		t.Fatalf("expected terminal resolved font %q, got %q", wantTermFont, termLight.Font)
 	}
 
 	customFont := Resolve(ResolveOptions{ThemeID: "terminal", ColorMode: "light", FontFamily: "Segoe UI"})

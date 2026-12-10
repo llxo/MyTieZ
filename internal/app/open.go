@@ -360,12 +360,27 @@ func launchWithApp(appPath, target string) error {
 	return nil
 }
 
+func normalizeCrossPlatformPath(p string) string {
+	if os.PathSeparator == '/' && !strings.ContainsRune(p, '/') && strings.ContainsRune(p, '\\') {
+		return strings.ReplaceAll(p, "\\", "/")
+	}
+	return p
+}
+
+func crossPlatformPathBase(p string) string {
+	return filepath.Base(normalizeCrossPlatformPath(p))
+}
+
+func crossPlatformPathDir(p string) string {
+	return filepath.Dir(normalizeCrossPlatformPath(p))
+}
+
 func openAppDisplayName(msgs locales.Messages, path string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return msgs.OpenAppDefault()
 	}
-	base := filepath.Base(path)
+	base := crossPlatformPathBase(path)
 	for _, ext := range []string{".exe", ".EXE", ".app", ".APP"} {
 		if strings.HasSuffix(base, ext) {
 			return strings.TrimSuffix(base, ext)

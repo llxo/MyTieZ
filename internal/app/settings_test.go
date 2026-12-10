@@ -13,6 +13,7 @@ import (
 )
 
 func TestSettingsAndQuickPaste(t *testing.T) {
+	withCurrentOS(t, "windows")
 	st, err := store.OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -252,8 +253,9 @@ func TestHotkeyRecorder(t *testing.T) {
 	}
 
 	// 无修饰键普通按键应被拒绝
+	defaultHotkey := defaultGlobalShortcutsForOS(currentOS)[0]
 	tt.Key(0, ui.KeyA)
-	if !a.hotkeyRec.recording || a.settings.Hotkey != "Alt+V" || !tt.HasText(locales.SettingsHotkeyNeedMod()) {
+	if !a.hotkeyRec.recording || a.settings.Hotkey != defaultHotkey || !tt.HasText(hotkeyNeedModMessage()) {
 		t.Fatalf("expected plain key A rejected with toast, recording=%v hotkey=%q", a.hotkeyRec.recording, a.settings.Hotkey)
 	}
 
@@ -280,8 +282,8 @@ func TestHotkeyRecorder(t *testing.T) {
 	if err := tt.Click("恢复默认快捷键"); err != nil {
 		t.Fatal(err)
 	}
-	if a.settings.Hotkey != "Alt+V" || a.hotkeys.toggle != "Alt+V" {
-		t.Fatalf("expected hotkey reset to Alt+V, hotkey=%q shortcut=%q", a.settings.Hotkey, a.hotkeys.toggle)
+	if a.settings.Hotkey != defaultHotkey || a.hotkeys.toggle != defaultHotkey {
+		t.Fatalf("expected hotkey reset to %s, hotkey=%q shortcut=%q", defaultHotkey, a.settings.Hotkey, a.hotkeys.toggle)
 	}
 }
 
@@ -531,6 +533,7 @@ func TestAccentColorSettings(t *testing.T) {
 }
 
 func TestOverrideWinVSetting(t *testing.T) {
+	withCurrentOS(t, "windows")
 	st, err := store.OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -851,6 +854,7 @@ func TestSettingsHotkeyRecordingCancelsWhenHiddenBySearchOrCollapse(t *testing.T
 }
 
 func TestSettingsSearchExpandsPrivacyAndCopyRuleSubgroups(t *testing.T) {
+	withCurrentOS(t, "windows")
 	msgs := locales.In("zh-Hans")
 	_, a := newTestAppWithStore(t)
 	a.settingsPage.open = true

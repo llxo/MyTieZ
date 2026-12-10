@@ -964,6 +964,7 @@ func TestTabsAndSearchBehavior(t *testing.T) {
 }
 
 func TestNoFocusModeAndRoutedSearch(t *testing.T) {
+	withCurrentOS(t, "windows")
 	st, err := store.OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

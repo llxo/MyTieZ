@@ -123,8 +123,9 @@ func TestStoreSettingsAndLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Deduplicate || cfg.MaxHistory != 500 || cfg.Hotkey != "Alt+V" || cfg.NoFocusMode || !cfg.FollowMouse || cfg.FollowMouseAnchor != "top_left" {
-		t.Fatalf("unexpected default settings: %+v", cfg)
+	wantHotkey := defaultHotkeyForOS(runtime.GOOS)
+	if !cfg.Deduplicate || cfg.MaxHistory != 500 || cfg.Hotkey != wantHotkey || cfg.NoFocusMode || !cfg.FollowMouse || cfg.FollowMouseAnchor != "top_left" {
+		t.Fatalf("unexpected default settings: %+v (want Hotkey=%q)", cfg, wantHotkey)
 	}
 
 	for _, anchor := range []string{"top_left", "side_center", "vertical_center"} {

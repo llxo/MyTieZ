@@ -12,6 +12,7 @@ import (
 
 func stubAutoStartHooks(t *testing.T) (stdCalls, elevCalls *[]bool, setStdErr, setElevErr *error) {
 	t.Helper()
+	withCurrentOS(t, "windows")
 	var std, elev []bool
 	var stdErr, elevErr error
 	var stdState bool

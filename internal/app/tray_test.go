@@ -53,6 +53,7 @@ func (f *fakeTray) Destroy() {
 
 func stubTrayHooks(t *testing.T, isDev bool) *[]*fakeTray {
 	t.Helper()
+	withCurrentOS(t, "windows")
 	var created []*fakeTray
 
 	origReady := appIsReadyFn
@@ -241,6 +242,7 @@ func TestEnsureTrayErrorSetsStatus(t *testing.T) {
 }
 
 func TestSettingsFooterQuitButtonWhenTrayHidden(t *testing.T) {
+	withCurrentOS(t, "windows")
 	quitCalls := 0
 	origQuit := appQuitFn
 	appQuitFn = func() { quitCalls++ }
