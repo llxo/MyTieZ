@@ -371,6 +371,37 @@ func (cs *CompiledStyle) ApplyCard(card ui.Element, t *ui.Theme, bg, borderColor
 	}
 }
 
+// CardFadeColor returns the opaque background color near the bottom of a card
+// so overflowing text previews can fade smoothly without a GPU clip mask.
+func (cs *CompiledStyle) CardFadeColor(t *ui.Theme, bg ui.Color, hovered, pressed, selected bool) ui.Color {
+	col := bg
+	if cs != nil && !pressed && cs.cardHasGradient {
+		g := cs.cardGradRest
+		switch {
+		case selected:
+			g = cs.cardGradSelected
+		case hovered:
+			g = cs.cardGradHover
+		}
+		if len(g.Stops) > 0 {
+			col = g.Stops[0].Color.Mix(g.Stops[len(g.Stops)-1].Color, 0.75)
+		} else {
+			col = g.From.Mix(g.To, 0.75)
+		}
+	}
+	if col.A < 255 {
+		if t != nil && t.Background.A > 0 {
+			under := t.Background
+			under.A = 255
+			over := col
+			over.A = 255
+			col = under.Mix(over, float32(col.A)/255)
+		}
+		col.A = 255
+	}
+	return col
+}
+
 // ChromeBorderWidth returns the pre-resolved chrome border width.
 func (cs *CompiledStyle) ChromeBorderWidth() float32 {
 	return cs.chromeBorderWidth

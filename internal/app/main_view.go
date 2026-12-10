@@ -24,25 +24,6 @@ const (
 	topSettleDuration             = 72 * time.Millisecond
 )
 
-var (
-	previewFadeMaskNormal = ui.LinearGradient{
-		Angle: 180,
-		Stops: []ui.GradientStop{
-			{Color: ui.RGB(0, 0, 0), At: 0},
-			{Color: ui.RGB(0, 0, 0), At: 0.68},
-			{Color: ui.Transparent, At: 1},
-		},
-	}
-	previewFadeMaskRich = ui.LinearGradient{
-		Angle: 180,
-		Stops: []ui.GradientStop{
-			{Color: ui.RGB(0, 0, 0), At: 0},
-			{Color: ui.RGB(0, 0, 0), At: 0.74},
-			{Color: ui.Transparent, At: 1},
-		},
-	}
-)
-
 func (a *clipApp) renderHeaderIconBtn(c *ui.Context, icon *ui.SVG, label string, active, danger bool, onClick func()) ui.Element {
 	t := c.Theme()
 	m := a.themeMetrics()
@@ -795,24 +776,26 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 				ui.Box(c).Height(3)
 			}
 
+			cs := a.compiledTheme(t)
+			fadeColor := cs.CardFadeColor(t, bg, hovered, pressed, selected)
 			if isSensitive && !isRevealed {
 				if item.Kind == store.KindImage {
 					a.renderSensitiveImageMask(c, t, msgs)
 				} else {
 					masked := store.MaskSensitiveText(item.Preview, a.settings.SensitiveMaskPrefix, a.settings.SensitiveMaskSuffix, a.settings.SensitiveMaskEmailDomain)
-					a.renderCardTextPreview(c, t, *item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth, fadeColor)
 				}
 			} else {
 				switch item.Kind {
 				case store.KindText, store.KindCode:
-					a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth, fadeColor)
 				case store.KindURL:
-					a.renderCardTextPreview(c, t, *item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth)
+					a.renderCardTextPreview(c, t, *item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth, fadeColor)
 				case store.KindRichText:
 					if spans := a.getRichPreviewSpans(*item, t); len(spans) > 0 {
-						a.renderCardTextPreview(c, t, *item, item.Preview, spans, bodySize, maxLines, true, paneWidth)
+						a.renderCardTextPreview(c, t, *item, item.Preview, spans, bodySize, maxLines, true, paneWidth, fadeColor)
 					} else {
-						a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth)
+						a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth, fadeColor)
 					}
 				case store.KindImage:
 					a.renderImagePreview(c, *item, paneWidth)
@@ -855,7 +838,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 	}
 }
 
-func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.ClipItem, text string, spans []ui.Span, bodySize float32, maxLines int, rich bool, paneWidth float32) {
+func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.ClipItem, text string, spans []ui.Span, bodySize float32, maxLines int, rich bool, paneWidth float32, fadeColor ui.Color) {
 	const lineHeight = 1.45
 	if a.settings.CompactMode {
 		if len(spans) > 0 {
@@ -927,18 +910,23 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 	}
 
 	box := ui.Box(c).FillWidth().MaxHeight(maxPreviewH).Clip()
-	if overflows {
-		if isRichPreview {
-			box.MaskLinearGradient(previewFadeMaskRich)
-		} else {
-			box.MaskLinearGradient(previewFadeMaskNormal)
-		}
-	}
 	box.Children(func() {
 		if len(spans) > 0 {
 			ui.RichText(c, spans...).FontSize(bodySize).LineHeight(lineHeight).TextColor(t.Text).Wrap().MaxLines(displayMaxLines)
 		} else {
 			ui.Text(c, text).FontSize(bodySize).LineHeight(lineHeight).FontWeight(400).TextColor(t.Text).Wrap().MaxLines(displayMaxLines)
+		}
+		if overflows {
+			fadeH := maxPreviewH * 0.32
+			if isRichPreview {
+				fadeH = maxPreviewH * 0.26
+			}
+			ui.Box(c).Absolute().Bottom(0).Left(0).Right(0).Height(fadeH).PassThrough().
+				LinearGradient(ui.LinearGradient{
+					Angle: 180,
+					From:  fadeColor.Alpha(0),
+					To:    fadeColor,
+				})
 		}
 	})
 }

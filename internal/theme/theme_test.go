@@ -542,6 +542,12 @@ func TestCompiledStyleEffectsCardsAndChrome(t *testing.T) {
 
 					card := ui.Box(c).FillWidth().Height(64).Radius(p.Metrics.RadiusCard)
 					cs.ApplyCard(card, th, th.Surface, th.Border, false, false, false, false)
+					if fade := cs.CardFadeColor(th, th.Surface, false, false, false); fade.A != 255 {
+						t.Fatalf("%s dark=%v: expected opaque CardFadeColor, got alpha=%d", p.ID, dark, fade.A)
+					}
+					if fadeSel := cs.CardFadeColor(th, th.Surface.Mix(th.Accent, 0.08), false, false, true); fadeSel.A != 255 {
+						t.Fatalf("%s dark=%v: expected opaque selected CardFadeColor, got alpha=%d", p.ID, dark, fadeSel.A)
+					}
 				})
 				if cs.HasOverlay() {
 					ui.Box(c.Key("compiled-overlay")).Absolute().Top(0).Right(0).Bottom(0).Left(0).PassThrough().Draw(func(pt *ui.Painter, r ui.Rect) {
