@@ -1378,7 +1378,12 @@ func TestPreviewFadeSettingDefaultAndToggle(t *testing.T) {
 	}
 	defer st.Close()
 
-	if _, err := st.SaveText("Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7", store.SaveOptions{}); err != nil {
+	threeItem, err := st.SaveText("Three 1\nThree 2\nThree 3", store.SaveOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sevenItem, err := st.SaveText("Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7", store.SaveOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -1388,11 +1393,20 @@ func TestPreviewFadeSettingDefaultAndToggle(t *testing.T) {
 		t.Fatalf("expected PreviewFade disabled by default")
 	}
 
-	// With PreviewFade disabled, overflowing previews skip overflow measurement cache.
+	// With PreviewFade disabled, overflowing previews skip overflow measurement cache
+	// and clamp cleanly to 3 full lines (matching a 3-line card height with no half-line clip).
 	mainTT := ui.NewTester(a.view, panelWidth, panelHeight)
 	mainTT.Frame()
 	if len(a.renderCache.overflow) != 0 {
 		t.Fatalf("expected overflow measurement skipped when PreviewFade=false, got %d entries", len(a.renderCache.overflow))
+	}
+	threeRect, okThree := mainTT.Find(threeItem.Preview)
+	sevenRect, okSeven := mainTT.Find(sevenItem.Preview)
+	if !okThree || !okSeven {
+		t.Fatalf("expected both 3-line and 7-line previews visible, okThree=%v okSeven=%v", okThree, okSeven)
+	}
+	if sevenRect.H != threeRect.H {
+		t.Fatalf("expected PreviewFade=false to keep 3 lines cleanly without partial 4th line: threeH=%v sevenH=%v", threeRect.H, sevenRect.H)
 	}
 
 	// Toggle PreviewFade via Settings UI search and verify persistence + overflow measurement.
@@ -1419,6 +1433,11 @@ func TestPreviewFadeSettingDefaultAndToggle(t *testing.T) {
 	mainTT.Frame()
 	if len(a.renderCache.overflow) == 0 {
 		t.Fatalf("expected overflow measurement populated when PreviewFade=true")
+	}
+	threeFadeRect, okThreeFade := mainTT.Find(threeItem.Preview)
+	sevenFadeRect, okSevenFade := mainTT.Find(sevenItem.Preview)
+	if !okThreeFade || !okSevenFade || sevenFadeRect.H <= threeFadeRect.H {
+		t.Fatalf("expected PreviewFade=true to show ~3.55 lines taller than 3 lines: ok=(%v,%v) threeH=%v sevenH=%v", okThreeFade, okSevenFade, threeFadeRect.H, sevenFadeRect.H)
 	}
 }
 

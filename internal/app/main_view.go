@@ -855,6 +855,19 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 		return
 	}
 
+	renderLines := func(lines int) {
+		if len(spans) > 0 {
+			ui.RichText(c, spans...).FontSize(bodySize).LineHeight(lineHeight).TextColor(t.Text).Wrap().MaxLines(lines)
+		} else {
+			ui.Text(c, text).FontSize(bodySize).LineHeight(lineHeight).FontWeight(400).TextColor(t.Text).Wrap().MaxLines(lines)
+		}
+	}
+	if !a.settings.PreviewFade {
+		// 底部渐隐关闭时不按小数行裁剪高度，直接保留 3 行完整文本，避免第 4 行被半截裁断
+		renderLines(3)
+		return
+	}
+
 	// 普通卡片约 3.55 行高度；富文本卡片适度放宽至 4.55 行（约 92px，仍小于图片卡片 100px 上限）以保持整体视觉和谐
 	previewLines := float32(3.55)
 	displayMaxLines := 5
@@ -867,58 +880,52 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 	contentW := a.cardContentWidthFor(paneWidth)
 
 	var overflows bool
-	if a.settings.PreviewFade {
-		if !rich && len(spans) == 0 && len(text) < 40 && contentW >= 160 && strings.IndexByte(text, '\n') < 0 {
-			overflows = false
+	if !rich && len(spans) == 0 && len(text) < 40 && contentW >= 160 && strings.IndexByte(text, '\n') < 0 {
+		overflows = false
+	} else {
+		key := cardOverflowKey{
+			itemID:    item.ID,
+			hash:      item.Hash,
+			text:      text,
+			contentW:  int32(contentW + 0.5),
+			font:      t.Font,
+			bodySize:  bodySize,
+			spanCount: len(spans),
+			rich:      rich && len(spans) > 0,
+		}
+		if cached, ok := a.renderCache.overflow[key]; ok {
+			overflows = cached
 		} else {
-			key := cardOverflowKey{
-				itemID:    item.ID,
-				hash:      item.Hash,
-				text:      text,
-				contentW:  int32(contentW + 0.5),
-				font:      t.Font,
-				bodySize:  bodySize,
-				spanCount: len(spans),
-				rich:      rich && len(spans) > 0,
-			}
-			if cached, ok := a.renderCache.overflow[key]; ok {
-				overflows = cached
-			} else {
-				var measureSpans []ui.Span
-				if len(spans) > 0 {
-					measureSpans = make([]ui.Span, len(spans))
-					for i, sp := range spans {
-						if sp.Size == 0 {
-							sp.Size = bodySize
-						}
-						if sp.Font == "" {
-							sp.Font = t.Font
-						}
-						measureSpans[i] = sp
+			var measureSpans []ui.Span
+			if len(spans) > 0 {
+				measureSpans = make([]ui.Span, len(spans))
+				for i, sp := range spans {
+					if sp.Size == 0 {
+						sp.Size = bodySize
 					}
-				} else {
-					measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
+					if sp.Font == "" {
+						sp.Font = t.Font
+					}
+					measureSpans[i] = sp
 				}
-				_, measuredH := c.MeasureText(contentW, measureSpans...)
-				// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
-				// while rendering applies LineHeight(1.45); scale the threshold accordingly so
-				// clipped previews still receive the bottom fade mask.
-				overflows = measuredH > bodySize*previewLines*1.12
-				if a.renderCache.overflow == nil || len(a.renderCache.overflow) >= maxCardOverflowCacheEntries {
-					a.renderCache.overflow = make(map[cardOverflowKey]bool, 64)
-				}
-				a.renderCache.overflow[key] = overflows
+			} else {
+				measureSpans = []ui.Span{{Text: text, Font: t.Font, Size: bodySize}}
 			}
+			_, measuredH := c.MeasureText(contentW, measureSpans...)
+			// MeasureText uses default line height (~1.2x) because ui.Span has no LineHeight,
+			// while rendering applies LineHeight(1.45); scale the threshold accordingly so
+			// clipped previews still receive the bottom fade mask.
+			overflows = measuredH > bodySize*previewLines*1.12
+			if a.renderCache.overflow == nil || len(a.renderCache.overflow) >= maxCardOverflowCacheEntries {
+				a.renderCache.overflow = make(map[cardOverflowKey]bool, 64)
+			}
+			a.renderCache.overflow[key] = overflows
 		}
 	}
 
 	box := ui.Box(c).FillWidth().MaxHeight(maxPreviewH).Clip()
 	box.Children(func() {
-		if len(spans) > 0 {
-			ui.RichText(c, spans...).FontSize(bodySize).LineHeight(lineHeight).TextColor(t.Text).Wrap().MaxLines(displayMaxLines)
-		} else {
-			ui.Text(c, text).FontSize(bodySize).LineHeight(lineHeight).FontWeight(400).TextColor(t.Text).Wrap().MaxLines(displayMaxLines)
-		}
+		renderLines(displayMaxLines)
 		if overflows {
 			fadeH := maxPreviewH * 0.32
 			if isRichPreview {
