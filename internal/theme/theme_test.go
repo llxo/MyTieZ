@@ -566,3 +566,22 @@ func TestCompiledStyleEffectsCardsAndChrome(t *testing.T) {
 		}
 	}
 }
+
+func TestCardFadeColorMultiStopGradient(t *testing.T) {
+	cs := &CompiledStyle{
+		cardHasGradient: true,
+		cardGradRest: ui.LinearGradient{
+			Angle: 180,
+			Stops: []ui.GradientStop{
+				{Color: ui.RGB(0, 0, 0), At: 0},
+				{Color: ui.RGB(0, 200, 0), At: 0.5},
+				{Color: ui.RGB(0, 0, 200), At: 1},
+			},
+		},
+	}
+	got := cs.CardFadeColor(&ui.Theme{Background: ui.RGB(255, 255, 255)}, ui.RGB(10, 10, 10), false, false, false)
+	want := ui.RGB(0, 200, 0).Mix(ui.RGB(0, 0, 200), 0.5)
+	if got != want {
+		t.Fatalf("CardFadeColor multi-stop = %+v, want %+v", got, want)
+	}
+}

@@ -216,7 +216,7 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 			},
 			{
 				section:  msgs.SettingsSectionPanelHotkey(),
-				keywords: []string{msgs.SettingsHotkey(), msgs.SettingsHotkeyDesc(), a.settings.Hotkey, formatHotkeyDisplay(a.settings.Hotkey), "hotkey shortcut 热键"},
+				keywords: []string{msgs.SettingsHotkey(), msgs.SettingsHotkeyDesc(), a.settings.Hotkey, formatHotkeyDisplay(a.settings.Hotkey), formatHotkeySymbolsForOS(currentOS, a.settings.Hotkey), "hotkey shortcut 热键"},
 				render:   func() { a.renderHotkeyRecorder(c) },
 			},
 			{
@@ -228,12 +228,12 @@ func (a *clipApp) buildShortcutsSettingsGroup(c *ui.Context, msgs locales.Messag
 			},
 			{
 				section:  msgs.SettingsSectionPasteHotkey(),
-				keywords: []string{msgs.SettingsGlobalPlainPasteHotkey(), msgs.SettingsGlobalPlainPasteDesc(), a.settings.GlobalPlainPasteHotkey, formatHotkeyDisplay(a.settings.GlobalPlainPasteHotkey), "plain text 纯文本 去格式"},
+				keywords: []string{msgs.SettingsGlobalPlainPasteHotkey(), msgs.SettingsGlobalPlainPasteDesc(), a.settings.GlobalPlainPasteHotkey, formatHotkeyDisplay(a.settings.GlobalPlainPasteHotkey), formatHotkeySymbolsForOS(currentOS, a.settings.GlobalPlainPasteHotkey), "plain text 纯文本 去格式"},
 				render:   func() { a.renderGlobalPlainPasteHotkeyRecorder(c) },
 			},
 			{
 				section:  msgs.SettingsSectionPasteHotkey(),
-				keywords: []string{msgs.SettingsSeqPasteHotkey(), msgs.SettingsSeqPasteHotkeyDesc(), a.settings.SequentialPasteHotkey, formatHotkeyDisplay(a.settings.SequentialPasteHotkey), "sequential queue 顺序 队列"},
+				keywords: []string{msgs.SettingsSeqPasteHotkey(), msgs.SettingsSeqPasteHotkeyDesc(), a.settings.SequentialPasteHotkey, formatHotkeyDisplay(a.settings.SequentialPasteHotkey), formatHotkeySymbolsForOS(currentOS, a.settings.SequentialPasteHotkey), "sequential queue 顺序 队列"},
 				render:   func() { a.renderSeqPasteHotkeyRecorder(c) },
 			},
 		},
@@ -659,7 +659,7 @@ func (a *clipApp) renderFollowMouseGroup(c *ui.Context, msgs locales.Messages) {
 
 func quickPasteKeywords(msgs locales.Messages) []string {
 	if isDarwin() {
-		return []string{msgs.SettingsQuickPaste(), "Option+1~9", "Ctrl+1~9", "number quick paste 数字"}
+		return []string{msgs.SettingsQuickPaste(), "Option+1~9", "Ctrl+1~9", "⌥+1~9", "⌃+1~9", "number quick paste 数字"}
 	}
 	return []string{msgs.SettingsQuickPaste(), "Alt+1~9", "Ctrl+1~9", "number quick paste 数字"}
 }
@@ -1252,6 +1252,7 @@ func (a *clipApp) renderHotkeyRecorder(c *ui.Context) {
 		recordingDesc: msgs.SettingsHotkeyDescRecording(),
 		current:       a.settings.Hotkey,
 		emptyLabel:    defaultHotkey,
+		emptyIsCombo:  true,
 		recA11y:       msgs.SettingsHotkeyRecA11y(),
 		muted:         supportsWinVOverride() && a.settings.OverrideWinV,
 		canReset:      a.settings.Hotkey != defaultHotkey,

@@ -71,10 +71,6 @@ type Settings struct {
 	LastUpdateCheck          int64    `json:"last_update_check"`
 }
 
-func defaultHotkeyForOS(goos string) string {
-	return "Alt+V"
-}
-
 func defaultPasteMethodForOS(goos string) string {
 	if goos == "darwin" {
 		return "ctrl_v"
@@ -89,7 +85,7 @@ func defaultWindowSizeForOS(goos string) (int, int) {
 	return 400, 480
 }
 
-func normalizeQuickPasteModifier(mod, _ string) string {
+func normalizeQuickPasteModifier(mod string) string {
 	switch mod {
 	case "none", "alt", "ctrl":
 		return mod
@@ -109,7 +105,7 @@ func DefaultSettings() Settings {
 		EdgeDocking:           false,
 		PinSearchBox:          true,
 		ScrollTopButton:       true,
-		Hotkey:                defaultHotkeyForOS(runtime.GOOS),
+		Hotkey:                "Alt+V",
 		Deduplicate:           true,
 		MaxHistory:            500,
 		CaptureFiles:          true,
@@ -188,7 +184,7 @@ func (s *Store) LoadSettings() (Settings, error) {
 	}
 	cfg.GlobalPlainPasteHotkey = strings.TrimSpace(cfg.GlobalPlainPasteHotkey)
 	cfg.SequentialPasteHotkey = strings.TrimSpace(cfg.SequentialPasteHotkey)
-	cfg.QuickPasteModifier = normalizeQuickPasteModifier(cfg.QuickPasteModifier, runtime.GOOS)
+	cfg.QuickPasteModifier = normalizeQuickPasteModifier(cfg.QuickPasteModifier)
 	if cfg.PrivacyKinds == nil {
 		cfg.PrivacyKinds = DefaultPrivacyKinds()
 	}

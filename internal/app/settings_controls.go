@@ -25,6 +25,7 @@ type hotkeyRecorderSpec struct {
 	recordingDesc string
 	current       string
 	emptyLabel    string
+	emptyIsCombo  bool
 	recA11y       string
 	muted         bool
 	canReset      bool
@@ -413,7 +414,7 @@ func (a *clipApp) renderHotkeyRecorderRow(c *ui.Context, spec hotkeyRecorderSpec
 			isHotkeyText := labelText != ""
 			if !isHotkeyText {
 				labelText = spec.emptyLabel
-				isHotkeyText = labelText != "" && labelText != msgs.SettingsQuickPasteOff()
+				isHotkeyText = labelText != "" && spec.emptyIsCombo
 			}
 			displayText := labelText
 			if recording {

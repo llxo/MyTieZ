@@ -384,7 +384,7 @@ func (cs *CompiledStyle) CardFadeColor(t *ui.Theme, bg ui.Color, hovered, presse
 			g = cs.cardGradHover
 		}
 		if len(g.Stops) > 0 {
-			col = g.Stops[0].Color.Mix(g.Stops[len(g.Stops)-1].Color, 0.75)
+			col = sampleGradientStops(g.Stops, 0.75)
 		} else {
 			col = g.From.Mix(g.To, 0.75)
 		}
@@ -400,6 +400,23 @@ func (cs *CompiledStyle) CardFadeColor(t *ui.Theme, bg ui.Color, hovered, presse
 		col.A = 255
 	}
 	return col
+}
+
+func sampleGradientStops(stops []ui.GradientStop, at float32) ui.Color {
+	if len(stops) == 1 || at <= stops[0].At {
+		return stops[0].Color
+	}
+	for i := 0; i < len(stops)-1; i++ {
+		a, b := stops[i], stops[i+1]
+		if at <= b.At {
+			span := b.At - a.At
+			if span <= 0 {
+				return b.Color
+			}
+			return a.Color.Mix(b.Color, (at-a.At)/span)
+		}
+	}
+	return stops[len(stops)-1].Color
 }
 
 // ChromeBorderWidth returns the pre-resolved chrome border width.

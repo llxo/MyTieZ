@@ -289,6 +289,11 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 	if !tt.HasText(msgs.SettingsAutostart()) {
 		t.Fatalf("expected search for macOS autostart desc to match autostart row, texts=%q", tt.Texts())
 	}
+	a.settingsSearch.query = "⌥+1~9"
+	tt.Frame()
+	if !tt.HasText(msgs.SettingsQuickPaste()) {
+		t.Fatalf("expected search for ⌥+1~9 to match QuickPaste on darwin, texts=%q", tt.Texts())
+	}
 	a.settingsSearch.query = "检查更新"
 	tt.Frame()
 	if !tt.HasText(msgs.SettingsCheckUpdate()) {
@@ -312,14 +317,14 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 		t.Fatalf("unexpected darwin password manager apps: %v", apps)
 	}
 
-	// 8. Cmd+2 quick paste works on darwin.
+	// 8. Option+2 quick paste works on darwin.
 	a.closeSettings()
 	tt.SetSize(panelWidth, panelHeight)
 	tt.Advance(250 * time.Millisecond)
 	secondText := a.items[1].Text
-	tt.Key(ui.Super, ui.Key2)
+	tt.Key(ui.Alt, ui.Key2)
 	if tt.HasText(secondText) {
-		t.Fatalf("expected second item %q deleted after Cmd+2 quick paste on darwin", secondText)
+		t.Fatalf("expected second item %q deleted after Option+2 quick paste on darwin", secondText)
 	}
 }
 

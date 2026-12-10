@@ -647,11 +647,9 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 
 	padTop, padX, padBottom := m.CardPadTop, m.CardPadX, m.CardPadBottom
 	var gap float32
-	maxLines := 4
 	bodySize := float32(14)
 	if a.settings.CompactMode {
 		padTop, padX, padBottom, gap = 6, max(8, m.CardPadX-2), 6, 2
-		maxLines = 1
 		bodySize = 13
 	}
 
@@ -784,19 +782,19 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 					a.renderSensitiveImageMask(c, t, msgs)
 				} else {
 					masked := store.MaskSensitiveText(item.Preview, a.settings.SensitiveMaskPrefix, a.settings.SensitiveMaskSuffix, a.settings.SensitiveMaskEmailDomain)
-					a.renderCardTextPreview(c, t, *item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, maxLines, false, paneWidth, fadeColor)
+					a.renderCardTextPreview(c, t, *item, masked, []ui.Span{{Text: masked, Color: t.TextMuted}}, bodySize, false, paneWidth, fadeColor)
 				}
 			} else {
 				switch item.Kind {
 				case store.KindText, store.KindCode:
-					a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth, fadeColor)
+					a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, false, paneWidth, fadeColor)
 				case store.KindURL:
-					a.renderCardTextPreview(c, t, *item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, maxLines, false, paneWidth, fadeColor)
+					a.renderCardTextPreview(c, t, *item, item.Preview, []ui.Span{{Text: item.Preview, Color: t.Accent}}, bodySize, false, paneWidth, fadeColor)
 				case store.KindRichText:
 					if spans := a.getRichPreviewSpans(*item, t); len(spans) > 0 {
-						a.renderCardTextPreview(c, t, *item, item.Preview, spans, bodySize, maxLines, true, paneWidth, fadeColor)
+						a.renderCardTextPreview(c, t, *item, item.Preview, spans, bodySize, true, paneWidth, fadeColor)
 					} else {
-						a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, maxLines, false, paneWidth, fadeColor)
+						a.renderCardTextPreview(c, t, *item, item.Preview, nil, bodySize, false, paneWidth, fadeColor)
 					}
 				case store.KindImage:
 					a.renderImagePreview(c, *item, paneWidth)
@@ -839,7 +837,7 @@ func (a *clipApp) renderCard(row ui.ListRow, item *store.ClipItem, items []store
 	}
 }
 
-func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.ClipItem, text string, spans []ui.Span, bodySize float32, maxLines int, rich bool, paneWidth float32, fadeColor ui.Color) {
+func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.ClipItem, text string, spans []ui.Span, bodySize float32, rich bool, paneWidth float32, fadeColor ui.Color) {
 	const lineHeight = 1.45
 	if a.settings.CompactMode {
 		if len(spans) > 0 {
@@ -848,9 +846,9 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 				sp.Text = strings.ReplaceAll(sp.Text, "\n", " ")
 				compactSpans[i] = sp
 			}
-			ui.RichText(c, compactSpans...).FontSize(bodySize).LineHeight(lineHeight).TextColor(t.Text).Wrap().MaxLines(maxLines)
+			ui.RichText(c, compactSpans...).FontSize(bodySize).LineHeight(lineHeight).TextColor(t.Text).Wrap().MaxLines(1)
 		} else {
-			ui.Text(c, strings.ReplaceAll(text, "\n", " ")).FontSize(bodySize).LineHeight(lineHeight).FontWeight(400).TextColor(t.Text).Wrap().MaxLines(maxLines)
+			ui.Text(c, strings.ReplaceAll(text, "\n", " ")).FontSize(bodySize).LineHeight(lineHeight).FontWeight(400).TextColor(t.Text).Wrap().MaxLines(1)
 		}
 		return
 	}
@@ -936,7 +934,7 @@ func (a *clipApp) renderCardTextPreview(c *ui.Context, t *ui.Theme, item store.C
 					Angle: 180,
 					From:  fadeColor.Alpha(0),
 					To:    fadeColor,
-				})
+				}).Transition(a.themeMotion().Color)
 		}
 	})
 }
@@ -1225,8 +1223,8 @@ func (a *clipApp) renderFilesPreview(c *ui.Context, item store.ClipItem) {
 	ui.Column(c).Gap(3).Children(func() {
 		for i := 0; i < maxShow; i++ {
 			p := item.Files[i]
-			base := crossPlatformPathBase(p)
-			dir := crossPlatformPathDir(p)
+			base := store.CrossPlatformPathBase(p)
+			dir := store.CrossPlatformPathDir(p)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, base).FontSize(14.5).TextColor(t.Text).SingleLine()
 				ui.Text(c, dir).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)

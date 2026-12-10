@@ -47,7 +47,7 @@
 - **后台驻留与托盘**：`mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)`、`OnWindowAllClosed` 保活、`LSUIElement: true`（[mygo.json](../mygo.json)）、标准开机自启（`mygo.App.SetOpenAtLogin`）。
 - **自动更新**：已通过 `supportsAutoUpdater()` 开启启动定时检查与「关于」页手动检查更新（[platform.go](../internal/app/platform.go)）。
 - **辅助功能权限引导**：首次显示面板时主动检测并引导授权；前台点击或后台全局快捷键触发粘贴未授权时弹出带「前往授权」按钮的 Toast，并在设置页「粘贴行为」分组提供权限状态展示与系统设置入口（[panel.go](../internal/app/panel.go)、[clipboard.go](../internal/app/clipboard.go)、[settings_groups.go](../internal/app/settings_groups.go)）。
-- **热键与修饰键**：默认热键 `⌥+V`（，[settings.go](../internal/store/settings.go)）、修饰键展示 `Cmd`（[hotkey.go](../internal/app/hotkey.go)）。
+- **热键与修饰键**：默认热键 `⌥+V`（[settings.go](../internal/store/settings.go)）、修饰键符号展示 `⌃`/`⌥`/`⇧`/`⌘` 与 tooltip 说明（[hotkey.go](../internal/app/hotkey.go)、[settings_controls.go](../internal/app/settings_controls.go)）。
 - **浮层置顶**：[platform.go](../internal/app/platform.go) 保持面板处于浮层置顶级别，避免非激活 `NSPanel` 呼出后被其他应用遮挡。
 - **数据目录、字体与外部打开**：默认数据目录优先 `os.UserConfigDir()`（[store.go](../internal/store/store.go)）；非 Windows 下不硬编码 `Microsoft YaHei UI`（[presets.go](../internal/theme/presets.go)、[font_picker.go](../internal/app/font_picker.go)）；外部程序通过 `open -a` 启动并默认定位 `/Applications`（[open.go](../internal/app/open.go)）。
 

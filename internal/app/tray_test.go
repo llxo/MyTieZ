@@ -53,7 +53,6 @@ func (f *fakeTray) Destroy() {
 
 func stubTrayHooks(t *testing.T, isDev bool) *[]*fakeTray {
 	t.Helper()
-	withCurrentOS(t, "windows")
 	var created []*fakeTray
 
 	origReady := appIsReadyFn
@@ -77,6 +76,7 @@ func stubTrayHooks(t *testing.T, isDev bool) *[]*fakeTray {
 }
 
 func TestHideTrayIconToggleStartupAndReset(t *testing.T) {
+	withCurrentOS(t, "windows")
 	created := stubTrayHooks(t, false)
 	msgs := locales.In("zh-Hans")
 
@@ -162,6 +162,7 @@ func TestHideTrayIconToggleStartupAndReset(t *testing.T) {
 }
 
 func TestStartupWithHideTrayIconSkipsTrayCreation(t *testing.T) {
+	withCurrentOS(t, "windows")
 	created := stubTrayHooks(t, false)
 
 	_, a := newTestAppWithStore(t)
@@ -175,6 +176,7 @@ func TestStartupWithHideTrayIconSkipsTrayCreation(t *testing.T) {
 }
 
 func TestHideTrayIconIgnoredInDevMode(t *testing.T) {
+	withCurrentOS(t, "windows")
 	created := stubTrayHooks(t, true)
 	msgs := locales.In("zh-Hans")
 
@@ -277,6 +279,7 @@ func TestSettingsFooterQuitButtonWhenTrayHidden(t *testing.T) {
 }
 
 func TestTrayPauseClipboardWatch(t *testing.T) {
+	withCurrentOS(t, "windows")
 	created := stubTrayHooks(t, false)
 	_, a := newTestAppWithStore(t)
 	a.syncTray()

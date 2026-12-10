@@ -123,9 +123,8 @@ func TestStoreSettingsAndLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHotkey := defaultHotkeyForOS(runtime.GOOS)
-	if !cfg.Deduplicate || cfg.MaxHistory != 500 || cfg.Hotkey != wantHotkey || cfg.NoFocusMode || !cfg.FollowMouse || cfg.FollowMouseAnchor != "top_left" {
-		t.Fatalf("unexpected default settings: %+v (want Hotkey=%q)", cfg, wantHotkey)
+	if !cfg.Deduplicate || cfg.MaxHistory != 500 || cfg.Hotkey != "Alt+V" || cfg.NoFocusMode || !cfg.FollowMouse || cfg.FollowMouseAnchor != "top_left" {
+		t.Fatalf("unexpected default settings: %+v", cfg)
 	}
 
 	for _, anchor := range []string{"top_left", "side_center", "vertical_center"} {
@@ -1250,22 +1249,16 @@ func TestMultiDimensionalSortAndUsageTracking(t *testing.T) {
 	}
 }
 
-func TestNormalizeQuickPasteModifierForOS(t *testing.T) {
-	if got := normalizeQuickPasteModifier("cmd", "darwin"); got != "none" {
-		t.Fatalf("expected cmd cleared on darwin, got %q", got)
-	}
-	if got := normalizeQuickPasteModifier("cmd", "windows"); got != "none" {
-		t.Fatalf("expected cmd cleared on windows, got %q", got)
+func TestNormalizeQuickPasteModifier(t *testing.T) {
+	if got := normalizeQuickPasteModifier("cmd"); got != "none" {
+		t.Fatalf("expected cmd cleared, got %q", got)
 	}
 	for _, valid := range []string{"none", "alt", "ctrl"} {
-		if got := normalizeQuickPasteModifier(valid, "windows"); got != valid {
-			t.Fatalf("expected %q preserved on windows, got %q", valid, got)
-		}
-		if got := normalizeQuickPasteModifier(valid, "darwin"); got != valid {
-			t.Fatalf("expected %q preserved on darwin, got %q", valid, got)
+		if got := normalizeQuickPasteModifier(valid); got != valid {
+			t.Fatalf("expected %q preserved, got %q", valid, got)
 		}
 	}
-	if got := normalizeQuickPasteModifier("invalid", "darwin"); got != "none" {
+	if got := normalizeQuickPasteModifier("invalid"); got != "none" {
 		t.Fatalf("expected invalid modifier reset to none, got %q", got)
 	}
 }
