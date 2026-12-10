@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"mytiez/internal/store"
@@ -14,27 +15,35 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestResolveMemDebugAddr(t *testing.T) {
+func TestResolveMemDebugConfig(t *testing.T) {
 	cases := []struct {
-		name  string
-		isDev bool
-		args  []string
-		env   string
-		want  string
+		name         string
+		isDev        bool
+		args         []string
+		env          string
+		wantAddr     string
+		wantFallback bool
 	}{
-		{name: "dev default", isDev: true, want: defaultMemDebugAddr},
-		{name: "prod default", isDev: false, want: ""},
-		{name: "prod env 1", isDev: false, env: "1", want: defaultMemDebugAddr},
-		{name: "prod env port", isDev: false, env: ":7070", want: "127.0.0.1:7070"},
-		{name: "dev env off", isDev: true, env: "0", want: ""},
-		{name: "cli overrides env off", isDev: false, env: "0", args: []string{"--pprof"}, want: defaultMemDebugAddr},
-		{name: "cli explicit addr", isDev: false, args: []string{"--pprof=127.0.0.1:8088"}, want: "127.0.0.1:8088"},
-		{name: "cli off overrides dev", isDev: true, args: []string{"--pprof=off"}, want: ""},
+		{name: "dev default", isDev: true, wantAddr: defaultMemDebugAddr, wantFallback: true},
+		{name: "prod default", isDev: false, wantAddr: ""},
+		{name: "prod ignores env", isDev: false, env: "1", wantAddr: ""},
+		{name: "prod ignores cli", isDev: false, args: []string{"--pprof=127.0.0.1:8088"}, wantAddr: ""},
+		{name: "dev env 1", isDev: true, env: "1", wantAddr: defaultMemDebugAddr, wantFallback: true},
+		{name: "dev env port", isDev: true, env: ":7070", wantAddr: "127.0.0.1:7070", wantFallback: false},
+		{name: "dev env ipv6 loopback", isDev: true, env: "[::1]:7071", wantAddr: "[::1]:7071", wantFallback: false},
+		{name: "dev env off", isDev: true, env: "0", wantAddr: ""},
+		{name: "dev cli overrides env off", isDev: true, env: "0", args: []string{"--pprof"}, wantAddr: defaultMemDebugAddr, wantFallback: true},
+		{name: "dev cli explicit addr", isDev: true, args: []string{"--pprof=127.0.0.1:8088"}, wantAddr: "127.0.0.1:8088", wantFallback: false},
+		{name: "dev cli off overrides dev", isDev: true, args: []string{"--pprof=off"}, wantAddr: ""},
+		{name: "dev rejects non-loopback env", isDev: true, env: "0.0.0.0:6060", wantAddr: defaultMemDebugAddr, wantFallback: true},
+		{name: "dev rejects lan cli", isDev: true, args: []string{"--pprof=192.168.1.10:6060"}, wantAddr: defaultMemDebugAddr, wantFallback: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveMemDebugAddr(tc.isDev, tc.args, tc.env); got != tc.want {
-				t.Fatalf("resolveMemDebugAddr(%v, %v, %q) = %q, want %q", tc.isDev, tc.args, tc.env, got, tc.want)
+			gotAddr, gotFallback := resolveMemDebugConfig(tc.isDev, tc.args, tc.env)
+			if gotAddr != tc.wantAddr || gotFallback != tc.wantFallback {
+				t.Fatalf("resolveMemDebugConfig(%v, %v, %q) = (%q, %v), want (%q, %v)",
+					tc.isDev, tc.args, tc.env, gotAddr, gotFallback, tc.wantAddr, tc.wantFallback)
 			}
 		})
 	}
@@ -84,6 +93,29 @@ func TestMemDebugHTTPHandlers(t *testing.T) {
 		t.Fatalf("unexpected report counters: %+v", report)
 	}
 
+	// Invalid/negative trim params must not sample Before or set Action.
+	for _, path := range []string{"/debug/mem?format=json&trim=off", "/debug/mem?format=json&trim=unknown"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, rec.Code)
+		}
+		var rep memReport
+		if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil {
+			t.Fatalf("decode JSON report for %s: %v", path, err)
+		}
+		if rep.Before != nil || rep.Action != "" {
+			t.Fatalf("expected no before sample or action for %s, got before=%v action=%q", path, rep.Before != nil, rep.Action)
+		}
+	}
+
+	// Non-GET/HEAD methods are rejected.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/debug/mem", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /debug/mem status = %d, want 405", rec.Code)
+	}
+
 	// pprof index & heap text
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/debug/pprof/", nil))
@@ -104,8 +136,20 @@ func TestStartAndStopMemDebugServer(t *testing.T) {
 	}
 	defer st.Close()
 
+	origIsDev := isDevFn
+	t.Cleanup(func() { isDevFn = origIsDev })
+
+	// Production mode must not start even with MYTIEZ_PPROF set.
+	isDevFn = func() bool { return false }
 	t.Setenv("MYTIEZ_PPROF", "127.0.0.1:0")
 	a := newClipApp(st, nil)
+	a.startMemDebugServer()
+	if a.memDebug.listener != nil || a.memDebug.addr != "" {
+		t.Fatalf("expected memDebug disabled in non-dev mode, got addr=%q", a.memDebug.addr)
+	}
+
+	// Dev mode starts, serves concurrent requests safely, and stops cleanly.
+	isDevFn = func() bool { return true }
 	a.startMemDebugServer()
 	defer a.stopMemDebugServer()
 
@@ -121,7 +165,20 @@ func TestStartAndStopMemDebugServer(t *testing.T) {
 		t.Fatalf("unexpected pprof.addr content: %q", string(raw))
 	}
 
-	resp, err := http.Get("http://" + a.memDebug.addr + "/debug/mem?format=json")
+	url := "http://" + a.memDebug.addr + "/debug/mem?format=json"
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, reqErr := http.Get(url)
+			if reqErr == nil {
+				resp.Body.Close()
+			}
+		}()
+	}
+
+	resp, err := http.Get(url)
 	if err != nil {
 		t.Fatalf("GET /debug/mem: %v", err)
 	}
@@ -131,6 +188,7 @@ func TestStartAndStopMemDebugServer(t *testing.T) {
 	}
 
 	a.stopMemDebugServer()
+	wg.Wait()
 	if _, err := os.Stat(addrFile); !os.IsNotExist(err) {
 		t.Fatalf("expected pprof.addr removed on stop, stat err=%v", err)
 	}

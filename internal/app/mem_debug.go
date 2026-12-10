@@ -1,20 +1,23 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"math"
 	"net"
 	"net/http"
+	// Importing net/http/pprof registers handlers on http.DefaultServeMux via init();
+	// this app never serves http.DefaultServeMux and mounts pprof routes on an isolated ServeMux.
 	"net/http/pprof"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mytiez/internal/sys"
@@ -26,12 +29,21 @@ const (
 )
 
 type memDebugState struct {
-	listener  net.Listener
-	server    *http.Server
-	addr      string
-	addrFile  string
-	startedAt time.Time
+	listener net.Listener
+	server   *http.Server
+	addr     string
+	addrFile string
+	stopCh   chan struct{}
+	stopOnce sync.Once
 }
+
+type memTrimAction uint8
+
+const (
+	trimNone memTrimAction = iota
+	trimIdle
+	trimActive
+)
 
 type goMemoryStats struct {
 	GoActiveSysBytes    uint64  `json:"go_active_sys_bytes"`
@@ -67,29 +79,29 @@ type memSample struct {
 }
 
 type appMemorySnapshot struct {
-	Sampled                 bool  `json:"sampled"`
-	TimedOut                bool  `json:"timed_out,omitempty"`
-	PanelVisible            bool  `json:"panel_visible"`
-	ItemsCount              int   `json:"items_count"`
-	SearchHitsCount         int   `json:"search_hits_count"`
+	Sampled                 bool   `json:"sampled"`
+	TimedOut                bool   `json:"timed_out,omitempty"`
+	PanelVisible            bool   `json:"panel_visible"`
+	ItemsCount              int    `json:"items_count"`
+	SearchHitsCount         int    `json:"search_hits_count"`
 	LoadedRevision          uint64 `json:"loaded_revision"`
-	ThumbsCount             int   `json:"thumbs_count"`
-	ThumbsBytes             int64 `json:"thumbs_bytes"`
-	ThumbsFailedCount       int   `json:"thumbs_failed_count"`
-	AppIconsCount           int   `json:"app_icons_count"`
-	AppIconsBytes           int64 `json:"app_icons_bytes"`
-	AppIconsFailedCount     int   `json:"app_icons_failed_count"`
-	WidePreviewImagesCount  int   `json:"wide_preview_images_count"`
-	WidePreviewImagesBytes  int64 `json:"wide_preview_images_bytes"`
-	WidePreviewImgDimsCount int   `json:"wide_preview_img_dims_count"`
-	WidePreviewHydratedID   int64 `json:"wide_preview_hydrated_id"`
-	RichSpanCacheCount      int   `json:"rich_span_cache_count"`
-	RenderOverflowCount     int   `json:"render_overflow_count"`
-	RenderRelTimeCount      int   `json:"render_rel_time_count"`
-	TagAllCount             int   `json:"tag_all_count"`
-	TagWidthCacheCount      int   `json:"tag_width_cache_count"`
-	TagMetaCacheCount       int   `json:"tag_meta_cache_count"`
-	OpenStickersCount       int   `json:"open_stickers_count"`
+	ThumbsCount             int    `json:"thumbs_count"`
+	ThumbsBytes             int64  `json:"thumbs_bytes"`
+	ThumbsFailedCount       int    `json:"thumbs_failed_count"`
+	AppIconsCount           int    `json:"app_icons_count"`
+	AppIconsBytes           int64  `json:"app_icons_bytes"`
+	AppIconsFailedCount     int    `json:"app_icons_failed_count"`
+	WidePreviewImagesCount  int    `json:"wide_preview_images_count"`
+	WidePreviewImagesBytes  int64  `json:"wide_preview_images_bytes"`
+	WidePreviewImgDimsCount int    `json:"wide_preview_img_dims_count"`
+	WidePreviewHydratedID   int64  `json:"wide_preview_hydrated_id"`
+	RichSpanCacheCount      int    `json:"rich_span_cache_count"`
+	RenderOverflowCount     int    `json:"render_overflow_count"`
+	RenderRelTimeCount      int    `json:"render_rel_time_count"`
+	TagAllCount             int    `json:"tag_all_count"`
+	TagWidthCacheCount      int    `json:"tag_width_cache_count"`
+	TagMetaCacheCount       int    `json:"tag_meta_cache_count"`
+	OpenStickersCount       int    `json:"open_stickers_count"`
 }
 
 type memReport struct {
@@ -103,58 +115,88 @@ type memReport struct {
 	App       appMemorySnapshot `json:"app"`
 }
 
-func parseMemDebugSetting(raw string) (addr string, disabled bool, set bool) {
+func validateLoopbackAddr(raw string) (string, bool) {
+	if strings.HasPrefix(raw, ":") {
+		raw = "127.0.0.1" + raw
+	}
+	host, portStr, err := net.SplitHostPort(raw)
+	if err != nil {
+		return "", false
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 0 || port > 65535 {
+		return "", false
+	}
+	if !strings.EqualFold(host, "localhost") {
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return "", false
+		}
+	}
+	return net.JoinHostPort(host, portStr), true
+}
+
+func parseMemDebugSetting(raw string) (addr string, disabled bool, allowFallback bool, valid bool) {
 	v := strings.TrimSpace(raw)
 	if v == "" {
-		return "", false, false
+		return "", false, false, false
 	}
 	switch strings.ToLower(v) {
 	case "0", "false", "off", "no":
-		return "", true, true
+		return "", true, false, true
 	case "1", "true", "on", "yes":
-		return defaultMemDebugAddr, false, true
+		return defaultMemDebugAddr, false, true, true
 	}
-	if strings.HasPrefix(v, ":") {
-		return "127.0.0.1" + v, false, true
+	normalized, ok := validateLoopbackAddr(v)
+	if !ok {
+		return "", false, false, false
 	}
-	return v, false, true
+	return normalized, false, false, true
 }
 
-func resolveMemDebugAddr(isDev bool, args []string, envVal string) string {
+func resolveMemDebugConfig(isDev bool, args []string, envVal string) (addr string, allowFallback bool) {
+	if !isDev {
+		return "", false
+	}
 	var (
-		addr     string
 		disabled bool
 		set      bool
 	)
-	if a, dis, ok := parseMemDebugSetting(envVal); ok {
-		addr, disabled, set = a, dis, true
+	applySetting := func(raw string, source string) {
+		a, dis, fallback, ok := parseMemDebugSetting(raw)
+		if !ok {
+			if strings.TrimSpace(raw) != "" {
+				log.Printf("ignore invalid %s memory debug address %q (loopback host:port required)", source, raw)
+			}
+			return
+		}
+		addr, disabled, allowFallback, set = a, dis, fallback, true
+	}
+
+	if strings.TrimSpace(envVal) != "" {
+		applySetting(envVal, "MYTIEZ_PPROF")
 	}
 	for _, arg := range args {
 		if arg == "--pprof" {
-			addr, disabled, set = defaultMemDebugAddr, false, true
+			addr, disabled, allowFallback, set = defaultMemDebugAddr, false, true, true
 			continue
 		}
 		if raw, ok := strings.CutPrefix(arg, "--pprof="); ok {
-			if a, dis, parsed := parseMemDebugSetting(raw); parsed {
-				addr, disabled, set = a, dis, true
-			}
+			applySetting(raw, "--pprof")
 		}
 	}
 	if set {
 		if disabled {
-			return ""
+			return "", false
 		}
-		return addr
+		return addr, allowFallback
 	}
-	if isDev {
-		return defaultMemDebugAddr
-	}
-	return ""
+	return defaultMemDebugAddr, true
 }
 
-func listenMemDebug(addr string) (net.Listener, error) {
+func listenMemDebug(addr string, allowFallback bool) (net.Listener, error) {
 	ln, err := net.Listen("tcp", addr)
-	if err == nil || addr == "127.0.0.1:0" {
+	if err == nil || !allowFallback || addr == "127.0.0.1:0" {
 		return ln, err
 	}
 	return net.Listen("tcp", "127.0.0.1:0")
@@ -164,34 +206,40 @@ func (a *clipApp) startMemDebugServer() {
 	if a == nil || a.memDebug.listener != nil {
 		return
 	}
-	addr := resolveMemDebugAddr(isDevFn(), os.Args[1:], os.Getenv("MYTIEZ_PPROF"))
+	addr, allowFallback := resolveMemDebugConfig(isDevFn(), os.Args[1:], os.Getenv("MYTIEZ_PPROF"))
 	if addr == "" {
 		return
 	}
-	ln, err := listenMemDebug(addr)
+	ln, err := listenMemDebug(addr, allowFallback)
 	if err != nil {
 		log.Printf("start memory debug server: %v", err)
 		return
 	}
 
 	actualAddr := ln.Addr().String()
-	a.memDebug.listener = ln
-	a.memDebug.addr = actualAddr
-	a.memDebug.startedAt = time.Now()
-	a.memDebug.server = &http.Server{
-		Handler:           a.newMemDebugHandler(),
+	listenURL := "http://" + actualAddr
+	startedAt := time.Now()
+	stopCh := make(chan struct{})
+	srv := &http.Server{
+		Handler:           a.newMemDebugHandlerWithInfo(listenURL, startedAt, stopCh),
 		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	a.memDebug = memDebugState{
+		listener: ln,
+		server:   srv,
+		addr:     actualAddr,
+		stopCh:   stopCh,
 	}
 
 	if a.store != nil && a.store.BaseDir() != "" {
 		addrFile := filepath.Join(a.store.BaseDir(), memDebugAddrFileName)
-		if err := os.WriteFile(addrFile, []byte("http://"+actualAddr+"\n"), 0o600); err == nil {
+		if err := os.WriteFile(addrFile, []byte(listenURL+"\n"), 0o600); err == nil {
 			a.memDebug.addrFile = addrFile
 		}
 	}
 
-	log.Printf("memory debug server listening at http://%s/debug/mem (pprof: http://%s/debug/pprof/)", actualAddr, actualAddr)
-	srv := a.memDebug.server
+	log.Printf("memory debug server listening at %s/debug/mem (pprof: %s/debug/pprof/)", listenURL, listenURL)
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("memory debug server stopped: %v", err)
@@ -203,10 +251,16 @@ func (a *clipApp) stopMemDebugServer() {
 	if a == nil {
 		return
 	}
+	stopCh := a.memDebug.stopCh
+	a.memDebug.stopOnce.Do(func() {
+		if stopCh != nil {
+			close(stopCh)
+		}
+	})
 	if a.memDebug.server != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_ = a.memDebug.server.Shutdown(ctx)
-		cancel()
+		// Close immediately so app quit on the UI thread never blocks waiting for
+		// long-lived debug/pprof requests or cross-waits with snapshotAppMemory.
+		_ = a.memDebug.server.Close()
 		a.memDebug.server = nil
 	}
 	if a.memDebug.listener != nil {
@@ -218,9 +272,18 @@ func (a *clipApp) stopMemDebugServer() {
 		a.memDebug.addrFile = ""
 	}
 	a.memDebug.addr = ""
+	a.memDebug.stopCh = nil
 }
 
 func (a *clipApp) newMemDebugHandler() http.Handler {
+	listenURL := ""
+	if a != nil && a.memDebug.addr != "" {
+		listenURL = "http://" + a.memDebug.addr
+	}
+	return a.newMemDebugHandlerWithInfo(listenURL, time.Time{}, nil)
+}
+
+func (a *clipApp) newMemDebugHandlerWithInfo(listenURL string, startedAt time.Time, stopCh <-chan struct{}) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
@@ -229,7 +292,9 @@ func (a *clipApp) newMemDebugHandler() http.Handler {
 		}
 		http.NotFound(w, r)
 	})
-	mux.HandleFunc("/debug/mem", a.handleMemDebug)
+	mux.HandleFunc("/debug/mem", func(w http.ResponseWriter, r *http.Request) {
+		a.handleMemDebug(w, r, listenURL, startedAt, stopCh)
+	})
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
 	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
@@ -238,15 +303,24 @@ func (a *clipApp) newMemDebugHandler() http.Handler {
 	return mux
 }
 
-func (a *clipApp) handleMemDebug(w http.ResponseWriter, r *http.Request) {
+func (a *clipApp) handleMemDebug(w http.ResponseWriter, r *http.Request, listenURL string, startedAt time.Time, stopCh <-chan struct{}) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
 	q := r.URL.Query()
 	forceGC := parseBoolQueryParam(q.Get("gc"))
-	trimMode := strings.ToLower(strings.TrimSpace(q.Get("trim")))
+	trimAct := parseTrimAction(q.Get("trim"))
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
 
-	report := a.buildMemoryReport(forceGC, trimMode)
+	report := a.buildMemoryReport(forceGC, trimAct, listenURL, startedAt, stopCh)
 	if format == "json" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		if r.Method == http.MethodHead {
+			return
+		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(report)
@@ -254,6 +328,9 @@ func (a *clipApp) handleMemDebug(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if r.Method == http.MethodHead {
+		return
+	}
 	_, _ = w.Write([]byte(formatMemoryReportText(report)))
 }
 
@@ -266,12 +343,23 @@ func parseBoolQueryParam(v string) bool {
 	}
 }
 
-func (a *clipApp) buildMemoryReport(forceGC bool, trimMode string) memReport {
+func parseTrimAction(v string) memTrimAction {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "idle":
+		return trimIdle
+	case "1", "true", "yes", "on", "active":
+		return trimActive
+	default:
+		return trimNone
+	}
+}
+
+func (a *clipApp) buildMemoryReport(forceGC bool, trimAct memTrimAction, listenURL string, startedAt time.Time, stopCh <-chan struct{}) memReport {
 	var (
 		before *memSample
 		action string
 	)
-	if forceGC || (trimMode != "" && trimMode != "0" && trimMode != "false") {
+	if forceGC || trimAct != trimNone {
 		s := sampleProcessAndGoMemory()
 		before = &s
 	}
@@ -282,14 +370,14 @@ func (a *clipApp) buildMemoryReport(forceGC bool, trimMode string) memReport {
 		debug.FreeOSMemory()
 		actions = append(actions, "gc+freeos")
 	}
-	switch trimMode {
-	case "idle":
+	switch trimAct {
+	case trimIdle:
 		if a != nil && a.store != nil {
 			a.store.ShrinkMemory()
 		}
 		sys.TrimIdleMemory()
 		actions = append(actions, "shrink_sqlite+trim_idle")
-	case "1", "true", "on", "active":
+	case trimActive:
 		if a != nil && a.store != nil {
 			a.store.ShrinkMemory()
 		}
@@ -301,17 +389,11 @@ func (a *clipApp) buildMemoryReport(forceGC bool, trimMode string) memReport {
 	}
 
 	after := sampleProcessAndGoMemory()
-	appSnap := a.snapshotAppMemory()
+	appSnap := a.snapshotAppMemory(stopCh)
 
-	listenURL := ""
 	var uptimeSec float64
-	if a != nil {
-		if a.memDebug.addr != "" {
-			listenURL = "http://" + a.memDebug.addr
-		}
-		if !a.memDebug.startedAt.IsZero() {
-			uptimeSec = time.Since(a.memDebug.startedAt).Seconds()
-		}
+	if !startedAt.IsZero() {
+		uptimeSec = time.Since(startedAt).Seconds()
 	}
 
 	return memReport{
@@ -403,9 +485,16 @@ func readGCTuningMetrics() (gogc int64, gomemlimit int64) {
 	return gogc, gomemlimit
 }
 
-func (a *clipApp) snapshotAppMemory() appMemorySnapshot {
+func (a *clipApp) snapshotAppMemory(stopCh <-chan struct{}) appMemorySnapshot {
 	if a == nil {
 		return appMemorySnapshot{}
+	}
+	if stopCh != nil {
+		select {
+		case <-stopCh:
+			return appMemorySnapshot{TimedOut: true}
+		default:
+		}
 	}
 	if a.panel == nil || !appIsReadyFn() {
 		return a.readAppMemorySnapshot()
@@ -419,6 +508,8 @@ func (a *clipApp) snapshotAppMemory() appMemorySnapshot {
 	select {
 	case snap := <-ch:
 		return snap
+	case <-stopCh:
+		return appMemorySnapshot{TimedOut: true}
 	case <-timer.C:
 		return appMemorySnapshot{TimedOut: true}
 	}
@@ -426,16 +517,16 @@ func (a *clipApp) snapshotAppMemory() appMemorySnapshot {
 
 func (a *clipApp) readAppMemorySnapshot() appMemorySnapshot {
 	snap := appMemorySnapshot{
-		Sampled:         true,
-		ItemsCount:      len(a.items),
-		SearchHitsCount: len(a.search.hits),
-		LoadedRevision:  a.loaded.revision,
-		RichSpanCacheCount: len(a.richCache.spans),
-		RenderOverflowCount: len(a.renderCache.overflow),
-		RenderRelTimeCount: len(a.renderCache.relTime),
-		TagAllCount: len(a.tags.all),
-		TagWidthCacheCount: len(a.tags.widthCache),
-		TagMetaCacheCount: len(a.tags.metaCache),
+		Sampled:                 true,
+		ItemsCount:              len(a.items),
+		SearchHitsCount:         len(a.search.hits),
+		LoadedRevision:          a.loaded.revision,
+		RichSpanCacheCount:      len(a.richCache.spans),
+		RenderOverflowCount:     len(a.renderCache.overflow),
+		RenderRelTimeCount:      len(a.renderCache.relTime),
+		TagAllCount:             len(a.tags.all),
+		TagWidthCacheCount:      len(a.tags.widthCache),
+		TagMetaCacheCount:       len(a.tags.metaCache),
 		WidePreviewImgDimsCount: len(a.widePreview.imgDims),
 		WidePreviewHydratedID:   a.widePreview.hydratedID,
 		OpenStickersCount:       len(a.stickers.windows),
@@ -481,20 +572,27 @@ func formatMemoryReportText(r memReport) string {
 	}
 	sb.WriteByte('\n')
 
+	hasOSMetrics := r.After.OS.WorkingSetBytes > 0 || r.After.OS.PrivateCommitBytes > 0
 	if r.Before != nil {
 		b, af := r.Before, &r.After
 		fmt.Fprintf(&sb, "\n[0] Action Applied: %s\n", r.Action)
 		fmt.Fprintf(&sb, "  HeapAlloc:       %s -> %s\n", formatBytesIEC(b.Go.HeapAllocBytes), formatBytesIEC(af.Go.HeapAllocBytes))
 		fmt.Fprintf(&sb, "  HeapRetained:    %s -> %s\n", formatBytesIEC(b.Go.HeapRetainedBytes), formatBytesIEC(af.Go.HeapRetainedBytes))
 		fmt.Fprintf(&sb, "  GoActiveSys:     %s -> %s\n", formatBytesIEC(b.Go.GoActiveSysBytes), formatBytesIEC(af.Go.GoActiveSysBytes))
-		fmt.Fprintf(&sb, "  OS WorkingSet:   %s -> %s\n", formatBytesIEC(b.OS.WorkingSetBytes), formatBytesIEC(af.OS.WorkingSetBytes))
-		fmt.Fprintf(&sb, "  OS PrivateCommit:%s -> %s\n", formatBytesIEC(b.OS.PrivateCommitBytes), formatBytesIEC(af.OS.PrivateCommitBytes))
+		if hasOSMetrics {
+			fmt.Fprintf(&sb, "  OS WorkingSet:   %s -> %s\n", formatBytesIEC(b.OS.WorkingSetBytes), formatBytesIEC(af.OS.WorkingSetBytes))
+			fmt.Fprintf(&sb, "  OS PrivateCommit:%s -> %s\n", formatBytesIEC(b.OS.PrivateCommitBytes), formatBytesIEC(af.OS.PrivateCommitBytes))
+		}
 	}
 
 	s := r.After
-	fmt.Fprintf(&sb, "\n[1] OS Process Memory (Windows)\n")
-	fmt.Fprintf(&sb, "  WorkingSet (total physical):   %10s  (peak %s)\n", formatBytesIEC(s.OS.WorkingSetBytes), formatBytesIEC(s.OS.PeakWorkingSetBytes))
-	fmt.Fprintf(&sb, "  PrivateCommit (pagefile):      %10s  (peak %s)\n", formatBytesIEC(s.OS.PrivateCommitBytes), formatBytesIEC(s.OS.PeakCommitBytes))
+	fmt.Fprintf(&sb, "\n[1] OS Process Memory (%s)\n", runtime.GOOS)
+	if hasOSMetrics {
+		fmt.Fprintf(&sb, "  WorkingSet (total physical):   %10s  (peak %s)\n", formatBytesIEC(s.OS.WorkingSetBytes), formatBytesIEC(s.OS.PeakWorkingSetBytes))
+		fmt.Fprintf(&sb, "  PrivateCommit (pagefile):      %10s  (peak %s)\n", formatBytesIEC(s.OS.PrivateCommitBytes), formatBytesIEC(s.OS.PeakCommitBytes))
+	} else {
+		fmt.Fprintf(&sb, "  (OS process counters unavailable on %s)\n", runtime.GOOS)
+	}
 
 	g := s.Go
 	fmt.Fprintf(&sb, "\n[2] Go Runtime Memory (runtime.MemStats)\n")
@@ -521,8 +619,12 @@ func formatMemoryReportText(r memReport) string {
 		g.NumGC, formatBytesIEC(g.NextGCBytes), g.GOGCPercent, limitText, g.GCCPUFraction)
 
 	fmt.Fprintf(&sb, "\n[3] Non-Go / Native / GPU / SQLite Estimate\n")
-	fmt.Fprintf(&sb, "  OS PrivateCommit - GoActiveSys: ~%s  (D3D11/GPU, DirectWrite/Fonts, SQLite, Win32/DLLs)\n",
-		formatBytesIEC(s.NativeCommitApproxBytes))
+	if hasOSMetrics {
+		fmt.Fprintf(&sb, "  OS PrivateCommit - GoActiveSys: ~%s  (GPU/Fonts, SQLite, native libs)\n",
+			formatBytesIEC(s.NativeCommitApproxBytes))
+	} else {
+		fmt.Fprintf(&sb, "  (requires OS PrivateCommit counters)\n")
+	}
 
 	a := r.App
 	fmt.Fprintf(&sb, "\n[4] MyTieZ App Retained State & Caches\n")
