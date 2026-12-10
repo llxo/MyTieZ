@@ -28,14 +28,57 @@ A lightweight desktop clipboard manager built with Go and the native UI framewor
   </tr>
 </table>
 
+<details>
+<summary>More Screenshots: Wide Dual-Pane, Multi-Select Sequential Paste & Wide Settings</summary>
+<br />
+<table>
+  <tr>
+    <th width="50%">Wide Dual-Pane Preview (Light)</th>
+    <th width="50%">Wide Dual-Pane Preview (Dark)</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/wide-preview-light.webp" alt="Wide Dual-Pane Preview Light" width="420" /></td>
+    <td align="center"><img src="./docs/screenshots/wide-preview-dark.webp" alt="Wide Dual-Pane Preview Dark" width="420" /></td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <th width="34%">Multi-Select & Queue Paste</th>
+    <th width="66%">Wide Settings Navigation</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/multi-select-zoom.webp" alt="Multi-Select and Queue Paste" width="240" /></td>
+    <td align="center"><img src="./docs/screenshots/wide-settings.webp" alt="Wide Settings Navigation" width="460" /></td>
+  </tr>
+</table>
+</details>
+
 ## Features
 
-- **Lightweight & Native**: Built with pure Go and native UI rendering for a compact installer, fast startup, and low idle memory usage in the background.
-- **Native Visual Integration**: Supports Mica / Acrylic window backdrops, Light / Dark / System color modes, custom accent colors, and interface font selection.
-- **Rich Formats & Fast Search**: Automatically captures plain text, rich text, links, code snippets, images, and file lists, with instant search by keywords, Chinese Pinyin, and `#tags`.
-- **Smooth Paste Workflow**: Supports `Win+V` override or custom global hotkeys, cursor-following popup, edge docking, no-focus mode, and shortcut-key pasting without interrupting your current window.
-- **Local Storage & Privacy**: Stores history locally in SQLite, automatically detects and masks sensitive items (phone numbers, emails, secrets, etc.), and encrypts sensitive data via DPAPI on Windows.
-- **Multilingual & Auto-Update**: Built-in Simplified Chinese, Traditional Chinese, and English support with in-app update checks.
+### Capture, Organization & Search
+- **All-Format Capture**: Automatically records plain text, rich text (HTML), links, code snippets, images, and file lists with source app icon/process detection, deduplication, and configurable history limits (`200` / `500` / `1000` / `Unlimited`).
+- **Categories, Sorting & Tags**: Filter across 6 content types, sort by Recent Activity / First Copied / Last Used / Usage Count, pin important items, and organize with custom `#tags`.
+- **Pinyin & No-Focus Search**: Instant keyword and Chinese Pinyin search; even in No-Focus mode, you can type directly to filter and navigate items with arrow keys.
+
+### Quick Activation & Paste Workflow
+- **Flexible Window Behavior**: Override `Win+V` or bind custom global hotkeys, with cursor-following placement, screen-edge auto-docking, hide on blur, window pinning, and No-Focus mode.
+- **Versatile Pasting**: Quick-paste via number hotkeys (`Alt+1~9`, etc.), global plain-text paste shortcut, and selectable paste strategies (Auto by target app / `Shift+Insert` / `Ctrl+V` / Game Mode keystroke typing).
+- **Multi-Select & Sequential Paste Queue**: Select multiple items to merge-copy, batch-delete, or paste one by one in order; enable Sequential Paste Mode to automatically queue newly copied items.
+- **Drag-Out & Content Editing**: Drag images, files, text, or links directly out to external apps; edit text inline or open text/code in an external editor with automatic file-change sync back to history.
+- **Card Context Menu**: Tailored right-click actions by item type—common actions include editing tags, quick-tag submenu toggling, pin/unpin, multi-select, and delete; plus open/show in folder & copy paths for files, pin sticker & save image for images, inline edit for text/code, and paste as plain text for rich text.
+
+### Wide Preview & Desktop Image Stickers
+- **Wide Dual-Pane Layout**: Widen the window to automatically reveal a resizable split preview pane with full-size image viewing, partial text selection copy/paste, and quick actions.
+- **Desktop Image Stickers**: Pin any image item as an always-on-top floating sticker window with wheel zoom (`10%–800%`), `Ctrl+Wheel` opacity control, 90° clockwise rotation, horizontal flip, double-click to close, and quick copy/save.
+
+### Privacy Protection & Copy Rules
+- **Sensitive Content Masking**: Built-in detection for phone numbers, ID cards, emails, URLs, secrets/tokens, and passwords plus custom regex rules, auto-tagging `#sensitive` with configurable masking preview; sensitive records are encrypted via DPAPI on Windows.
+- **App Blacklist & Text Cleanup**: Ignore specific source apps (with one-click presets for common password managers) or apply per-app/global regex replacement rules before saving (e.g., stripping URL tracking parameters).
+- **Local SQLite & Encrypted Backup**: Stores history locally in SQLite (supports `--portable` or adjacent `data/` folder), with full ZIP export/import backup and optional AES-256 password encryption.
+
+### Appearance & Daily Experience
+- **Themes & Customization**: 10 built-in theme presets (Default, Mica, Acrylic, Sakura, Aurora, Cyberpunk, Gold, Monochrome, Matcha, Terminal), JSON theme import/export, Light / Dark / System modes, custom accent colors with a color picker, vector UI scaling, and font selection.
+- **Layout & System Integration**: Compact card mode, hover-to-show card actions, per-type default open-with apps, system tray, Simplified Chinese / Traditional Chinese / English localization, and in-app auto-updates.
 
 ## Platform Support
 
