@@ -148,13 +148,19 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 	t.Cleanup(func() { elevatedAutoStartSupportedFn = prevElev })
 
 	created := stubTrayHooks(t, false)
+	gs := newStubGlobalShortcuts(t)
+	_ = stubWriteClipItem(t)
 	msgs := locales.In("zh-Hans")
 
 	st, a := newTestAppWithStore(t)
 	a.settings.HideTrayIcon = true // Even if imported from Windows backup, macOS keeps tray visible.
 	a.settings.DeleteAfterPaste = true
 	for _, txt := range []string{"first item", "second item", "third item"} {
-		if _, err := st.SaveText(txt, store.SaveOptions{Deduplicate: false}); err != nil {
+		item, err := st.SaveText(txt, store.SaveOptions{Deduplicate: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.TogglePin(item.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -317,12 +323,17 @@ func TestDarwinSettingsUIHiddenItemsAndAdaptedOptions(t *testing.T) {
 		t.Fatalf("unexpected darwin password manager apps: %v", apps)
 	}
 
-	// 8. Option+2 quick paste works on darwin.
+	// 8. Option+2 quick paste works on darwin for pinned items.
 	a.closeSettings()
 	tt.SetSize(panelWidth, panelHeight)
 	tt.Advance(250 * time.Millisecond)
 	secondText := a.items[1].Text
-	tt.Key(ui.Alt, ui.Key2)
+	handler, ok := gs.handlers["Alt+2"]
+	if !ok {
+		t.Fatalf("expected Alt+2 global shortcut registered for pinned items, got %v", gs.registeredKeys())
+	}
+	handler()
+	tt.Frame()
 	if tt.HasText(secondText) {
 		t.Fatalf("expected second item %q deleted after Option+2 quick paste on darwin", secondText)
 	}
